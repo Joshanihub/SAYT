@@ -2,8 +2,8 @@
 
 **Status:** PROPOSED inventory; owner and legal review pending<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-11-27<br>
-**Version:** 0.3.6
+**Date:** 2026-12-05<br>
+**Version:** 0.3.7
 
 ## SAYT license decision
 
@@ -32,6 +32,7 @@ Original candidate bytes remain in `%TEMP%\SAYT-Font-Audit-8e38a43`. Exact sourc
 
 Current owner-review items:
 
+- On 2026-12-05, exact-head CI run [47415121447](https://github.com/Joshanihub/SAYT/actions/runs/47415121447) for `6891d9e9237dee18c5707d9fd5825df6b8be9cd9` failed at `Audit JavaScript advisories` on Windows, macOS, and Ubuntu. Local `corepack pnpm audit` reproduced two Windows `cross-spawn@7.0.6` advisories in the ESLint development toolchain: [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) and [GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh). The workspace pins compatible `cross-spawn@7.1.0` through `pnpm-workspace.yaml`; the refreshed lockfile integrity matches registry metadata, which reports MIT. Local `pnpm audit` now reports no known vulnerabilities, and frontend lint, typecheck, all 103 tests, and production build pass. Exact-head CI for this remediation is pending; this records the scanner finding and fix, not an app exploitability assessment.
 - Exact-head push run [45731618779](https://github.com/Joshanihub/SAYT/actions/runs/45731618779) and PR run [45731625225](https://github.com/Joshanihub/SAYT/actions/runs/45731625225) passed Windows, macOS, and Ubuntu for head `ace3ad571e899f11c2ee2ca5e5d357ff1c819f81`. On Linux, the PR job's Python suite passed 52 tests; the normal fixture manifest passed 77/77 checks. Negative verifier tests also print expected failure reports while asserting those invalid inputs are rejected.
 - The same exact-head Linux job ran `pnpm audit` with no known vulnerabilities. `pnpm licenses list --recursive` reports two development-only packages with `BlueOak-1.0.0`: `@isaacs/nonrecursive-glob-match@1.1.0` and `minimatch@11.0.9`. `pnpm why` places them under the ESLint development toolchain. The [Blue Oak Model License 1.0.0](https://blueoakcouncil.org/license/1.0.0) requires recipients to receive its license text or a link and includes a contributor patent license and no-liability terms. Applicability and distribution handling remain for owner/legal review; no allowlist change was made.
 - `cargo audit` refreshed the RustSec database in exact-head CI on 2026-11-26 and reported no known vulnerabilities, plus five unmaintained-package warnings and the unsoundness advisory [RUSTSEC-2024-0429](https://rustsec.org/advisories/RUSTSEC-2024-0429.html) for `glib 0.18.5`. The affected `VariantStrIter` iterator methods have undefined-behaviour risk and RustSec lists `glib >=0.20.0` as patched. `glib 0.18.5` is in the Linux Tauri/GTK graph; a source scan found no `VariantStrIter` or `array_iter_str` use in SAYT or cached dependency sources outside the `glib` crate itself. This lowers observed direct reachability but is not a binary call-graph audit or a security clearance.

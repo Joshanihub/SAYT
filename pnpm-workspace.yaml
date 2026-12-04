@@ -1,6 +1,9 @@
 packages:
   - apps/*
 
+overrides:
+  cross-spawn: 7.1.0
+
 minimumReleaseAge: 1440
 strictDepBuilds: true
 allowBuilds:
