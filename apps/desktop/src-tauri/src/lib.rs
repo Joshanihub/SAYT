@@ -15,7 +15,8 @@ use crate::audio_service::AudioService;
 use sayt_engine::{DeviceInfo, HotCueColor, MixerSnapshot};
 use sayt_library::{
     BpmAnalysisProgress, BpmAnalysisStart, LibraryCatalog, LibraryCollection, LibraryFolder,
-    ScanCancellation, ScanProgress, ScanStart, TrackPage, TrackQuery,
+    PhraseSection, PhraseSectionKind, ScanCancellation, ScanProgress, ScanStart, TrackPage,
+    TrackQuery,
 };
 use tauri::{Emitter, Manager};
 use tracing_subscriber::EnvFilter;
@@ -131,6 +132,25 @@ mod background_progress_tests {
     use std::path::PathBuf;
 
     use super::*;
+
+    #[test]
+    fn phrase_section_serializes_to_the_frontend_contract() {
+        let section = PhraseSection {
+            id: 7,
+            kind: PhraseSectionKind::Intro,
+            start_ms: 0,
+            end_ms: 2_500,
+        };
+        let payload = serde_json::to_value(section).unwrap();
+        assert_eq!(payload["kind"], "intro");
+        assert_eq!(payload["startMs"], 0);
+        assert_eq!(payload["endMs"], 2_500);
+        assert!(payload.get("start_ms").is_none());
+        assert_eq!(
+            serde_json::from_value::<PhraseSectionKind>(payload["kind"].clone()).unwrap(),
+            PhraseSectionKind::Intro
+        );
+    }
 
     #[test]
     fn scan_status_retains_terminal_progress_for_ui_recovery() {
@@ -553,6 +573,38 @@ fn library_set_beatgrid_anchor(
     library
         .catalog()?
         .set_beatgrid_anchor_ms(&track_id, first_downbeat_ms)
+}
+
+#[tauri::command]
+fn library_phrase_sections(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+) -> Result<Vec<PhraseSection>, String> {
+    library.catalog()?.phrase_sections(&track_id)
+}
+
+#[tauri::command]
+fn library_add_phrase_section(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+    kind: PhraseSectionKind,
+    start_ms: u64,
+    end_ms: u64,
+) -> Result<PhraseSection, String> {
+    library
+        .catalog()?
+        .add_phrase_section(&track_id, kind, start_ms, end_ms)
+}
+
+#[tauri::command]
+fn library_remove_phrase_section(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+    section_id: i64,
+) -> Result<(), String> {
+    library
+        .catalog()?
+        .remove_phrase_section(&track_id, section_id)
 }
 
 impl LibraryService {
@@ -999,6 +1051,9 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             library_track_waveform,
             library_beatgrid_anchor,
             library_set_beatgrid_anchor,
+            library_phrase_sections,
+            library_add_phrase_section,
+            library_remove_phrase_section,
             library_create_collection,
             library_rename_collection,
             library_delete_collection,

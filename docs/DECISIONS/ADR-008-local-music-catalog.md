@@ -2,16 +2,16 @@
 
 **Status:** PROPOSED for the local music library delivery<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-04<br>
-**Version:** 1.1
+**Date:** 2026-12-05<br>
+**Version:** 1.2
 
 ## Decision
 
-Use an app-local SQLite catalog for selected folder roots, content-identified tracks, locations, user-created crates/playlists, and versioned local analysis records.
+Use an app-local SQLite catalog for selected folder roots, content-identified tracks, locations, user-created crates/playlists, versioned local analysis records, and manual track annotations.
 
 ## Context
 
-Screen 02 needs durable search, sorting, filters, duplicate locations, missing-file reconciliation, collection order, user metadata, and backup. Track preparation also needs durable, versioned analysis and user corrections. The audio remains in the user's chosen folders. Catalog queries and writes must stay outside the CPAL callback and avoid sample data in Tauri IPC. The project license is still undecided; third-party dependency licensing is tracked separately.
+Screen 02 needs durable search, sorting, filters, duplicate locations, missing-file reconciliation, collection order, user metadata, and backup. Track preparation also needs durable, versioned analysis and user corrections, plus user-authored phrase-section annotations. The audio remains in the user's chosen folders. Catalog queries and writes must stay outside the CPAL callback and avoid sample data in Tauri IPC. The project license is still undecided; third-party dependency licensing is tracked separately.
 
 ## Options
 
@@ -21,13 +21,13 @@ Screen 02 needs durable search, sorting, filters, duplicate locations, missing-f
 
 ## Choice and consequences
 
-Choose `rusqlite` with bundled SQLite, WAL journaling, foreign keys, busy timeout, and an app-local database. Use SHA-256 of full file contents for track identity and separate location rows for duplicates/moves. Scan writes are per-file transactions; incomplete scans keep existing missing-state information. Schema version 1 established the catalog tables; version 2 adds BPM analysis and correction tables as specified in [ADR-009](ADR-009-local-bpm-analysis.md), version 3 adds waveform summaries, and version 4 adds a manual first-downbeat anchor as specified in [ADR-010](ADR-010-manual-beatgrid-anchor.md). Migrations are transactional. A failed integrity check preserves the damaged database and sidecars under a timestamped quarantine name before creating a new empty catalog. Backup uses SQLite's online backup API and a native save dialog.
+Choose `rusqlite` with bundled SQLite, WAL journaling, foreign keys, busy timeout, and an app-local database. Use SHA-256 of full file contents for track identity and separate location rows for duplicates/moves. Scan writes are per-file transactions; incomplete scans keep existing missing-state information. Schema version 1 established the catalog tables; version 2 adds BPM analysis and correction tables as specified in [ADR-009](ADR-009-local-bpm-analysis.md), version 3 adds waveform summaries, version 4 adds a manual first-downbeat anchor as specified in [ADR-010](ADR-010-manual-beatgrid-anchor.md), and version 5 adds bounded user-authored phrase sections by catalog track identity. Phrase writes are transactional and reject overlapping intervals. Migrations are transactional. A failed integrity check preserves the damaged database and sidecars under a timestamped quarantine name before creating a new empty catalog. Backup uses SQLite's online backup API and a native save dialog.
 
 The exact direct pins and third-party license strings are recorded in [`docs/licensing/third-party.md`](../licensing/third-party.md). SAYT's project license remains undecided. SQLite data contains local paths and user metadata, so it stays in app-local storage and is not uploaded.
 
 ## Verification and limits
 
-Automated tests cover real-file indexing, unmodified source bytes, content duplicates, renamed-file recovery, cancellation, missing-file reconciliation, malformed/unsupported files, paging/search/filter/sort, collection persistence/reordering, corrupt-database preservation, and independent backup integrity. The selected real music folder, native picker, Windows app restart, and deck loading still require runtime/owner evidence. No physical playback or decoder format support is inferred from metadata parsing.
+Automated tests cover real-file indexing, unmodified source bytes, content duplicates, renamed-file recovery, cancellation, missing-file reconciliation, malformed/unsupported files, paging/search/filter/sort, collection persistence/reordering, corrupt-database preservation, independent backup integrity, phrase-section track isolation/persistence/bounds/overlap/count limits, and the schema-v4-to-v5 migration. Phrase add/remove through the current Windows UI and restart still require runtime evidence. The selected real music folder, native picker, Windows app restart, and deck loading still require runtime/owner evidence. No physical playback or decoder format support is inferred from metadata parsing.
 
 ## Reversibility and review trigger
 

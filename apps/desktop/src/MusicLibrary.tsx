@@ -21,6 +21,16 @@ import {
 import { validateLibraryWaveform } from "./libraryWaveform";
 import { LibraryWaveformPreview } from "./LibraryWaveformPreview";
 import { advanceTempoTapState, initialTempoTapState } from "./tempoTap";
+import {
+  formatPhraseTime,
+  PHRASE_SECTION_KINDS,
+  PHRASE_SECTION_LABELS,
+  PHRASE_SECTION_LIMIT,
+  phraseTimeToMilliseconds,
+  validatePhraseSections,
+  type PhraseSection,
+  type PhraseSectionKind,
+} from "./libraryPhraseSections";
 
 type TrackFilter =
   "all" | "recent" | "missing" | "unanalyzed" | "favorites" | "unsupported";
@@ -205,6 +215,18 @@ export function MusicLibrary({
   const [beatgridMessage, setBeatgridMessage] = useState(
     "Select a track to view its manual beatgrid.",
   );
+  const [phraseSectionsState, setPhraseSectionsState] = useState<{
+    trackId: string;
+    sections: PhraseSection[];
+    loading: boolean;
+  } | null>(null);
+  const [phraseKind, setPhraseKind] = useState<PhraseSectionKind>("intro");
+  const [phraseStartDraft, setPhraseStartDraft] = useState("");
+  const [phraseEndDraft, setPhraseEndDraft] = useState("");
+  const [phraseBusy, setPhraseBusy] = useState(false);
+  const [phraseMessage, setPhraseMessage] = useState(
+    "Select a track to view its manual phrase map.",
+  );
   const scanCompletionHandled = useRef(false);
   const bpmCompletionHandled = useRef(false);
 
@@ -272,6 +294,25 @@ export function MusicLibrary({
           draft: beatgridDraftChanged,
         }
       : null;
+  const selectedPhraseSectionsState =
+    selectedTrack && phraseSectionsState?.trackId === selectedTrack.id
+      ? phraseSectionsState
+      : null;
+  const phraseSectionsLoading =
+    selectedPhraseSectionsState === null || selectedPhraseSectionsState.loading;
+  const phraseSections = selectedPhraseSectionsState?.sections ?? [];
+  const phraseStartMs = phraseTimeToMilliseconds(
+    phraseStartDraft,
+    selectedTrack?.duration_seconds ?? null,
+  );
+  const phraseEndMs = phraseTimeToMilliseconds(
+    phraseEndDraft,
+    selectedTrack?.duration_seconds ?? null,
+  );
+  const phraseDraftValid =
+    phraseStartMs !== null &&
+    phraseEndMs !== null &&
+    phraseStartMs < phraseEndMs;
   const pageCount = Math.max(1, Math.ceil(tracks.total / PAGE_SIZE));
   const currentPage = Math.floor(offset / PAGE_SIZE) + 1;
   const collectionGroups = useMemo(
@@ -583,6 +624,59 @@ export function MusicLibrary({
   }, [selectedTrack?.id]);
 
   useEffect(() => {
+    if (!selectedTrack) {
+      setPhraseSectionsState(null);
+      setPhraseStartDraft("");
+      setPhraseEndDraft("");
+      setPhraseMessage("Select a track to view its manual phrase map.");
+      return;
+    }
+
+    let active = true;
+    setPhraseSectionsState({
+      trackId: selectedTrack.id,
+      sections: [],
+      loading: true,
+    });
+    setPhraseStartDraft("");
+    setPhraseEndDraft("");
+    setPhraseMessage("Loading saved manual phrase sections…");
+    void invoke<unknown>("library_phrase_sections", {
+      trackId: selectedTrack.id,
+    })
+      .then((payload) => {
+        if (!active) return;
+        const sections = validatePhraseSections(payload);
+        setPhraseSectionsState({
+          trackId: selectedTrack.id,
+          sections,
+          loading: false,
+        });
+        setPhraseMessage(
+          sections.length === 0
+            ? "No manual phrase sections saved. Add a section using its time range."
+            : `${sections.length} manual phrase section${sections.length === 1 ? "" : "s"} saved for this track.`,
+        );
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setPhraseSectionsState({
+          trackId: selectedTrack.id,
+          sections: [],
+          loading: false,
+        });
+        setError(errorMessage(cause));
+        setPhraseMessage(
+          "Phrase sections could not be loaded. Refresh and retry.",
+        );
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedTrack?.id]);
+
+  useEffect(() => {
     let active = true;
     if (!selectedTrack) {
       setTrackWaveform(null);
@@ -821,6 +915,85 @@ export function MusicLibrary({
       setBeatgridMessage("Beatgrid was not reset. Retry the action.");
     } finally {
       setBeatgridBusy(false);
+    }
+  };
+
+  const addPhraseSection = async () => {
+    if (
+      !selectedTrack ||
+      phraseSectionsLoading ||
+      phraseBusy ||
+      phraseSections.length >= PHRASE_SECTION_LIMIT ||
+      !phraseDraftValid ||
+      phraseStartMs === null ||
+      phraseEndMs === null
+    ) {
+      return;
+    }
+    setPhraseBusy(true);
+    setError("");
+    try {
+      const savedSection = validatePhraseSections([
+        await invoke<unknown>("library_add_phrase_section", {
+          trackId: selectedTrack.id,
+          kind: phraseKind,
+          startMs: phraseStartMs,
+          endMs: phraseEndMs,
+        }),
+      ])[0];
+      const nextSections = validatePhraseSections([
+        ...phraseSections,
+        savedSection,
+      ]);
+      setPhraseSectionsState({
+        trackId: selectedTrack.id,
+        sections: nextSections,
+        loading: false,
+      });
+      setPhraseStartDraft("");
+      setPhraseEndDraft("");
+      setPhraseMessage(
+        `${PHRASE_SECTION_LABELS[savedSection.kind]} section saved at ${formatPhraseTime(savedSection.startMs)}–${formatPhraseTime(savedSection.endMs)}.`,
+      );
+      setStatusMessage("Manual phrase section saved");
+    } catch (cause) {
+      setError(errorMessage(cause));
+      setPhraseMessage(
+        "Phrase section was not saved. Adjust its range and retry.",
+      );
+    } finally {
+      setPhraseBusy(false);
+    }
+  };
+
+  const removePhraseSection = async (sectionId: number) => {
+    if (!selectedTrack || phraseSectionsLoading || phraseBusy) return;
+    setPhraseBusy(true);
+    setError("");
+    try {
+      await invoke("library_remove_phrase_section", {
+        trackId: selectedTrack.id,
+        sectionId,
+      });
+      const nextSections = phraseSections.filter(
+        (section) => section.id !== sectionId,
+      );
+      setPhraseSectionsState({
+        trackId: selectedTrack.id,
+        sections: nextSections,
+        loading: false,
+      });
+      setPhraseMessage(
+        nextSections.length === 0
+          ? "No manual phrase sections saved. Add a section using its time range."
+          : `${nextSections.length} manual phrase section${nextSections.length === 1 ? "" : "s"} saved for this track.`,
+      );
+      setStatusMessage("Manual phrase section removed");
+    } catch (cause) {
+      setError(errorMessage(cause));
+      setPhraseMessage("Phrase section was not removed. Refresh and retry.");
+    } finally {
+      setPhraseBusy(false);
     }
   };
 
@@ -1762,6 +1935,7 @@ export function MusicLibrary({
                   trackTitle={selectedTrack.title}
                   durationSeconds={selectedTrack.duration_seconds}
                   beatgrid={beatgridPreview}
+                  phraseSections={phraseSections}
                   loading={
                     trackWaveform === null ||
                     trackWaveform.trackId !== selectedTrack.id ||
@@ -1990,6 +2164,126 @@ export function MusicLibrary({
                     manual grid preview, not a claim of beat detection.
                   </p>
                 </fieldset>
+                <section
+                  className="library-phrase-map"
+                  aria-label="Manual phrase map"
+                >
+                  <div className="library-analysis-heading">
+                    <p className="library-eyebrow">
+                      MUSICAL STRUCTURE · MANUAL
+                    </p>
+                    <span>
+                      {phraseSections.length}/{PHRASE_SECTION_LIMIT}
+                    </span>
+                  </div>
+                  <p className="library-phrase-status" aria-live="polite">
+                    {phraseSectionsLoading
+                      ? "Loading saved manual phrase sections…"
+                      : phraseMessage}
+                  </p>
+                  {phraseSections.length > 0 ? (
+                    <ol className="library-phrase-list">
+                      {phraseSections.map((section, index) => (
+                        <li
+                          className="library-phrase-card"
+                          data-kind={section.kind}
+                          key={section.id}
+                        >
+                          <span className="library-phrase-index">
+                            {String(index + 1).padStart(2, "0")}
+                          </span>
+                          <strong>{PHRASE_SECTION_LABELS[section.kind]}</strong>
+                          <time>
+                            {formatPhraseTime(section.startMs)} –{" "}
+                            {formatPhraseTime(section.endMs)}
+                          </time>
+                          <button
+                            className="library-button secondary compact"
+                            type="button"
+                            aria-label={`Remove ${PHRASE_SECTION_LABELS[section.kind]} section at ${formatPhraseTime(section.startMs)}`}
+                            disabled={phraseBusy || phraseSectionsLoading}
+                            onClick={() => void removePhraseSection(section.id)}
+                          >
+                            REMOVE
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : null}
+                  <div className="library-phrase-editor">
+                    <label>
+                      Section
+                      <select
+                        value={phraseKind}
+                        disabled={phraseBusy || phraseSectionsLoading}
+                        onChange={(event) =>
+                          setPhraseKind(event.target.value as PhraseSectionKind)
+                        }
+                      >
+                        {PHRASE_SECTION_KINDS.map((kind) => (
+                          <option key={kind} value={kind}>
+                            {PHRASE_SECTION_LABELS[kind]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Start time (seconds)
+                      <input
+                        type="number"
+                        min={0}
+                        max={selectedTrack?.duration_seconds ?? undefined}
+                        step={0.001}
+                        value={phraseStartDraft}
+                        disabled={
+                          phraseBusy ||
+                          phraseSectionsLoading ||
+                          selectedTrack?.duration_seconds === null
+                        }
+                        onChange={(event) =>
+                          setPhraseStartDraft(event.target.value)
+                        }
+                        aria-label="Phrase section start time in seconds"
+                      />
+                    </label>
+                    <label>
+                      End time (seconds)
+                      <input
+                        type="number"
+                        min={0}
+                        max={selectedTrack?.duration_seconds ?? undefined}
+                        step={0.001}
+                        value={phraseEndDraft}
+                        disabled={
+                          phraseBusy ||
+                          phraseSectionsLoading ||
+                          selectedTrack?.duration_seconds === null
+                        }
+                        onChange={(event) =>
+                          setPhraseEndDraft(event.target.value)
+                        }
+                        aria-label="Phrase section end time in seconds"
+                      />
+                    </label>
+                    <button
+                      className="library-button primary compact"
+                      type="button"
+                      disabled={
+                        phraseBusy ||
+                        phraseSectionsLoading ||
+                        phraseSections.length >= PHRASE_SECTION_LIMIT ||
+                        !phraseDraftValid
+                      }
+                      onClick={() => void addPhraseSection()}
+                    >
+                      ADD PHRASE SECTION
+                    </button>
+                  </div>
+                  <small>
+                    Time ranges and section names are entered by you. SAYT does
+                    not infer phrase structure from BPM or waveform data.
+                  </small>
+                </section>
               </section>
 
               <div className="library-load-actions">

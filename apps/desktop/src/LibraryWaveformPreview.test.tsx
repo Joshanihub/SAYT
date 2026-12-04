@@ -57,4 +57,28 @@ describe("LibraryWaveformPreview", () => {
     expect(markup).toContain("height:50%");
     expect(markup).toContain("height:100%");
   });
+
+  it("renders only user-supplied phrase boundaries over the saved waveform", () => {
+    const markup = renderToStaticMarkup(
+      <LibraryWaveformPreview
+        trackTitle="Glass Lines"
+        loading={false}
+        peaks={[0.4, 0.8]}
+        durationSeconds={10}
+        beatgrid={null}
+        phraseSections={[
+          { id: 7, kind: "intro", startMs: 0, endMs: 2_500 },
+          { id: 8, kind: "drop", startMs: 2_500, endMs: 10_000 },
+        ]}
+      />,
+    );
+
+    expect(markup).toContain(
+      'aria-label="Saved waveform for Glass Lines; manual phrase sections: Intro 0:00.000 to 0:02.500, Drop 0:02.500 to 0:10.000"',
+    );
+    expect(markup).toContain('data-kind="intro"');
+    expect(markup).toContain('data-kind="drop"');
+    expect(markup).toContain("left:0%;width:25%");
+    expect(markup).toContain("left:25%;width:75%");
+  });
 });

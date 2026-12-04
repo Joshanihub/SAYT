@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import libraryComponent from "./MusicLibrary.tsx?raw";
+import phraseSectionSource from "./libraryPhraseSections.ts?raw";
 import tempoTapSource from "./tempoTap.ts?raw";
 
 describe("library deck load actions", () => {
@@ -67,5 +68,21 @@ describe("library deck load actions", () => {
     );
     expect(libraryComponent).toContain("SET DOWNBEAT");
     expect(libraryComponent).toContain("RESET GRID");
+    expect(libraryComponent).toContain(
+      'invoke<unknown>("library_phrase_sections"',
+    );
+    expect(libraryComponent).toContain(
+      'invoke<unknown>("library_add_phrase_section"',
+    );
+    expect(libraryComponent).toContain(
+      'invoke("library_remove_phrase_section"',
+    );
+    expect(libraryComponent).toContain("MUSICAL STRUCTURE · MANUAL");
+    expect(libraryComponent).toContain(
+      "not infer phrase structure from BPM or waveform data.",
+    );
+    expect(libraryStyles).toContain(".library-phrase-list");
+    expect(libraryStyles).toContain(".library-phrase-editor");
+    expect(phraseSectionSource).toContain("PHRASE_SECTION_LIMIT = 64");
   });
 });

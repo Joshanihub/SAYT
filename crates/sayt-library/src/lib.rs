@@ -24,16 +24,21 @@ use lofty::{
     prelude::ItemKey,
     probe::Probe,
 };
-use rusqlite::{backup::Backup, params, types::Value, Connection, OptionalExtension, Transaction};
+use rusqlite::{
+    backup::Backup, params, types::Value, Connection, OptionalExtension, Transaction,
+    TransactionBehavior,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use walkdir::WalkDir;
 
-const SCHEMA_VERSION: i32 = 4;
+const SCHEMA_VERSION: i32 = 5;
 const SEARCH_PAGE_SIZE: u32 = 100;
 const MAX_PAGE_SIZE: u32 = 200;
 const MAX_SEARCH_CHARS: usize = 256;
 const MAX_COLLECTION_NAME_CHARS: usize = 64;
+const MAX_PHRASE_SECTIONS_PER_TRACK: u32 = 64;
+const MILLISECONDS_PER_SECOND: f64 = 1_000.0;
 const HASH_BUFFER_BYTES: usize = 64 * 1024;
 const MIN_PCM_SAMPLE_RATE_HZ: u32 = 8_000;
 const MAX_PCM_SAMPLE_RATE_HZ: u32 = 192_000;
@@ -124,6 +129,57 @@ pub struct BpmAnalysisRecord {
     pub status: String,
     pub algorithm_version: String,
     pub analyzed_at: i64,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum PhraseSectionKind {
+    Intro,
+    Groove,
+    Build,
+    Drop,
+    Break,
+    Climax,
+    Extension,
+    Outro,
+}
+
+impl PhraseSectionKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Intro => "intro",
+            Self::Groove => "groove",
+            Self::Build => "build",
+            Self::Drop => "drop",
+            Self::Break => "break",
+            Self::Climax => "climax",
+            Self::Extension => "extension",
+            Self::Outro => "outro",
+        }
+    }
+
+    fn parse(value: &str) -> Result<Self, String> {
+        match value {
+            "intro" => Ok(Self::Intro),
+            "groove" => Ok(Self::Groove),
+            "build" => Ok(Self::Build),
+            "drop" => Ok(Self::Drop),
+            "break" => Ok(Self::Break),
+            "climax" => Ok(Self::Climax),
+            "extension" => Ok(Self::Extension),
+            "outro" => Ok(Self::Outro),
+            _ => Err("A saved phrase section has an unsupported label.".to_string()),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PhraseSection {
+    pub id: i64,
+    pub kind: PhraseSectionKind,
+    pub start_ms: u64,
+    pub end_ms: u64,
 }
 
 struct StoredTrackWaveform {
@@ -426,6 +482,27 @@ impl LibraryCatalog {
                      COMMIT;",
                 )
                 .map_err(|error| format!("Could not add manual beatgrid storage: {error}"))?;
+            version = 4;
+        }
+        if version == 4 {
+            connection
+                .execute_batch(
+                    "BEGIN IMMEDIATE;
+                     CREATE TABLE track_phrase_sections (
+                         id INTEGER PRIMARY KEY AUTOINCREMENT,
+                         track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                         kind TEXT NOT NULL CHECK(kind IN (
+                             'intro', 'groove', 'build', 'drop',
+                             'break', 'climax', 'extension', 'outro'
+                         )),
+                         start_ms INTEGER NOT NULL CHECK(start_ms >= 0),
+                         end_ms INTEGER NOT NULL CHECK(end_ms > start_ms),
+                         UNIQUE(track_id, start_ms)
+                     );
+                     PRAGMA user_version = 5;
+                     COMMIT;",
+                )
+                .map_err(|error| format!("Could not add manual phrase-section storage: {error}"))?;
         }
         Ok(())
     }
@@ -974,6 +1051,168 @@ impl LibraryCatalog {
                     )
                     .map_err(|error| format!("Could not reset the manual beatgrid: {error}"))?;
             }
+        }
+        Ok(())
+    }
+
+    /// Read user-authored phrase sections in timeline order for a catalog track.
+    pub fn phrase_sections(&self, track_id: &str) -> Result<Vec<PhraseSection>, String> {
+        let connection = self.connection()?;
+        let exists = connection
+            .query_row("SELECT 1 FROM tracks WHERE id = ?1", [track_id], |_| Ok(()))
+            .optional()
+            .map_err(|error| format!("Could not find the track for phrase sections: {error}"))?
+            .is_some();
+        if !exists {
+            return Err("That track is no longer in the library. Refresh and retry.".to_string());
+        }
+
+        let mut statement = connection
+            .prepare(
+                "SELECT id, kind, start_ms, end_ms
+                 FROM track_phrase_sections
+                 WHERE track_id = ?1
+                 ORDER BY start_ms, id",
+            )
+            .map_err(|error| format!("Could not prepare the phrase-section query: {error}"))?;
+        let records = statement
+            .query_map([track_id], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, i64>(3)?,
+                ))
+            })
+            .map_err(|error| format!("Could not read the saved phrase sections: {error}"))?;
+
+        let mut sections = Vec::new();
+        for record in records {
+            let (id, kind, start_ms, end_ms) = record
+                .map_err(|error| format!("Could not read a saved phrase section: {error}"))?;
+            let start_ms = u64::try_from(start_ms).map_err(|_| {
+                "A saved phrase section has an invalid start time. Remove it and retry.".to_string()
+            })?;
+            let end_ms = u64::try_from(end_ms).map_err(|_| {
+                "A saved phrase section has an invalid end time. Remove it and retry.".to_string()
+            })?;
+            if start_ms >= end_ms {
+                return Err(
+                    "A saved phrase section has an invalid time range. Remove it and retry."
+                        .to_string(),
+                );
+            }
+            sections.push(PhraseSection {
+                id,
+                kind: PhraseSectionKind::parse(&kind)?,
+                start_ms,
+                end_ms,
+            });
+        }
+        Ok(sections)
+    }
+
+    /// Add one manual phrase section after validating bounds and overlap atomically.
+    pub fn add_phrase_section(
+        &self,
+        track_id: &str,
+        kind: PhraseSectionKind,
+        start_ms: u64,
+        end_ms: u64,
+    ) -> Result<PhraseSection, String> {
+        if start_ms >= end_ms {
+            return Err("Phrase section end time must be after its start time.".to_string());
+        }
+        let start_ms = i64::try_from(start_ms)
+            .map_err(|_| "Phrase section start time is too large.".to_string())?;
+        let end_ms = i64::try_from(end_ms)
+            .map_err(|_| "Phrase section end time is too large.".to_string())?;
+        let mut connection = self.connection()?;
+        let duration_seconds = connection
+            .query_row(
+                "SELECT duration_seconds FROM tracks WHERE id = ?1",
+                [track_id],
+                |row| row.get::<_, Option<f64>>(0),
+            )
+            .optional()
+            .map_err(|error| format!("Could not find the track for phrase editing: {error}"))?
+            .ok_or_else(|| {
+                "That track is no longer in the library. Refresh and retry.".to_string()
+            })?
+            .filter(|duration| duration.is_finite() && *duration > 0.0)
+            .ok_or_else(|| {
+                "This track has no known duration. Rescan its folder before adding a phrase section."
+                    .to_string()
+            })?;
+        if end_ms as f64 / MILLISECONDS_PER_SECOND > duration_seconds {
+            return Err("Phrase sections must end at or before the end of the track.".to_string());
+        }
+
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| format!("Could not begin the phrase-section save: {error}"))?;
+        let section_count = transaction
+            .query_row(
+                "SELECT COUNT(*) FROM track_phrase_sections WHERE track_id = ?1",
+                [track_id],
+                |row| row.get::<_, u32>(0),
+            )
+            .map_err(|error| format!("Could not check the phrase-section limit: {error}"))?;
+        if section_count >= MAX_PHRASE_SECTIONS_PER_TRACK {
+            return Err(format!(
+                "A track can contain at most {MAX_PHRASE_SECTIONS_PER_TRACK} manual phrase sections. Remove one before adding another."
+            ));
+        }
+        let overlaps_existing = transaction
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM track_phrase_sections
+                    WHERE track_id = ?1 AND start_ms < ?3 AND end_ms > ?2
+                 )",
+                params![track_id, start_ms, end_ms],
+                |row| row.get::<_, bool>(0),
+            )
+            .map_err(|error| format!("Could not check phrase-section overlap: {error}"))?;
+        if overlaps_existing {
+            return Err(
+                "Phrase sections cannot overlap. Adjust the start or end time and retry."
+                    .to_string(),
+            );
+        }
+
+        transaction
+            .execute(
+                "INSERT INTO track_phrase_sections(track_id, kind, start_ms, end_ms)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![track_id, kind.as_str(), start_ms, end_ms],
+            )
+            .map_err(|error| format!("Could not save the manual phrase section: {error}"))?;
+        let section = PhraseSection {
+            id: transaction.last_insert_rowid(),
+            kind,
+            start_ms: start_ms as u64,
+            end_ms: end_ms as u64,
+        };
+        transaction
+            .commit()
+            .map_err(|error| format!("Could not finish saving the phrase section: {error}"))?;
+        Ok(section)
+    }
+
+    /// Remove a saved phrase section only from the supplied catalog track.
+    pub fn remove_phrase_section(&self, track_id: &str, section_id: i64) -> Result<(), String> {
+        let connection = self.connection()?;
+        let removed = connection
+            .execute(
+                "DELETE FROM track_phrase_sections WHERE track_id = ?1 AND id = ?2",
+                params![track_id, section_id],
+            )
+            .map_err(|error| format!("Could not remove the manual phrase section: {error}"))?;
+        if removed == 0 {
+            return Err(
+                "That phrase section no longer exists for this track. Refresh and retry."
+                    .to_string(),
+            );
         }
         Ok(())
     }
@@ -2748,6 +2987,155 @@ mod tests {
     }
 
     #[test]
+    fn manual_phrase_sections_are_bounded_ordered_persistent_and_track_scoped() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_pcm_wav(&root.join("A.wav"), 2_000);
+        write_pcm_wav(&root.join("B.wav"), 1_000);
+        let data = fixture.path().join("app-data");
+        let catalog = LibraryCatalog::open(&data).unwrap();
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let tracks = catalog.list_tracks(&query_all()).unwrap().items;
+        let track_a = tracks.iter().find(|track| track.title == "A").unwrap();
+        let track_b = tracks.iter().find(|track| track.title == "B").unwrap();
+
+        let intro = catalog
+            .add_phrase_section(&track_a.id, PhraseSectionKind::Intro, 0, 30)
+            .unwrap();
+        let build = catalog
+            .add_phrase_section(&track_a.id, PhraseSectionKind::Build, 30, 60)
+            .unwrap();
+        let outro = catalog
+            .add_phrase_section(&track_a.id, PhraseSectionKind::Outro, 60, 100)
+            .unwrap();
+        let other_track = catalog
+            .add_phrase_section(&track_b.id, PhraseSectionKind::Groove, 0, 100)
+            .unwrap();
+
+        assert_eq!(
+            catalog.phrase_sections(&track_a.id).unwrap(),
+            vec![intro.clone(), build.clone(), outro]
+        );
+        assert_eq!(
+            catalog.phrase_sections(&track_b.id).unwrap(),
+            vec![other_track.clone()]
+        );
+        assert!(catalog
+            .add_phrase_section(&track_a.id, PhraseSectionKind::Drop, 25, 40)
+            .unwrap_err()
+            .contains("cannot overlap"));
+        assert!(catalog
+            .add_phrase_section(&track_a.id, PhraseSectionKind::Drop, 100, 100)
+            .unwrap_err()
+            .contains("after its start"));
+        assert!(catalog
+            .add_phrase_section(&track_a.id, PhraseSectionKind::Drop, 90, 101)
+            .unwrap_err()
+            .contains("end of the track"));
+        assert!(catalog
+            .remove_phrase_section(&track_b.id, intro.id)
+            .unwrap_err()
+            .contains("no longer exists"));
+
+        drop(catalog);
+        let reopened = LibraryCatalog::open(&data).unwrap();
+        assert_eq!(reopened.phrase_sections(&track_a.id).unwrap().len(), 3);
+        reopened
+            .remove_phrase_section(&track_a.id, build.id)
+            .unwrap();
+        assert_eq!(reopened.phrase_sections(&track_a.id).unwrap().len(), 2);
+        assert!(reopened
+            .phrase_sections("missing")
+            .unwrap_err()
+            .contains("no longer"));
+    }
+
+    #[test]
+    fn manual_phrase_section_limit_is_enforced_without_partial_insert() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_pcm_wav(&root.join("Track.wav"), 2_000);
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let track = catalog.list_tracks(&query_all()).unwrap().items.remove(0);
+        catalog
+            .connection()
+            .unwrap()
+            .execute(
+                "UPDATE tracks SET duration_seconds = 1.0 WHERE id = ?1",
+                [&track.id],
+            )
+            .unwrap();
+
+        for index in 0..MAX_PHRASE_SECTIONS_PER_TRACK {
+            let start_ms = u64::from(index) * 10;
+            catalog
+                .add_phrase_section(&track.id, PhraseSectionKind::Groove, start_ms, start_ms + 5)
+                .unwrap();
+        }
+        assert!(catalog
+            .add_phrase_section(&track.id, PhraseSectionKind::Outro, 640, 645)
+            .unwrap_err()
+            .contains("at most 64"));
+        assert_eq!(
+            catalog.phrase_sections(&track.id).unwrap().len(),
+            MAX_PHRASE_SECTIONS_PER_TRACK as usize
+        );
+    }
+
+    #[test]
+    fn schema_v4_migration_adds_manual_phrase_storage_and_preserves_beatgrid() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_pcm_wav(&root.join("Existing.wav"), 2_000);
+        let data = fixture.path().join("app-data");
+        let catalog = LibraryCatalog::open(&data).unwrap();
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let track_id = catalog
+            .list_tracks(&query_all())
+            .unwrap()
+            .items
+            .remove(0)
+            .id;
+        catalog.set_beatgrid_anchor_ms(&track_id, Some(20)).unwrap();
+        drop(catalog);
+
+        let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
+        database
+            .execute_batch("DROP TABLE track_phrase_sections; PRAGMA user_version = 4;")
+            .unwrap();
+        drop(database);
+
+        let migrated = LibraryCatalog::open(&data).unwrap();
+        assert_eq!(migrated.beatgrid_anchor_ms(&track_id).unwrap(), Some(20));
+        assert!(migrated.phrase_sections(&track_id).unwrap().is_empty());
+        let connection = migrated.connection().unwrap();
+        assert_eq!(
+            connection
+                .pragma_query_value(None, "user_version", |row| row.get::<_, i32>(0))
+                .unwrap(),
+            SCHEMA_VERSION
+        );
+        let phrase_table: String = connection
+            .query_row(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'track_phrase_sections'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(phrase_table, "track_phrase_sections");
+    }
+
+    #[test]
     fn schema_v1_migration_preserves_tracks_and_adds_analysis_and_waveform_tables() {
         let fixture = FixtureDirectory::new();
         let root = fixture.path().join("music");
@@ -2772,6 +3160,7 @@ mod tests {
                 "DROP TABLE bpm_corrections;
                  DROP TABLE bpm_analysis;
                  DROP TABLE track_waveforms;
+                 DROP TABLE track_phrase_sections;
                  DROP TABLE manual_beatgrids;
                  PRAGMA user_version = 1;",
             )
@@ -2839,7 +3228,8 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE manual_beatgrids;
+                "DROP TABLE track_phrase_sections;
+                 DROP TABLE manual_beatgrids;
                  DROP TABLE track_waveforms;
                  PRAGMA user_version = 2;",
             )
@@ -2882,7 +3272,11 @@ mod tests {
 
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
-            .execute_batch("DROP TABLE manual_beatgrids; PRAGMA user_version = 3;")
+            .execute_batch(
+                "DROP TABLE track_phrase_sections;
+                 DROP TABLE manual_beatgrids;
+                 PRAGMA user_version = 3;",
+            )
             .unwrap();
         drop(database);
 

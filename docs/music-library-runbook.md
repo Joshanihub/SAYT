@@ -2,12 +2,12 @@
 
 **Status:** PROPOSED operator guide<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-04<br>
-**Version:** 1.6
+**Date:** 2026-12-05<br>
+**Version:** 1.7
 
 ## What the library stores
 
-SAYT stores selected folder paths, file content hashes, detected metadata, missing/loadable state, user-edited catalog metadata, favorites, and crate/playlist membership in an app-local SQLite database at `app_local_data_dir/music-library-v1/music-library.sqlite3`. Track audio remains in its source folder. The scanner does not rename, move, delete, or rewrite source files. No provider login, network scanning, or cloud sync is involved.
+SAYT stores selected folder paths, file content hashes, detected metadata, missing/loadable state, user-edited catalog metadata, favorites, manual phrase sections, and crate/playlist membership in an app-local SQLite database at `app_local_data_dir/music-library-v1/music-library.sqlite3`. Track audio remains in its source folder. The scanner does not rename, move, delete, or rewrite source files. No provider login, network scanning, or cloud sync is involved.
 
 ## Normal use
 
@@ -27,8 +27,9 @@ SAYT stores selected folder paths, file content hashes, detected metadata, missi
 5. Enter a manual correction from 30 to 300 BPM and choose **Save correction**; use **Clear** to remove it. **TAP BPM** stages a manually timed tempo after three taps. Keep tapping evenly; the tool averages up to four intervals between 200 and 2,000 ms, rounds to one decimal, and restarts after a tap outside that interval range. This is a timing aid and does not listen to or analyze the track. **BPM /2** and **BPM ×2** also stage one-decimal corrections from a valid draft, or from the effective tempo if the draft is not valid. These controls do not save automatically. SAYT stores corrections apart from file tags and analysis. When you load this track into a deck, a saved correction takes precedence, then confident analysis, then an in-range BPM tag. Open that deck's **Roll / Jump** tab and confirm the deck-local Manual BPM value before using Beat Jump or Loop Roll. The deck's own manual edit remains temporary and clears when its loaded track changes.
 6. After analysis, the inspector displays the saved 160-bin waveform preview. It is a compact peak summary of the PCM samples, not a playback buffer. Reopening the catalog restores it; a changed or rescanned source requires analysis for the new content identity.
 7. For a manual 4/4 alignment guide, use the available effective BPM (saved correction, confident analysis, or in-range file tag) and known duration. Enter the first downbeat position in seconds, or nudge it with **−1 ms** / **+1 ms**. The dashed overlay previews the draft; choose **Set downbeat** to persist it for this catalog content, or **Reset grid** to remove the saved anchor. Changing BPM does not change the anchor. The grid is a visual manual guide only: it does not detect downbeats, quantize transport, or guarantee sample-accurate alignment.
+8. Use **Manual phrase map** to choose Intro, Groove, Build, Drop, Break, Climax, Extension, or Outro, then enter start and end times in seconds to millisecond precision. Choose **Add phrase section** to store it immediately for this catalog track. Sections cannot overlap, must end within the known duration, and are limited to 64 per track. Saved intervals appear as colored regions over the waveform and as ordered cards below it; **Remove** deletes only the selected annotation. These are your labels and timings. SAYT does not infer bar counts or analyze phrase structure.
 
-Preparation is a partial dedicated workspace that reuses the Library's real catalog data and analysis controls. The remaining Screen 04 panels are unavailable: there is no automatic beat detection, key detection, phrase mapping, loudness analysis, cue suggestion, or loop suggestion.
+Preparation is a partial dedicated workspace that reuses the Library's real catalog data and analysis controls. Phrase sections are manual annotations only. Other Screen 04 panels remain unavailable: there is no automatic beat detection, key detection, phrase analysis, loudness analysis, cue suggestion, or loop suggestion.
 
 ## Supported-format truth
 
