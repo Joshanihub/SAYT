@@ -24,6 +24,8 @@ A fresh `corepack pnpm audit --json` found high-severity Windows advisory [GHSA-
 
 A normal `cargo audit` refreshed the local RustSec database but timed out while checking some crates.io yanked statuses. The no-fetch scan above used that refreshed database and completed; yanked-status verification remains incomplete. The previously pushed branch head `14ed993` had exact-head run [47435260535](https://github.com/Joshanihub/SAYT/actions/runs/47435260535), observed queued at 0/3 jobs. That run does not cover this security/evidence follow-up. Check the follow-up commit's own exact-head matrix before treating this update as CI-passed.
 
+The security update is now pushed as `c349c2901aea4ac618b5bee13986f1dae4c16888`. Exact-head Actions [run #73](https://github.com/Joshanihub/SAYT/actions/runs/47438315005) was observed in progress at 0/3 jobs. GitHub's public REST API returned an unauthenticated rate-limit error, so job-level conclusions are unavailable; no CI pass is claimed.
+
 ## M1 device discovery UI — local verification
 
 The Settings page now represents device discovery as `loading`, `loaded`, or `error`. It shows a checking state while the list request is pending, an actionable empty-list message only after a successful empty result, and a distinct message when enumeration fails. The output summary does not label a missing selection as the system default. A selected and active system default remains identified as such even if the enumerated list is empty.

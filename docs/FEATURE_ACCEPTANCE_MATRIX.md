@@ -9,7 +9,7 @@
 
 Use the highest state with evidence for each row: **Planned**, **Designed**, **Implemented**, **Automated verified**, **Integration verified**, **Runtime verified**, **Hardware/provider verified**, **Accessibility/performance verified**, **Documented**, **Reviewed/released**. Do not compress these into one green check. `NOT RUN`, `BLOCKED`, and `FAIL` are open states, not passes. Full M1 criteria are in [`REQUIREMENTS.md`](REQUIREMENTS.md); supplied screen assets and component mapping are in [`DESIGN_IMPLEMENTATION_MAP.md`](DESIGN_IMPLEMENTATION_MAP.md).
 
-Keyboard commands, Hot Cues, Manual Loops, Loop Roll, Beat Jump, Tap BPM, manual beatgrid, and the manual phrase-section map are pushed to `feat/dj-command-system`. Earlier exact-head cross-platform runs passed for those prior commits. Remote branch head `14ed993e7e18c5d02f105abcf015db119f71db75` triggered exact-head Actions [run #72](https://github.com/Joshanihub/SAYT/actions/runs/47435260535), observed **Queued, 0/3 jobs completed** on 2026-12-04; it is not a CI pass and does not cover the local `cross-spawn@7.1.2` security update. That update requires its own exact-head CI result. No merge into `main` is authorized.
+Keyboard commands, Hot Cues, Manual Loops, Loop Roll, Beat Jump, Tap BPM, manual beatgrid, and the manual phrase-section map are pushed to `feat/dj-command-system`. Security update commit `c349c2901aea4ac618b5bee13986f1dae4c16888` is pushed; its exact-head Actions [run #73](https://github.com/Joshanihub/SAYT/actions/runs/47438315005) was observed **In progress, 0/3 jobs completed** on 2026-12-04. It is not a CI pass. The public REST API was rate-limited from this network, so only the overall run status is verified. No merge into `main` is authorized.
 
 ## M1 exit criteria
 
