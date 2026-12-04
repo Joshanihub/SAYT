@@ -30,6 +30,7 @@ import {
   Waveform,
 } from "./App";
 import { MusicLibrary } from "./MusicLibrary";
+import { LibraryWaveformPreview } from "./LibraryWaveformPreview";
 import { ShortcutOverlay } from "./ShortcutOverlay";
 
 type TestElementProps = {
@@ -248,6 +249,25 @@ describe("M1 desktop workspace", () => {
     expect(markup).toContain("height:44%");
     expect(markup).toContain("height:88%");
     expect(markup).toContain("left:50%");
+  });
+
+  it("renders a staged manual 4/4 grid over the saved waveform summary", () => {
+    const markup = renderToStaticMarkup(
+      <LibraryWaveformPreview
+        trackTitle="After Hours"
+        loading={false}
+        peaks={[0.4, 0.8]}
+        durationSeconds={4}
+        beatgrid={{ bpm: 120, firstDownbeatMs: 500, draft: true }}
+      />,
+    );
+
+    expect(markup).toContain(
+      'aria-label="Draft manual 4/4 beatgrid for After Hours at 120.0 BPM, with first downbeat at 0.500 seconds"',
+    );
+    expect(markup.match(/library-track-beatgrid-marker/g)).toHaveLength(8);
+    expect(markup).toContain('data-downbeat="true"');
+    expect(markup).toContain('data-draft="true"');
   });
 
   it("renders eight empty cue pads for a loaded deck and disables them when empty", () => {

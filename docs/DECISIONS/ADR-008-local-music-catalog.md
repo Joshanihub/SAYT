@@ -2,8 +2,8 @@
 
 **Status:** PROPOSED for the local music library delivery<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-11-27<br>
-**Version:** 1.0
+**Date:** 2026-12-04<br>
+**Version:** 1.1
 
 ## Decision
 
@@ -21,7 +21,7 @@ Screen 02 needs durable search, sorting, filters, duplicate locations, missing-f
 
 ## Choice and consequences
 
-Choose `rusqlite` with bundled SQLite, WAL journaling, foreign keys, busy timeout, and an app-local database. Use SHA-256 of full file contents for track identity and separate location rows for duplicates/moves. Scan writes are per-file transactions; incomplete scans keep existing missing-state information. Schema version 1 established the catalog tables; schema version 2 adds BPM analysis and correction tables as specified in [ADR-009](ADR-009-local-bpm-analysis.md). Migrations are transactional. A failed integrity check preserves the damaged database and sidecars under a timestamped quarantine name before creating a new empty catalog. Backup uses SQLite's online backup API and a native save dialog.
+Choose `rusqlite` with bundled SQLite, WAL journaling, foreign keys, busy timeout, and an app-local database. Use SHA-256 of full file contents for track identity and separate location rows for duplicates/moves. Scan writes are per-file transactions; incomplete scans keep existing missing-state information. Schema version 1 established the catalog tables; version 2 adds BPM analysis and correction tables as specified in [ADR-009](ADR-009-local-bpm-analysis.md), version 3 adds waveform summaries, and version 4 adds a manual first-downbeat anchor as specified in [ADR-010](ADR-010-manual-beatgrid-anchor.md). Migrations are transactional. A failed integrity check preserves the damaged database and sidecars under a timestamped quarantine name before creating a new empty catalog. Backup uses SQLite's online backup API and a native save dialog.
 
 The exact direct pins and third-party license strings are recorded in [`docs/licensing/third-party.md`](../licensing/third-party.md). SAYT's project license remains undecided. SQLite data contains local paths and user metadata, so it stays in app-local storage and is not uploaded.
 

@@ -41,6 +41,9 @@ describe("library deck load actions", () => {
     );
     expect(libraryStyles).toContain("@media (max-width: 980px)");
     expect(libraryStyles).toContain("@media (max-width: 720px)");
+    expect(libraryStyles).toContain(".library-track-beatgrid-marker");
+    expect(libraryStyles).toContain('[data-downbeat="true"]');
+    expect(libraryStyles).toContain('[data-draft="true"]');
     expect(libraryComponent).toContain("recordTempoTap");
     expect(libraryComponent).toContain("TAP BPM");
     expect(libraryComponent).toContain("onClick={tapBpm}");
@@ -50,5 +53,14 @@ describe("library deck load actions", () => {
       "setBpmCorrectionDraft(result.bpm.toFixed(1))",
     );
     expect(libraryComponent).toContain("Save correction to persist.");
+    expect(libraryComponent).toContain(
+      'invoke<number | null>("library_beatgrid_anchor"',
+    );
+    expect(libraryComponent).toContain('invoke("library_set_beatgrid_anchor"');
+    expect(libraryComponent).toContain(
+      'aria-label="Manual 4/4 beatgrid controls"',
+    );
+    expect(libraryComponent).toContain("SET DOWNBEAT");
+    expect(libraryComponent).toContain("RESET GRID");
   });
 });

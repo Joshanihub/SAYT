@@ -5,19 +5,38 @@ import { LibraryWaveformPreview } from "./LibraryWaveformPreview";
 describe("LibraryWaveformPreview", () => {
   it("exposes loading and not-yet-analyzed states", () => {
     const loadingMarkup = renderToStaticMarkup(
-      <LibraryWaveformPreview trackTitle="Track" loading peaks={null} />,
+      <LibraryWaveformPreview
+        trackTitle="Track"
+        loading
+        peaks={null}
+        durationSeconds={null}
+        beatgrid={null}
+      />,
     );
     const emptyMarkup = renderToStaticMarkup(
       <LibraryWaveformPreview
         trackTitle="Track"
         loading={false}
         peaks={null}
+        durationSeconds={null}
+        beatgrid={null}
+      />,
+    );
+    const gridWithoutWaveformMarkup = renderToStaticMarkup(
+      <LibraryWaveformPreview
+        trackTitle="Track"
+        loading={false}
+        peaks={null}
+        durationSeconds={10}
+        beatgrid={{ bpm: 120, firstDownbeatMs: 500, draft: true }}
       />,
     );
 
     expect(loadingMarkup).toContain('role="status"');
     expect(loadingMarkup).toContain("Loading saved waveform");
     expect(emptyMarkup).toContain("No saved waveform");
+    expect(gridWithoutWaveformMarkup).toContain("No saved waveform summary");
+    expect(gridWithoutWaveformMarkup).toContain('data-draft="true"');
   });
 
   it("renders an accessible waveform from the normalized saved peaks", () => {
@@ -26,6 +45,8 @@ describe("LibraryWaveformPreview", () => {
         trackTitle="Glass Lines"
         loading={false}
         peaks={[0, 0.5, 1]}
+        durationSeconds={null}
+        beatgrid={null}
       />,
     );
 

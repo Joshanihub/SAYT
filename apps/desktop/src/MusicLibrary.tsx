@@ -197,6 +197,16 @@ export function MusicLibrary({
     peaks: number[] | null;
     loading: boolean;
   } | null>(null);
+  const [beatgridAnchorState, setBeatgridAnchorState] = useState<{
+    trackId: string;
+    firstDownbeatMs: number | null;
+    loading: boolean;
+  } | null>(null);
+  const [beatgridDraftSeconds, setBeatgridDraftSeconds] = useState("");
+  const [beatgridBusy, setBeatgridBusy] = useState(false);
+  const [beatgridMessage, setBeatgridMessage] = useState(
+    "Select a track to view its manual beatgrid.",
+  );
   const scanCompletionHandled = useRef(false);
   const bpmCompletionHandled = useRef(false);
   const tempoTapTimesRef = useRef<number[]>([]);
@@ -228,6 +238,43 @@ export function MusicLibrary({
       : null;
   const halfTempoCorrection = scaleBpmCorrection(bpmCorrectionBase, 0.5);
   const doubleTempoCorrection = scaleBpmCorrection(bpmCorrectionBase, 2);
+  const beatgridBpm = selectedTrack ? effectiveBpm(selectedTrack) : null;
+  const selectedBeatgridState =
+    selectedTrack && beatgridAnchorState?.trackId === selectedTrack.id
+      ? beatgridAnchorState
+      : null;
+  const beatgridLoading =
+    selectedBeatgridState === null || selectedBeatgridState.loading;
+  const savedDownbeatMs = selectedBeatgridState?.firstDownbeatMs ?? null;
+  const parsedDownbeatSeconds = Number(beatgridDraftSeconds);
+  const parsedDownbeatMs = Math.round(parsedDownbeatSeconds * 1_000);
+  const beatgridDurationSeconds = selectedTrack?.duration_seconds ?? null;
+  const beatgridDraftValid =
+    beatgridDraftSeconds.trim().length > 0 &&
+    Number.isFinite(parsedDownbeatSeconds) &&
+    Number.isSafeInteger(parsedDownbeatMs) &&
+    parsedDownbeatSeconds >= 0 &&
+    beatgridDurationSeconds !== null &&
+    Number.isFinite(beatgridDurationSeconds) &&
+    parsedDownbeatSeconds < beatgridDurationSeconds &&
+    beatgridBpm !== null;
+  const savedDownbeatDraft =
+    savedDownbeatMs === null ? "" : (savedDownbeatMs / 1_000).toFixed(3);
+  const beatgridDraftChanged =
+    !beatgridLoading && beatgridDraftSeconds !== savedDownbeatDraft;
+  const previewDownbeatMs = beatgridDraftChanged
+    ? beatgridDraftValid
+      ? parsedDownbeatMs
+      : null
+    : savedDownbeatMs;
+  const beatgridPreview =
+    beatgridBpm !== null && previewDownbeatMs !== null
+      ? {
+          bpm: beatgridBpm,
+          firstDownbeatMs: previewDownbeatMs,
+          draft: beatgridDraftChanged,
+        }
+      : null;
   const pageCount = Math.max(1, Math.ceil(tracks.total / PAGE_SIZE));
   const currentPage = Math.floor(offset / PAGE_SIZE) + 1;
   const collectionGroups = useMemo(
@@ -485,6 +532,63 @@ export function MusicLibrary({
   }, [selectedTrack?.id]);
 
   useEffect(() => {
+    if (!selectedTrack) {
+      setBeatgridAnchorState(null);
+      setBeatgridDraftSeconds("");
+      setBeatgridMessage("Select a track to view its manual beatgrid.");
+      return;
+    }
+
+    let active = true;
+    setBeatgridAnchorState({
+      trackId: selectedTrack.id,
+      firstDownbeatMs: null,
+      loading: true,
+    });
+    setBeatgridDraftSeconds("");
+    setBeatgridMessage("Loading saved manual beatgrid…");
+    void invoke<number | null>("library_beatgrid_anchor", {
+      trackId: selectedTrack.id,
+    })
+      .then((firstDownbeatMs) => {
+        if (!active) return;
+        const validDownbeatMs =
+          typeof firstDownbeatMs === "number" &&
+          Number.isSafeInteger(firstDownbeatMs) &&
+          firstDownbeatMs >= 0
+            ? firstDownbeatMs
+            : null;
+        setBeatgridAnchorState({
+          trackId: selectedTrack.id,
+          firstDownbeatMs: validDownbeatMs,
+          loading: false,
+        });
+        setBeatgridDraftSeconds(
+          validDownbeatMs === null ? "" : (validDownbeatMs / 1_000).toFixed(3),
+        );
+        setBeatgridMessage(
+          validDownbeatMs === null
+            ? "No manual 4/4 beatgrid saved. Enter the first downbeat time and set it."
+            : `Saved manual 4/4 grid · first downbeat at ${(validDownbeatMs / 1_000).toFixed(3)} s.`,
+        );
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setBeatgridAnchorState({
+          trackId: selectedTrack.id,
+          firstDownbeatMs: null,
+          loading: false,
+        });
+        setError(errorMessage(cause));
+        setBeatgridMessage("Beatgrid could not be loaded. Refresh and retry.");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedTrack?.id]);
+
+  useEffect(() => {
     let active = true;
     if (!selectedTrack) {
       setTrackWaveform(null);
@@ -640,6 +744,91 @@ export function MusicLibrary({
     setTempoTapMessage(
       `${result.bpm.toFixed(1)} BPM staged. Save correction to persist.`,
     );
+  };
+
+  const adjustDownbeatDraft = (deltaMs: number) => {
+    if (
+      !Number.isFinite(deltaMs) ||
+      beatgridBpm === null ||
+      beatgridDurationSeconds === null ||
+      !Number.isFinite(beatgridDurationSeconds)
+    ) {
+      return;
+    }
+    const currentMs = beatgridDraftValid
+      ? parsedDownbeatMs
+      : (savedDownbeatMs ?? 0);
+    const lastTrackMillisecond = Math.max(
+      0,
+      Math.ceil(beatgridDurationSeconds * 1_000) - 1,
+    );
+    const nextMs = Math.min(
+      lastTrackMillisecond,
+      Math.max(0, currentMs + deltaMs),
+    );
+    setBeatgridDraftSeconds((nextMs / 1_000).toFixed(3));
+  };
+
+  const saveBeatgridAnchor = async () => {
+    if (
+      !selectedTrack ||
+      beatgridBpm === null ||
+      !beatgridDraftValid ||
+      !beatgridDraftChanged
+    ) {
+      return;
+    }
+    setBeatgridBusy(true);
+    setError("");
+    try {
+      await invoke("library_set_beatgrid_anchor", {
+        trackId: selectedTrack.id,
+        firstDownbeatMs: parsedDownbeatMs,
+      });
+      const firstDownbeatSeconds = (parsedDownbeatMs / 1_000).toFixed(3);
+      setBeatgridAnchorState({
+        trackId: selectedTrack.id,
+        firstDownbeatMs: parsedDownbeatMs,
+        loading: false,
+      });
+      setBeatgridDraftSeconds(firstDownbeatSeconds);
+      setBeatgridMessage(
+        `Saved manual 4/4 grid at ${beatgridBpm.toFixed(1)} BPM · first downbeat ${firstDownbeatSeconds} s.`,
+      );
+      setStatusMessage("Manual 4/4 beatgrid saved");
+    } catch (cause) {
+      setError(errorMessage(cause));
+      setBeatgridMessage(
+        "Beatgrid was not saved. Correct the value and retry.",
+      );
+    } finally {
+      setBeatgridBusy(false);
+    }
+  };
+
+  const resetBeatgrid = async () => {
+    if (!selectedTrack || savedDownbeatMs === null || beatgridBusy) return;
+    setBeatgridBusy(true);
+    setError("");
+    try {
+      await invoke("library_set_beatgrid_anchor", {
+        trackId: selectedTrack.id,
+        firstDownbeatMs: null,
+      });
+      setBeatgridAnchorState({
+        trackId: selectedTrack.id,
+        firstDownbeatMs: null,
+        loading: false,
+      });
+      setBeatgridDraftSeconds("");
+      setBeatgridMessage("Manual beatgrid reset. No grid is saved.");
+      setStatusMessage("Manual beatgrid reset");
+    } catch (cause) {
+      setError(errorMessage(cause));
+      setBeatgridMessage("Beatgrid was not reset. Retry the action.");
+    } finally {
+      setBeatgridBusy(false);
+    }
   };
 
   const exportBackup = async () => {
@@ -1578,6 +1767,8 @@ export function MusicLibrary({
                 </p>
                 <LibraryWaveformPreview
                   trackTitle={selectedTrack.title}
+                  durationSeconds={selectedTrack.duration_seconds}
+                  beatgrid={beatgridPreview}
                   loading={
                     trackWaveform === null ||
                     trackWaveform.trackId !== selectedTrack.id ||
@@ -1711,6 +1902,101 @@ export function MusicLibrary({
                   audio file. Analysis is cached by track identity and algorithm
                   version.
                 </small>
+                <fieldset
+                  className="library-beatgrid-controls"
+                  aria-label="Manual 4/4 beatgrid controls"
+                >
+                  <legend>MANUAL 4/4 BEATGRID</legend>
+                  <p className="library-beatgrid-tempo">
+                    Grid BPM: {beatgridBpm?.toFixed(1) ?? "Set a valid tempo"} ·
+                    uses the saved correction, confident estimate, or file tag
+                  </p>
+                  <div className="library-beatgrid-row">
+                    <label className="library-beatgrid-offset">
+                      First downbeat (seconds)
+                      <input
+                        type="number"
+                        min={0}
+                        max={beatgridDurationSeconds ?? undefined}
+                        step={0.001}
+                        value={beatgridDraftSeconds}
+                        disabled={
+                          beatgridLoading ||
+                          beatgridBusy ||
+                          beatgridBpm === null ||
+                          beatgridDurationSeconds === null
+                        }
+                        onChange={(event) =>
+                          setBeatgridDraftSeconds(event.target.value)
+                        }
+                        aria-label="First beat one downbeat position in seconds"
+                      />
+                    </label>
+                    <button
+                      className="library-button secondary compact"
+                      type="button"
+                      aria-label="Move the first downbeat one millisecond earlier"
+                      disabled={
+                        beatgridLoading ||
+                        beatgridBusy ||
+                        beatgridBpm === null ||
+                        beatgridDurationSeconds === null
+                      }
+                      onClick={() => adjustDownbeatDraft(-1)}
+                    >
+                      −1 ms
+                    </button>
+                    <button
+                      className="library-button secondary compact"
+                      type="button"
+                      aria-label="Move the first downbeat one millisecond later"
+                      disabled={
+                        beatgridLoading ||
+                        beatgridBusy ||
+                        beatgridBpm === null ||
+                        beatgridDurationSeconds === null
+                      }
+                      onClick={() => adjustDownbeatDraft(1)}
+                    >
+                      +1 ms
+                    </button>
+                    <button
+                      className="library-button primary compact"
+                      type="button"
+                      aria-label="Set and save the first downbeat"
+                      disabled={
+                        beatgridBusy ||
+                        beatgridLoading ||
+                        !beatgridDraftValid ||
+                        !beatgridDraftChanged
+                      }
+                      onClick={() => void saveBeatgridAnchor()}
+                    >
+                      SET DOWNBEAT
+                    </button>
+                    <button
+                      className="library-button secondary compact"
+                      type="button"
+                      aria-label="Reset the saved manual beatgrid"
+                      disabled={
+                        beatgridBusy ||
+                        beatgridLoading ||
+                        savedDownbeatMs === null
+                      }
+                      onClick={() => void resetBeatgrid()}
+                    >
+                      RESET GRID
+                    </button>
+                  </div>
+                  <p className="library-beatgrid-status" aria-live="polite">
+                    {beatgridMessage}
+                    {beatgridDraftChanged && beatgridDraftValid
+                      ? " The dashed markers are an unsaved preview."
+                      : ""}{" "}
+                    The existing waveform is a 160-bin summary; markers are a
+                    manual grid preview, not a claim of beat detection.
+                  </p>
+                </fieldset>
               </section>
 
               <div className="library-load-actions">

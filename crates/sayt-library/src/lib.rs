@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use walkdir::WalkDir;
 
-const SCHEMA_VERSION: i32 = 3;
+const SCHEMA_VERSION: i32 = 4;
 const SEARCH_PAGE_SIZE: u32 = 100;
 const MAX_PAGE_SIZE: u32 = 200;
 const MAX_SEARCH_CHARS: usize = 256;
@@ -411,6 +411,21 @@ impl LibraryCatalog {
                      COMMIT;",
                 )
                 .map_err(|error| format!("Could not add persistent track waveforms: {error}"))?;
+            version = 3;
+        }
+        if version == 3 {
+            connection
+                .execute_batch(
+                    "BEGIN IMMEDIATE;
+                     CREATE TABLE manual_beatgrids (
+                         track_id TEXT PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+                         first_downbeat_ms INTEGER NOT NULL CHECK(first_downbeat_ms >= 0),
+                         modified_at INTEGER NOT NULL
+                     );
+                     PRAGMA user_version = 4;
+                     COMMIT;",
+                )
+                .map_err(|error| format!("Could not add manual beatgrid storage: {error}"))?;
         }
         Ok(())
     }
@@ -876,6 +891,91 @@ impl LibraryCatalog {
                 .map(|peak| f32::from(peak) / f32::from(u8::MAX))
                 .collect(),
         ))
+    }
+
+    /// Read the saved manual first-downbeat position for a catalog track.
+    pub fn beatgrid_anchor_ms(&self, track_id: &str) -> Result<Option<u64>, String> {
+        let connection = self.connection()?;
+        let saved_anchor = connection
+            .query_row(
+                "SELECT grid.first_downbeat_ms
+                 FROM tracks track
+                 LEFT JOIN manual_beatgrids grid ON grid.track_id = track.id
+                 WHERE track.id = ?1",
+                [track_id],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()
+            .map_err(|error| format!("Could not read the saved beatgrid anchor: {error}"))?
+            .ok_or_else(|| {
+                "That track is no longer in the library. Refresh and retry.".to_string()
+            })?;
+        saved_anchor
+            .map(|anchor| {
+                u64::try_from(anchor).map_err(|_| {
+                    "The saved beatgrid anchor is invalid. Reset the beatgrid and try again."
+                        .to_string()
+                })
+            })
+            .transpose()
+    }
+
+    /// Save or clear a manual 4/4 grid anchor, bounded by the catalog duration.
+    pub fn set_beatgrid_anchor_ms(
+        &self,
+        track_id: &str,
+        first_downbeat_ms: Option<u64>,
+    ) -> Result<(), String> {
+        let connection = self.connection()?;
+        let duration_seconds = connection
+            .query_row(
+                "SELECT duration_seconds FROM tracks WHERE id = ?1",
+                [track_id],
+                |row| row.get::<_, Option<f64>>(0),
+            )
+            .optional()
+            .map_err(|error| format!("Could not find the track for beatgrid editing: {error}"))?
+            .ok_or_else(|| {
+                "That track is no longer in the library. Refresh and retry.".to_string()
+            })?;
+
+        match first_downbeat_ms {
+            Some(first_downbeat_ms) => {
+                let duration_seconds = duration_seconds.filter(|duration| {
+                    duration.is_finite() && *duration > 0.0
+                }).ok_or_else(|| {
+                    "This track has no known duration. Rescan its folder before setting a downbeat."
+                        .to_string()
+                })?;
+                if first_downbeat_ms as f64 / 1_000.0 >= duration_seconds {
+                    return Err(
+                        "The first downbeat must fall before the end of the track.".to_string()
+                    );
+                }
+                let first_downbeat_ms = i64::try_from(first_downbeat_ms).map_err(|_| {
+                    "The first downbeat position is too large for this track.".to_string()
+                })?;
+                connection
+                    .execute(
+                        "INSERT INTO manual_beatgrids(track_id, first_downbeat_ms, modified_at)
+                         VALUES (?1, ?2, ?3)
+                         ON CONFLICT(track_id) DO UPDATE SET
+                            first_downbeat_ms = excluded.first_downbeat_ms,
+                            modified_at = excluded.modified_at",
+                        params![track_id, first_downbeat_ms, unix_time_millis()],
+                    )
+                    .map_err(|error| format!("Could not save the manual beatgrid: {error}"))?;
+            }
+            None => {
+                connection
+                    .execute(
+                        "DELETE FROM manual_beatgrids WHERE track_id = ?1",
+                        [track_id],
+                    )
+                    .map_err(|error| format!("Could not reset the manual beatgrid: {error}"))?;
+            }
+        }
+        Ok(())
     }
 
     /// Store a user BPM correction independently from file tags and analysis.
@@ -2615,6 +2715,39 @@ mod tests {
     }
 
     #[test]
+    fn manual_beatgrid_anchor_is_bounded_persistent_and_clearable() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_pcm_wav(&root.join("Track.wav"), 2_000);
+        let data = fixture.path().join("app-data");
+        let catalog = LibraryCatalog::open(&data).unwrap();
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let track = catalog.list_tracks(&query_all()).unwrap().items.remove(0);
+
+        catalog.set_beatgrid_anchor_ms(&track.id, Some(0)).unwrap();
+        assert_eq!(catalog.beatgrid_anchor_ms(&track.id).unwrap(), Some(0));
+        catalog.set_beatgrid_anchor_ms(&track.id, Some(99)).unwrap();
+        assert_eq!(catalog.beatgrid_anchor_ms(&track.id).unwrap(), Some(99));
+        assert!(catalog
+            .set_beatgrid_anchor_ms(&track.id, Some(100))
+            .unwrap_err()
+            .contains("before the end"));
+        assert!(catalog
+            .set_beatgrid_anchor_ms("missing", Some(1))
+            .unwrap_err()
+            .contains("no longer in the library"));
+
+        drop(catalog);
+        let reopened = LibraryCatalog::open(&data).unwrap();
+        assert_eq!(reopened.beatgrid_anchor_ms(&track.id).unwrap(), Some(99));
+        reopened.set_beatgrid_anchor_ms(&track.id, None).unwrap();
+        assert_eq!(reopened.beatgrid_anchor_ms(&track.id).unwrap(), None);
+    }
+
+    #[test]
     fn schema_v1_migration_preserves_tracks_and_adds_analysis_and_waveform_tables() {
         let fixture = FixtureDirectory::new();
         let root = fixture.path().join("music");
@@ -2639,6 +2772,7 @@ mod tests {
                 "DROP TABLE bpm_corrections;
                  DROP TABLE bpm_analysis;
                  DROP TABLE track_waveforms;
+                 DROP TABLE manual_beatgrids;
                  PRAGMA user_version = 1;",
             )
             .unwrap();
@@ -2672,6 +2806,14 @@ mod tests {
             )
             .unwrap();
         assert_eq!(waveform_table, "track_waveforms");
+        let beatgrid_table: String = connection
+            .query_row(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'manual_beatgrids'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(beatgrid_table, "manual_beatgrids");
     }
 
     #[test]
@@ -2696,7 +2838,11 @@ mod tests {
 
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
-            .execute_batch("DROP TABLE track_waveforms; PRAGMA user_version = 2;")
+            .execute_batch(
+                "DROP TABLE manual_beatgrids;
+                 DROP TABLE track_waveforms;
+                 PRAGMA user_version = 2;",
+            )
             .unwrap();
         drop(database);
 
@@ -2705,6 +2851,45 @@ mod tests {
         assert_eq!(restored.id, track_id);
         assert_eq!(restored.bpm_correction, Some(118.5));
         assert_eq!(migrated.waveform_peaks(&track_id).unwrap(), None);
+        let connection = migrated.connection().unwrap();
+        assert_eq!(
+            connection
+                .pragma_query_value(None, "user_version", |row| row.get::<_, i32>(0))
+                .unwrap(),
+            SCHEMA_VERSION
+        );
+    }
+
+    #[test]
+    fn schema_v3_migration_adds_manual_beatgrid_storage_and_preserves_corrections() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_pcm_wav(&root.join("Existing.wav"), 2_000);
+        let data = fixture.path().join("app-data");
+        let catalog = LibraryCatalog::open(&data).unwrap();
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let track_id = catalog
+            .list_tracks(&query_all())
+            .unwrap()
+            .items
+            .remove(0)
+            .id;
+        catalog.set_bpm_correction(&track_id, Some(118.5)).unwrap();
+        drop(catalog);
+
+        let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
+        database
+            .execute_batch("DROP TABLE manual_beatgrids; PRAGMA user_version = 3;")
+            .unwrap();
+        drop(database);
+
+        let migrated = LibraryCatalog::open(&data).unwrap();
+        let restored = migrated.list_tracks(&query_all()).unwrap().items.remove(0);
+        assert_eq!(restored.bpm_correction, Some(118.5));
+        assert_eq!(migrated.beatgrid_anchor_ms(&track_id).unwrap(), None);
         let connection = migrated.connection().unwrap();
         assert_eq!(
             connection

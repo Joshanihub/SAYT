@@ -2,8 +2,8 @@
 
 **Status:** PROPOSED operator guide<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-11-27<br>
-**Version:** 1.5
+**Date:** 2026-12-04<br>
+**Version:** 1.6
 
 ## What the library stores
 
@@ -26,8 +26,9 @@ SAYT stores selected folder paths, file content hashes, detected metadata, missi
 4. A confident result is cached by file identity and algorithm version. An uncertain result can show a candidate, but it is not applied to Beat Jump or Loop Roll. The periodicity score is heuristic, not a probability or a claim of commercial-music accuracy.
 5. Enter a manual correction from 30 to 300 BPM and choose **Save correction**; use **Clear** to remove it. **TAP BPM** stages a manually timed tempo after three taps. Keep tapping evenly; the tool averages up to four intervals between 200 and 2,000 ms, rounds to one decimal, and restarts after a tap outside that interval range. This is a timing aid and does not listen to or analyze the track. **BPM /2** and **BPM ×2** also stage one-decimal corrections from a valid draft, or from the effective tempo if the draft is not valid. These controls do not save automatically. SAYT stores corrections apart from file tags and analysis. When you load this track into a deck, a saved correction takes precedence, then confident analysis, then an in-range BPM tag. Open that deck's **Roll / Jump** tab and confirm the deck-local Manual BPM value before using Beat Jump or Loop Roll. The deck's own manual edit remains temporary and clears when its loaded track changes.
 6. After analysis, the inspector displays the saved 160-bin waveform preview. It is a compact peak summary of the PCM samples, not a playback buffer. Reopening the catalog restores it; a changed or rescanned source requires analysis for the new content identity.
+7. For a manual 4/4 alignment guide, use the available effective BPM (saved correction, confident analysis, or in-range file tag) and known duration. Enter the first downbeat position in seconds, or nudge it with **−1 ms** / **+1 ms**. The dashed overlay previews the draft; choose **Set downbeat** to persist it for this catalog content, or **Reset grid** to remove the saved anchor. Changing BPM does not change the anchor. The grid is a visual manual guide only: it does not detect downbeats, quantize transport, or guarantee sample-accurate alignment.
 
-Preparation is a partial dedicated workspace that reuses the Library's real catalog data and analysis controls. The rest of the supplied Screen 04 panels remain unavailable: there is no beatgrid editing, automatic key detection, phrase mapping, loudness analysis, cue suggestion, or loop suggestion.
+Preparation is a partial dedicated workspace that reuses the Library's real catalog data and analysis controls. The remaining Screen 04 panels are unavailable: there is no automatic beat detection, key detection, phrase mapping, loudness analysis, cue suggestion, or loop suggestion.
 
 ## Supported-format truth
 
