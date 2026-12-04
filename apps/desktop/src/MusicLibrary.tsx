@@ -20,7 +20,7 @@ import {
 } from "./libraryTempo";
 import { validateLibraryWaveform } from "./libraryWaveform";
 import { LibraryWaveformPreview } from "./LibraryWaveformPreview";
-import { recordTempoTap, TEMPO_TAP_MIN_SAMPLES } from "./tempoTap";
+import { advanceTempoTapState, initialTempoTapState } from "./tempoTap";
 
 type TrackFilter =
   "all" | "recent" | "missing" | "unanalyzed" | "favorites" | "unsupported";
@@ -189,9 +189,7 @@ export function MusicLibrary({
   const [bpmCorrectionBusy, setBpmCorrectionBusy] = useState(false);
   const [bpmAnalysisProgress, setBpmAnalysisProgress] =
     useState<BpmAnalysisProgress | null>(null);
-  const [tempoTapMessage, setTempoTapMessage] = useState(
-    `Tap ${TEMPO_TAP_MIN_SAMPLES} times to stage a tempo correction.`,
-  );
+  const [tempoTapState, setTempoTapState] = useState(initialTempoTapState);
   const [trackWaveform, setTrackWaveform] = useState<{
     trackId: string;
     peaks: number[] | null;
@@ -209,7 +207,6 @@ export function MusicLibrary({
   );
   const scanCompletionHandled = useRef(false);
   const bpmCompletionHandled = useRef(false);
-  const tempoTapTimesRef = useRef<number[]>([]);
 
   const activeCollection = collections.find(
     (collection) => collection.id === collectionId,
@@ -505,10 +502,7 @@ export function MusicLibrary({
   useEffect(() => {
     setArtworkDataUrl(null);
     setEditingMetadata(false);
-    tempoTapTimesRef.current = [];
-    setTempoTapMessage(
-      `Tap ${TEMPO_TAP_MIN_SAMPLES} times to stage a tempo correction.`,
-    );
+    setTempoTapState(initialTempoTapState());
     if (!selectedTrack) return;
     setMetadataDraft({
       title: selectedTrack.title,
@@ -719,6 +713,7 @@ export function MusicLibrary({
           ? "Manual BPM correction cleared"
           : `Manual BPM correction saved at ${bpm.toFixed(1)} BPM`,
       );
+      setTempoTapState(initialTempoTapState());
       setRefreshNumber((value) => value + 1);
     } catch (cause) {
       setError(errorMessage(cause));
@@ -728,22 +723,20 @@ export function MusicLibrary({
   };
 
   const tapBpm = () => {
-    const result = recordTempoTap(tempoTapTimesRef.current, performance.now());
-    tempoTapTimesRef.current = result.timestampsMs;
+    const result = advanceTempoTapState(tempoTapState, performance.now());
+    setTempoTapState(result.state);
+    if (result.bpm !== null) setBpmCorrectionDraft(result.bpm.toFixed(1));
+  };
 
-    if (result.bpm === null) {
-      setTempoTapMessage(
-        result.restarted
-          ? `Tap sequence restarted. Tap ${TEMPO_TAP_MIN_SAMPLES} times between 30 and 300 BPM.`
-          : `Tap ${result.timestampsMs.length} of ${TEMPO_TAP_MIN_SAMPLES}; the BPM field stays unchanged until tempo is measured.`,
-      );
-      return;
+  const clearBpmCorrectionDraft = () => {
+    if (!selectedTrack) return;
+    setBpmCorrectionDraft("");
+    setTempoTapState(initialTempoTapState());
+    if (selectedTrack.bpm_correction !== null) {
+      void saveBpmCorrection(null);
+    } else {
+      setStatusMessage("Manual BPM correction draft cleared");
     }
-
-    setBpmCorrectionDraft(result.bpm.toFixed(1));
-    setTempoTapMessage(
-      `${result.bpm.toFixed(1)} BPM staged. Save correction to persist.`,
-    );
   };
 
   const adjustDownbeatDraft = (deltaMs: number) => {
@@ -1824,9 +1817,10 @@ export function MusicLibrary({
                     max={BPM_CORRECTION_MAX}
                     step={0.1}
                     value={bpmCorrectionDraft}
-                    onChange={(event) =>
-                      setBpmCorrectionDraft(event.target.value)
-                    }
+                    onChange={(event) => {
+                      setTempoTapState(initialTempoTapState());
+                      setBpmCorrectionDraft(event.target.value);
+                    }}
                     aria-label="Manual BPM correction"
                   />
                 </label>
@@ -1849,6 +1843,7 @@ export function MusicLibrary({
                     disabled={bpmCorrectionBusy || halfTempoCorrection === null}
                     onClick={() => {
                       if (halfTempoCorrection !== null) {
+                        setTempoTapState(initialTempoTapState());
                         setBpmCorrectionDraft(halfTempoCorrection.toFixed(1));
                       }
                     }}
@@ -1864,6 +1859,7 @@ export function MusicLibrary({
                     }
                     onClick={() => {
                       if (doubleTempoCorrection !== null) {
+                        setTempoTapState(initialTempoTapState());
                         setBpmCorrectionDraft(doubleTempoCorrection.toFixed(1));
                       }
                     }}
@@ -1871,7 +1867,7 @@ export function MusicLibrary({
                     BPM ×2
                   </button>
                   <span aria-live="polite" aria-atomic="true">
-                    {tempoTapMessage} Preset values need Save correction.
+                    {tempoTapState.message} Preset values need Save correction.
                   </span>
                 </div>
                 <div className="library-analysis-actions">
@@ -1879,20 +1875,17 @@ export function MusicLibrary({
                     className="library-button primary compact"
                     type="button"
                     disabled={bpmCorrectionBusy || !bpmCorrectionValid}
-                    onClick={() => void saveBpmCorrection(parsedBpmCorrection)}
+                    onClick={() => {
+                      void saveBpmCorrection(parsedBpmCorrection);
+                    }}
                   >
                     Save correction
                   </button>
                   <button
                     className="library-button secondary compact"
                     type="button"
-                    disabled={
-                      bpmCorrectionBusy || selectedTrack.bpm_correction === null
-                    }
-                    onClick={() => {
-                      setBpmCorrectionDraft("");
-                      void saveBpmCorrection(null);
-                    }}
+                    disabled={bpmCorrectionBusy}
+                    onClick={clearBpmCorrectionDraft}
                   >
                     Clear
                   </button>

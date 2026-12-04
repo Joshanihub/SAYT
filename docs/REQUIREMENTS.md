@@ -2,8 +2,8 @@
 
 **Status:** PROPOSED acceptance contract<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-04<br>
-**Version:** 0.1.13
+**Date:** 2026-12-05<br>
+**Version:** 0.1.14
 
 ## Functional requirements
 
@@ -82,8 +82,8 @@ The 10,000-row test verifies search paging against catalog rows; it is not evide
 
 **Status:** PROPOSED feature-track contract<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-04<br>
-**Version:** 0.6
+**Date:** 2026-12-05<br>
+**Version:** 0.7
 
 The first real Track Preparation capability is available both in the selected-track inspector in the local library and through the dedicated Preparation workspace. The workspace reuses the native catalog's track list, selected-track identity, BPM state, corrections, and saved waveform; it does not accept arbitrary paths or create a second analysis store. Its wider responsive layout emphasizes the selected track, catalog-backed metadata, and the actual saved 160-peak preview. Half/double presets and manual Tap BPM stage a correction in the existing input and require an explicit Save correction action before persistence. Tap BPM is operator-timed input, not audio analysis. A manual 4/4 grid anchor can be set per catalog track and previewed over the saved waveform; it uses the available effective BPM (saved correction, confident analysis, or in-range file tag) and does not claim automatic downbeat detection or quantized deck playback. This is a partial Screen 04 implementation. Automatic beatgrid analysis, key and phrase analysis, vocal/stem analysis, cue/loop preparation, and precision beat-jump controls remain unavailable and must not be represented as working until their algorithms, persisted state, controls, and verification exist.
 
@@ -95,7 +95,7 @@ The first real Track Preparation capability is available both in the selected-tr
 6. No beatgrid, key result, phrase map, loudness result, cue suggestion, loop suggestion, or music-library compatibility score is inferred from BPM or waveform analysis.
 7. The Preparation route uses the same catalog query and selected catalog track ID as the Library. Track selection always comes from the catalog UI; changing selection must keep asynchronous waveform results attached to their track ID.
 8. BPM `/2` and `×2` presets use the valid correction draft when present, otherwise the effective BPM. They stage a one-decimal correction only when the input and result are within 30–300 BPM; they never save automatically. Missing, uncertain-only, non-finite, or out-of-range tempo values disable the applicable preset.
-9. Manual **Tap BPM** uses monotonic UI tap timestamps, waits for at least three taps, and averages at most the four most recent intervals. Each interval must be 200–2,000 ms; an out-of-range interval restarts the sequence. A valid 30–300 BPM result is rounded to one decimal and staged in the correction draft only. Track selection clears the tap sequence, and persistence still requires **Save correction**. This is a manual timing aid, not analysis of the selected audio.
+9. Manual **Tap BPM** uses monotonic UI tap timestamps, waits for at least three taps, and averages at most the four most recent intervals. Each interval must be 200–2,000 ms; an out-of-range interval restarts the sequence. A valid 30–300 BPM result is rounded to one decimal and staged in the correction draft only. Track selection clears the tap sequence, and persistence still requires **Save correction**. **Clear** discards an unsaved BPM draft, clears tap history and feedback, and removes any saved BPM correction without resetting the separate manual beatgrid anchor. This is a manual timing aid, not analysis of the selected audio.
 10. Manual **4/4 beatgrid** editing requires a saved effective BPM and known track duration. The user enters the first downbeat in seconds at millisecond precision; **−1 ms** and **+1 ms** adjust the draft within the track, **Set downbeat** explicitly saves it, and **Reset grid** removes it. The offset is stored separately by catalog content identity; edits preview with dashed markers over the existing 160-bin waveform and become solid only after save. Marker generation is bounded to 256 displayed bars. It is a manual alignment aid; it does not infer beats, alter BPM correction, quantize deck transport, or claim sample-accurate timing.
 
 | Scenario                                                     | Automated evidence                                                                                                            | Live desktop evidence                                                                                                                           |

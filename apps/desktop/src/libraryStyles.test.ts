@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import libraryComponent from "./MusicLibrary.tsx?raw";
+import tempoTapSource from "./tempoTap.ts?raw";
 
 describe("library deck load actions", () => {
   it("uses library-scoped deck classes instead of DJ workspace grid areas", () => {
@@ -44,7 +45,7 @@ describe("library deck load actions", () => {
     expect(libraryStyles).toContain(".library-track-beatgrid-marker");
     expect(libraryStyles).toContain('[data-downbeat="true"]');
     expect(libraryStyles).toContain('[data-draft="true"]');
-    expect(libraryComponent).toContain("recordTempoTap");
+    expect(libraryComponent).toContain("advanceTempoTapState");
     expect(libraryComponent).toContain("TAP BPM");
     expect(libraryComponent).toContain("onClick={tapBpm}");
     expect(libraryComponent).toContain("performance.now()");
@@ -52,7 +53,11 @@ describe("library deck load actions", () => {
     expect(libraryComponent).toContain(
       "setBpmCorrectionDraft(result.bpm.toFixed(1))",
     );
-    expect(libraryComponent).toContain("Save correction to persist.");
+    expect(tempoTapSource).toContain("Save correction to persist.");
+    expect(libraryComponent).toContain("clearBpmCorrectionDraft");
+    expect(libraryComponent).toContain(
+      "setTempoTapState(initialTempoTapState())",
+    );
     expect(libraryComponent).toContain(
       'invoke<number | null>("library_beatgrid_anchor"',
     );

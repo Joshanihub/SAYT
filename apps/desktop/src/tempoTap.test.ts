@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  advanceTempoTapState,
+  initialTempoTapState,
   recordTempoTap,
   TEMPO_TAP_MAX_INTERVAL_MS,
   TEMPO_TAP_MIN_INTERVAL_MS,
@@ -72,6 +74,21 @@ describe("manual tempo tapping", () => {
       timestampsMs: [],
       bpm: null,
       restarted: false,
+    });
+  });
+
+  it("clears staged status and tap history when the correction draft resets", () => {
+    const first = advanceTempoTapState(initialTempoTapState(), 1_000).state;
+    const second = advanceTempoTapState(first, 1_500).state;
+    const staged = advanceTempoTapState(second, 2_000).state;
+
+    expect(staged.message).toBe(
+      "120.0 BPM staged. Save correction to persist.",
+    );
+
+    expect(initialTempoTapState()).toEqual({
+      timestampsMs: [],
+      message: "Tap 3 times to stage a tempo correction.",
     });
   });
 });

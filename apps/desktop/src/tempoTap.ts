@@ -11,6 +11,18 @@ export type TempoTapResult = {
   restarted: boolean;
 };
 
+export type TempoTapState = {
+  timestampsMs: number[];
+  message: string;
+};
+
+export function initialTempoTapState(): TempoTapState {
+  return {
+    timestampsMs: [],
+    message: `Tap ${TEMPO_TAP_MIN_SAMPLES} times to stage a tempo correction.`,
+  };
+}
+
 export function recordTempoTap(
   previousTimestampsMs: readonly number[],
   tappedAtMs: number,
@@ -59,4 +71,22 @@ export function recordTempoTap(
       : null;
 
   return { timestampsMs, bpm, restarted: false };
+}
+
+export function advanceTempoTapState(
+  previous: TempoTapState,
+  tappedAtMs: number,
+): { state: TempoTapState; bpm: number | null } {
+  const result = recordTempoTap(previous.timestampsMs, tappedAtMs);
+  const message =
+    result.bpm !== null
+      ? `${result.bpm.toFixed(1)} BPM staged. Save correction to persist.`
+      : result.restarted
+        ? `Tap sequence restarted. Tap ${TEMPO_TAP_MIN_SAMPLES} times between 30 and 300 BPM.`
+        : `Tap ${result.timestampsMs.length} of ${TEMPO_TAP_MIN_SAMPLES}; the BPM field stays unchanged until tempo is measured.`;
+
+  return {
+    state: { timestampsMs: result.timestampsMs, message },
+    bpm: result.bpm,
+  };
 }
