@@ -2,12 +2,27 @@
 
 **Status:** ACTIVE; M1 acceptance incomplete<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-05<br>
-**Version:** 0.3.35
+**Date:** 2026-12-04<br>
+**Version:** 0.3.36
 
 This file records reproduced evidence separately from historical agent reports. Remote `main` remains at `1d0323799d0a833a40b20cd58b1c79e43a11044b`. PR #1 is open and PR #2 remains draft. The M1 feature branch head `ee137e288b324a50e6f9b1574c4aee9d4eee1c09` passed exact-head push run [45831799052](https://github.com/Joshanihub/SAYT/actions/runs/45831799052) and PR run [45831807175](https://github.com/Joshanihub/SAYT/actions/runs/45831807175) on Windows, macOS, and Ubuntu. The separate keyboard-command branch `feat/dj-command-system` now includes device-discovery UI state fixes; exact source head `df430f06ee8f13463ee4e7bab5ce7531cea93182` passed push run [45891309370](https://github.com/Joshanihub/SAYT/actions/runs/45891309370) on Windows, macOS, and Ubuntu, including Rust and JavaScript dependency audits. No PR or merge was created for the expansion branch.
 
 The subsequent documentation-only branch head `3ca5c517b4436447d7978c75cdaa80aecbbb138c` also passed exact-head Actions run [45886251516](https://github.com/Joshanihub/SAYT/actions/runs/45886251516) on all 3 matrix jobs.
+
+## Cross-spawn Windows advisory follow-up — local verification (2026-12-04)
+
+A fresh `corepack pnpm audit --json` found high-severity Windows advisory [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f), affecting `cross-spawn` versions below 7.1.1. `pnpm why`/`pnpm list` showed the package is used by the ESLint development toolchain, not production code. The workspace override and lockfile were advanced from 7.1.0 to exact `7.1.2`. The upstream [7.1.1 release](https://github.com/moxystudio/node-cross-spawn/releases/tag/v7.1.1) fixes the advisory; the [7.1.2 release](https://github.com/moxystudio/node-cross-spawn/releases/tag/v7.1.2) restores a Windows batch-file path behavior that regressed in 7.1.0. The npm registry reports MIT and integrity `sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==`, matching `pnpm-lock.yaml`.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Frozen installation | `corepack pnpm install --frozen-lockfile` | PASS; one package upgraded, no resolution drift. |
+| JavaScript advisory scan | `corepack pnpm audit --json` | PASS; 0 advisories across 197 locked dependencies. |
+| Rust advisory scan | `cargo audit --no-fetch` | PASS; no vulnerability advisories across 532 locked crate dependencies. Seven allowed warnings remain: six unmaintained crates and the `glib 0.18.5` unsoundness notice. |
+| License and source policy | `cargo deny check --hide-inclusion-graph bans licenses sources` | PASS; existing duplicate-lock-entry warnings remain. No allowlist was widened. |
+| Rust formatting, lint, tests and check | `cargo fmt --all --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test --workspace`; `cargo check --workspace --all-targets --locked` | PASS; 110 Rust workspace tests. |
+| Frontend format, lint, typecheck, tests and build | `corepack pnpm format:check`; `corepack pnpm lint`; `corepack pnpm typecheck`; `corepack pnpm test`; `corepack pnpm build` | PASS; 108 frontend tests across 11 files. |
+
+A normal `cargo audit` refreshed the local RustSec database but timed out while checking some crates.io yanked statuses. The no-fetch scan above used that refreshed database and completed; yanked-status verification remains incomplete. The previously pushed branch head `14ed993` had exact-head run [47435260535](https://github.com/Joshanihub/SAYT/actions/runs/47435260535), observed queued at 0/3 jobs. That run does not cover this security/evidence follow-up. Check the follow-up commit's own exact-head matrix before treating this update as CI-passed.
 
 ## M1 device discovery UI — local verification
 
