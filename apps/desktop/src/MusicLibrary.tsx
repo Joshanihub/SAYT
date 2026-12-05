@@ -23,6 +23,7 @@ import { LibraryWaveformPreview } from "./LibraryWaveformPreview";
 import { advanceTempoTapState, initialTempoTapState } from "./tempoTap";
 import {
   formatPhraseTime,
+  getPhraseDraftValidationMessage,
   PHRASE_SECTION_KINDS,
   PHRASE_SECTION_LABELS,
   PHRASE_SECTION_LIMIT,
@@ -309,10 +310,21 @@ export function MusicLibrary({
     phraseEndDraft,
     selectedTrack?.duration_seconds ?? null,
   );
+  const phraseDraftValidationMessage =
+    selectedTrack && !phraseSectionsLoading
+      ? getPhraseDraftValidationMessage(
+          phraseStartDraft,
+          phraseEndDraft,
+          selectedTrack.duration_seconds,
+          phraseSections,
+        )
+      : null;
   const phraseDraftValid =
+    selectedTrack !== undefined &&
+    !phraseSectionsLoading &&
+    phraseDraftValidationMessage === null &&
     phraseStartMs !== null &&
-    phraseEndMs !== null &&
-    phraseStartMs < phraseEndMs;
+    phraseEndMs !== null;
   const pageCount = Math.max(1, Math.ceil(tracks.total / PAGE_SIZE));
   const currentPage = Math.floor(offset / PAGE_SIZE) + 1;
   const collectionGroups = useMemo(
@@ -2216,9 +2228,12 @@ export function MusicLibrary({
                       <select
                         value={phraseKind}
                         disabled={phraseBusy || phraseSectionsLoading}
-                        onChange={(event) =>
-                          setPhraseKind(event.target.value as PhraseSectionKind)
-                        }
+                        onChange={(event) => {
+                          setPhraseKind(
+                            event.target.value as PhraseSectionKind,
+                          );
+                          setPhraseMessage("");
+                        }}
                       >
                         {PHRASE_SECTION_KINDS.map((kind) => (
                           <option key={kind} value={kind}>
@@ -2240,9 +2255,10 @@ export function MusicLibrary({
                           phraseSectionsLoading ||
                           selectedTrack?.duration_seconds === null
                         }
-                        onChange={(event) =>
-                          setPhraseStartDraft(event.target.value)
-                        }
+                        onChange={(event) => {
+                          setPhraseStartDraft(event.target.value);
+                          setPhraseMessage("");
+                        }}
                         aria-label="Phrase section start time in seconds"
                       />
                     </label>
@@ -2259,9 +2275,10 @@ export function MusicLibrary({
                           phraseSectionsLoading ||
                           selectedTrack?.duration_seconds === null
                         }
-                        onChange={(event) =>
-                          setPhraseEndDraft(event.target.value)
-                        }
+                        onChange={(event) => {
+                          setPhraseEndDraft(event.target.value);
+                          setPhraseMessage("");
+                        }}
                         aria-label="Phrase section end time in seconds"
                       />
                     </label>
@@ -2279,6 +2296,17 @@ export function MusicLibrary({
                       ADD PHRASE SECTION
                     </button>
                   </div>
+                  {selectedTrack &&
+                  !phraseSectionsLoading &&
+                  phraseDraftValidationMessage ? (
+                    <p
+                      className="library-phrase-validation"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      {phraseDraftValidationMessage}
+                    </p>
+                  ) : null}
                   <small>
                     Time ranges and section names are entered by you. SAYT does
                     not infer phrase structure from BPM or waveform data.

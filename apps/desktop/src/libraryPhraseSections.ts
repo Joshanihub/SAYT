@@ -1,5 +1,6 @@
 export const PHRASE_SECTION_LIMIT = 64;
 export const MILLISECONDS_PER_SECOND = 1_000;
+const MAXIMUM_MILLISECOND_ROUNDING_ERROR_MS = 0.000_001;
 
 export const PHRASE_SECTION_KINDS = [
   "intro",
@@ -102,12 +103,101 @@ export function phraseTimeToMilliseconds(
     !Number.isFinite(seconds) ||
     seconds < 0 ||
     !Number.isSafeInteger(milliseconds) ||
-    Math.abs(seconds * MILLISECONDS_PER_SECOND - milliseconds) > 0.000_001 ||
+    Math.abs(seconds * MILLISECONDS_PER_SECOND - milliseconds) >
+      MAXIMUM_MILLISECOND_ROUNDING_ERROR_MS ||
     milliseconds / MILLISECONDS_PER_SECOND > durationSeconds
   ) {
     return null;
   }
   return milliseconds;
+}
+
+export function getPhraseDraftValidationMessage(
+  startValue: string,
+  endValue: string,
+  durationSeconds: number | null,
+  savedSections: readonly PhraseSection[],
+): string | null {
+  if (
+    durationSeconds === null ||
+    !Number.isFinite(durationSeconds) ||
+    durationSeconds <= 0
+  ) {
+    return "A known track duration is required to save a phrase section.";
+  }
+
+  const start = validatePhraseDraftTime(startValue, "Start", durationSeconds);
+  if (start.message !== null) return start.message;
+
+  const end = validatePhraseDraftTime(endValue, "End", durationSeconds);
+  if (end.message !== null) return end.message;
+
+  if (start.milliseconds >= end.milliseconds) {
+    return "End time must be later than start time.";
+  }
+
+  if (savedSections.length >= PHRASE_SECTION_LIMIT) {
+    return `This track already has the ${PHRASE_SECTION_LIMIT}-section limit.`;
+  }
+
+  const overlappingSection = savedSections.find(
+    (section) =>
+      start.milliseconds < section.endMs && end.milliseconds > section.startMs,
+  );
+  if (overlappingSection) {
+    const sectionName = PHRASE_SECTION_LABELS[overlappingSection.kind];
+    return `This range overlaps the saved ${sectionName} section (${formatPhraseTime(overlappingSection.startMs)}–${formatPhraseTime(overlappingSection.endMs)}). Choose a non-overlapping range.`;
+  }
+
+  return null;
+}
+
+type PhraseDraftTimeValidation =
+  | { milliseconds: number; message: null }
+  | { milliseconds: null; message: string };
+
+function validatePhraseDraftTime(
+  value: string,
+  label: "Start" | "End",
+  durationSeconds: number,
+): PhraseDraftTimeValidation {
+  if (value.trim().length === 0) {
+    return { milliseconds: null, message: `${label} time is required.` };
+  }
+
+  const seconds = Number(value);
+  if (!Number.isFinite(seconds)) {
+    return {
+      milliseconds: null,
+      message: `${label} time must be a finite number.`,
+    };
+  }
+  if (seconds < 0) {
+    return { milliseconds: null, message: `${label} time cannot be negative.` };
+  }
+  if (seconds > durationSeconds) {
+    const durationMilliseconds = Math.floor(
+      durationSeconds * MILLISECONDS_PER_SECOND,
+    );
+    return {
+      milliseconds: null,
+      message: `${label} time cannot exceed the track duration (${formatPhraseTime(durationMilliseconds)}).`,
+    };
+  }
+
+  const milliseconds = Math.round(seconds * MILLISECONDS_PER_SECOND);
+  if (
+    !Number.isSafeInteger(milliseconds) ||
+    Math.abs(seconds * MILLISECONDS_PER_SECOND - milliseconds) >
+      MAXIMUM_MILLISECOND_ROUNDING_ERROR_MS
+  ) {
+    return {
+      milliseconds: null,
+      message: `${label} time must use millisecond precision (for example, 1.250).`,
+    };
+  }
+
+  return { milliseconds, message: null };
 }
 
 export function formatPhraseTime(milliseconds: number): string {

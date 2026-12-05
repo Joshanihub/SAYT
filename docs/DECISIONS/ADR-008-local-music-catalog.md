@@ -3,7 +3,7 @@
 **Status:** PROPOSED for the local music library delivery<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-05<br>
-**Version:** 1.2
+**Version:** 1.4
 
 ## Decision
 
@@ -27,7 +27,7 @@ The exact direct pins and third-party license strings are recorded in [`docs/lic
 
 ## Verification and limits
 
-Automated tests cover real-file indexing, unmodified source bytes, content duplicates, renamed-file recovery, cancellation, missing-file reconciliation, malformed/unsupported files, paging/search/filter/sort, collection persistence/reordering, corrupt-database preservation, independent backup integrity, phrase-section track isolation/persistence/bounds/overlap/count limits, and the schema-v4-to-v5 migration. Phrase add/remove through the current Windows UI and restart still require runtime evidence. The selected real music folder, native picker, Windows app restart, and deck loading still require runtime/owner evidence. No physical playback or decoder format support is inferred from metadata parsing.
+Automated tests cover real-file indexing, unmodified source bytes, content duplicates, renamed-file recovery, cancellation, missing-file reconciliation, malformed/unsupported files, paging/search/filter/sort, collection persistence/reordering, corrupt-database preservation, independent backup integrity, phrase-section track isolation/persistence/bounds/overlap/count limits, and the schema-v4-to-v5 migration. On 2026-12-05 the isolated Windows R1 build exercised phrase Add/Remove, named overlap rejection, over-duration feedback, waveform/card state, track isolation, and persistence across restart through both the Library inspector and dedicated Preparation route. Generated `deck_a_440hz.wav` and `deck_b_880hz.wav` candidates were 8-second 48 kHz stereo files; decks remained stopped and no audio played. Exact phrase-map viewport coverage, the selected real music folder, native picker, and physical playback still require runtime/owner evidence. No physical playback or decoder format support is inferred from metadata parsing.
 
 ## Reversibility and review trigger
 

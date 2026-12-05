@@ -2,8 +2,8 @@
 
 **Status:** Direct inventory, pnpm transitive license output, and RustSec scan recorded; owner and legal review pending.<br>
 **Owner:** SAYT project owner<br>
-**Checked:** 2026-11-27<br>
-**Version:** 0.1.1
+**Checked:** 2026-12-05<br>
+**Version:** 0.1.2
 
 Every direct dependency is pinned exactly in its manifest. The lockfiles are the resolution record. CI runs Cargo bans/license/source checks and RustSec advisories separately, plus pnpm's license inventory command. M1 remains partial until the transitive report is reviewed.
 
@@ -48,6 +48,15 @@ The project owner has not selected a license. No SAYT license grant is included 
 | Python    | `Brotli`               |                 1.2.1 | MIT               | Optional WOFF2 compression dependency for the subset build                                              |
 | CI        | `actions/checkout`     | v7.0.1, commit-pinned | MIT               | Checkout; immutable SHA in workflow                                                                     |
 | CI        | `actions/setup-node`   | v7.1.0, commit-pinned | MIT               | Pinned Node runtime; immutable SHA in workflow                                                          |
+
+## Exact pnpm transitive overrides
+
+| Package       | Exact override | License       | Lockfile integrity                                                                                | Resolution scope                                                            |
+| ------------- | -------------: | ------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `cross-spawn` |        `7.1.2` | MIT           | `sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==` | ESLint development toolchain; Windows advisory fix                          |
+| `minimatch`   |      `11.0.10` | BlueOak-1.0.0 | `sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==` | ESLint development toolchain; exact patched version for GHSA-3924-r96c-gp9w |
+
+Registry version, integrity, license, and engine metadata for `minimatch@11.0.10` were retrieved on 2026-12-05; `pnpm-lock.yaml` contains the same integrity. The current `pnpm audit` reports no known vulnerabilities after a frozen install. The BlueOak license remains an owner/legal review item and is not included in SAYT's Rust license allowlist.
 
 On 2026-11-26, the optional font build requirements were scanned with `pip-audit 2.10.1` in an isolated Python 3.14.5 environment. It reported no known vulnerabilities. The auditor and its transitive dependencies were installed under `%TEMP%`; they are not project dependencies. This is an advisory scan of the two pinned build-tool requirements, not a security clearance.
 

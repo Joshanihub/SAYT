@@ -83,6 +83,10 @@ describe("library deck load actions", () => {
     );
     expect(libraryStyles).toContain(".library-phrase-list");
     expect(libraryStyles).toContain(".library-phrase-editor");
+    expect(libraryStyles).toContain(".library-phrase-validation");
+    expect(libraryComponent).toContain("getPhraseDraftValidationMessage(");
+    expect(libraryComponent).toContain('className="library-phrase-validation"');
+    expect(phraseSectionSource).toContain("Choose a non-overlapping range.");
     expect(phraseSectionSource).toContain("PHRASE_SECTION_LIMIT = 64");
   });
 });

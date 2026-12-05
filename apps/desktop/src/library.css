@@ -1065,6 +1065,13 @@
   line-height: 1.45;
 }
 
+.library-phrase-validation {
+  margin: 0;
+  color: #f2bd80;
+  font-size: 0.62rem;
+  line-height: 1.45;
+}
+
 .library-phrase-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
