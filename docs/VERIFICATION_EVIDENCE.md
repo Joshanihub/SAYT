@@ -2,10 +2,10 @@
 
 **Status:** ACTIVE; M1 acceptance incomplete<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-05<br>
-**Version:** 0.3.43
+**Date:** 2026-12-12<br>
+**Version:** 0.3.44
 
-This file records reproduced evidence separately from historical agent reports. Remote `main` remains at `1d0323799d0a833a40b20cd58b1c79e43a11044b`; no merge into `main` is authorized. The M1 feature branch head `ee137e288b324a50e6f9b1574c4aee9d4eee1c09` passed exact-head push run [45831799052](https://github.com/Joshanihub/SAYT/actions/runs/45831799052) and PR run [45831807175](https://github.com/Joshanihub/SAYT/actions/runs/45831807175) on Windows, macOS, and Ubuntu. For `feat/dj-command-system`, latest pushed head `0169761` triggered exact-head push run [#77](https://github.com/Joshanihub/SAYT/actions/runs/47508814478), observed on 2026-12-05 In progress at 0/3 jobs. This is not a pass and does not cover this subsequent local evidence update. Earlier runs #73 and #74 failed at formatting as reported in the continuation handoff; local formatting has since passed. No PR or merge was created for the expansion branch.
+This file records reproduced evidence separately from historical agent reports. Remote `main` remains at `1d0323799d0a833a40b20cd58b1c79e43a11044b`; no merge into `main` is authorized. The M1 feature branch head `ee137e288b324a50e6f9b1574c4aee9d4eee1c09` passed exact-head push run [45831799052](https://github.com/Joshanihub/SAYT/actions/runs/45831799052) and PR run [45831807175](https://github.com/Joshanihub/SAYT/actions/runs/45831807175) on Windows, macOS, and Ubuntu. For `feat/dj-command-system`, exact-head Actions run [#78](https://github.com/Joshanihub/SAYT/actions/runs/47510251985) for `6da199d` completed successfully on Windows, macOS, and Ubuntu on 2026-12-05. This does not cover the subsequent documentation update. Earlier runs #73 and #74 failed at formatting as reported in the continuation handoff; local formatting has since passed. No PR or merge was created for the expansion branch.
 
 The subsequent documentation-only branch head `3ca5c517b4436447d7978c75cdaa80aecbbb138c` also passed exact-head Actions run [45886251516](https://github.com/Joshanihub/SAYT/actions/runs/45886251516) on all 3 matrix jobs.
 
@@ -468,7 +468,7 @@ The affected package was resolved under the ESLint development toolchain. This r
 
 ## Manual phrase-section editor — current-source verification (2026-12-05)
 
-**Source state:** `feat/dj-command-system` at `6210e89f3513ed680d405de99df74b6e41120fc6`, equal to `origin/feat/dj-command-system` before this source and evidence update. The current app build also includes the phrase-draft validation source changes recorded here. Schema v5 stores user-authored Intro/Groove/Build/Drop/Break/Climax/Extension/Outro intervals by catalog track identity. It does not infer phrase structure or bar counts.
+**Source state:** Phrase-map runtime checks below were performed against the R1 build based on `6210e89f3513ed680d405de99df74b6e41120fc6` plus the phrase-validation source diff recorded with that evidence. A separate R2 build was compiled from branch head `6da199dbf1f6c9138464f193de7baaecd662515b` on 2026-12-12. Schema v5 stores user-authored Intro/Groove/Build/Drop/Break/Climax/Extension/Outro intervals by catalog track identity. It does not infer phrase structure or bar counts.
 
 ### Local checks and isolated build
 
@@ -497,6 +497,13 @@ The isolated R1 app opened in the Windows desktop and the phrase editor was exer
 
 During R1 setup, the isolated catalog registered the generated fixture folder (8 tracks) and the user's Downloads folder (7 catalog entries), for 15 entries total. This was a folder-registration side effect in R1's separate catalog. During resumed verification, a stale accessibility index briefly selected an unrelated metadata-only Downloads entry and saved an Intro `0–2 s` phrase record; the record was immediately removed. The preview announced `Manual phrase section removed` and reported no manual phrase sections for that selection. The generated `deck_a_440hz` row was then visibly selected and its existing Intro section was still present. The UI operation only changed R1's local catalog, not the source audio file; no audio was loaded or played. The separate app's registered roots and temporary catalog remain; no purge was performed. This does not change the normal SAYT app catalog.
 
+### R2 current-source rebuild and launch (2026-12-12)
+
+- Built `6da199dbf1f6c9138464f193de7baaecd662515b` with `corepack pnpm desktop build --no-bundle --config %TEMP%\SAYT-Prep-Viewport-R2.json`. The temporary Tauri override set the app identifier to `org.sayt.preparation.phrasemap.acceptance.r2` and requested a 1440×900 window. `CARGO_TARGET_DIR` used the worktree’s ignored `target` directory. The release build completed and produced a 14,738,944-byte executable with SHA-256 `5EB5395B55D1606FB328ED87C91C1B5C7E24B46F2FFF0E9B130B89B85DBE3811`.
+- After launch, the SAYT R2 window appeared in the Windows app inventory and its accessibility tree reported the empty Deck A/Deck B workspace and `Engine snapshot connected`. File Explorer was in front during the screenshot, obscuring SAYT. The requested Tauri dimensions were not independently measured as client dimensions; this is a launch/AX check, not an exact viewport capture or pass.
+- Generated the seven synthetic WAV validation fixtures under `%TEMP%\SAYT-Audio-Fixtures-20261212-R2`. `py -3 tools/audio-validation/verify_fixtures.py --input-dir %TEMP%\SAYT-Audio-Fixtures-20261212-R2` completed with 77 checks passed and zero failed across seven files. No R2 fixture folder was imported, no audio was loaded or played, and no source audio was changed.
+- The R2 app identifier separates its catalog from the normal SAYT app and the historical R1 preview. No R2 catalog roots or phrase records were created in this pass.
+
 ### Remaining verification
 
-The phrase editor is runtime verified on Windows through both the Library inspector and dedicated Preparation route for Add, named overlap rejection, out-of-duration feedback, Remove, track isolation, waveform/card state, and restart persistence. The 801×632 and 482×832 observations are outer-window bounds, not exact client-size acceptance. Exact 1440×900, 1280×800, 800×700, and 480×700 phrase-map captures, physical output, owner-selected music, and exact-head cross-platform CI remain open. After the original target window stayed minimized, a second visible window from the same isolated R1 executable was found and used for this narrow Preparation capture. The preview is currently visible; no audio was loaded or played during the resumed pass. Do not merge into `main`.
+The phrase editor is runtime verified on Windows through both the Library inspector and dedicated Preparation route for Add, named overlap rejection, out-of-duration feedback, Remove, track isolation, waveform/card state, and restart persistence. The 801×632 and 482×832 observations are outer-window bounds, not exact client-size acceptance. Exact 1440×900, 1280×800, 800×700, and 480×700 phrase-map captures remain open. Exact-head CI run #78 passed on all three operating systems for commit `6da199d`; the subsequent documentation update needs its own push run. Physical output and owner-selected music remain open. R2 launch/AX state was observed with the screenshot obscured by File Explorer; no audio was loaded or played and no R2 fixtures were imported. Do not merge into `main`.
