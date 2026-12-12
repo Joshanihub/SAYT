@@ -2,16 +2,16 @@
 
 **Status:** PROPOSED<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-11-27<br>
-**Version:** 0.2.3
+**Date:** 2026-12-12<br>
+**Version:** 0.2.4
 
 Milestone dependencies and full M0–M10 exit gates are maintained in [`MASTER_IMPLEMENTATION_ROADMAP.md`](MASTER_IMPLEMENTATION_ROADMAP.md). This file remains the concise current-milestone view.
 
 ## Current milestone: M1 — desktop foundation and two-deck audio
 
-**Status:** In progress. The Rust engine, decoder, EQ, two-deck mixer, Tauri commands, React controls, and reviewed audio-validation toolkit are implemented in source. Local Rust, frontend, and Python checks passed; push and PR cross-platform CI passed for code commit `853e51477e56593471c7126378d290524be391af`. The owner reports PASS for core Windows fixture loading, transport, mixer/EQ, device refresh/retry, and shutdown checks, but per-test details and physical reproduction are incomplete. Runtime viewport captures exist at four sizes. No-device behavior, failed-switch recovery, unsupported-file interaction, and non-Windows hardware playback remain open.
+**Status:** In progress. The Rust engine, WAV decoder, EQ, two-deck mixer, Tauri commands, React controls, and reviewed audio-validation toolkit are implemented in source. Local Rust and frontend checks passed on code commit `6da199dbf1f6c9138464f193de7baaecd662515b`; exact-head GitHub Actions run [#78](https://github.com/Joshanihub/SAYT/actions/runs/47510251985) passed Windows, macOS, and Ubuntu. Run [#79](https://github.com/Joshanihub/SAYT/actions/runs/49003953598) for documentation commit `faff706` was still shown In progress with 0/3 jobs at the last page check. The owner reports PASS for core Windows fixture loading, transport, mixer/EQ, device refresh/retry, and shutdown checks, but per-test details and physical reproduction are incomplete. M1 workspace captures exist at four sizes; exact Screen 04 preparation-route captures remain open. No-device behavior, failed-switch recovery, unsupported-file interaction, and non-Windows hardware playback remain open.
 
-An owner-approved DJ expansion slice is also active on `feat/dj-command-system`: Hot Cues and Manual Loops use the existing Rust engine, Tauri actor and shared command dispatcher. Hot Cue and loop automated checks pass locally; exact-head remote CI and loop runtime/listening evidence remain pending. The owner-approved Hot Cue fixture/restart run also remains pending; M1 remains open.
+An owner-approved DJ expansion slice is also active on `feat/dj-command-system`: Hot Cues and Manual Loops use the existing Rust engine, Tauri actor and shared command dispatcher. Hot Cue and loop automated checks pass locally; Windows fixture runtime has verified cue persistence and selected loop behavior, while physical loop listening and sustained Loop Roll input remain open. M1 remains open.
 
 ### M1 exit gate
 
@@ -25,7 +25,7 @@ An owner-approved DJ expansion slice is also active on `feat/dj-command-system`:
 
 ## Next milestones
 
-1. **Current DJ slice:** complete the approved two-fixture Hot Cue runtime/restart test and Manual Loop runtime/listening checks on `feat/dj-command-system`; then continue to Loop Roll and Beat Jump as separate engine-backed behaviors. This explicit owner priority runs alongside M1 closeout and does not imply that M1 is accepted.
+1. **Current acceptance slice:** finish the exact Screen 04 phrase-map viewport captures at 1440×900, 1280×800, 800×700, and 480×700 when desktop use is available. The current R2 preview was found minimized; its screenshot capture did not show SAYT and an attempted UI action was rejected before input. The owner asked that the desktop remain untouched, so those checks are paused. Do not start another Screen 04 feature until this slice is closed.
 2. **M1 closeout:** record detailed Windows picker/Tauri outcomes and complete the no-device, unsupported-WAV, and failed-switch checks. Add macOS/Linux hardware evidence before claiming cross-platform playback.
 3. **M2 — reliability:** measure callback load and dropouts; implement device loss/recovery and a tested shutdown path; use a deterministic offline renderer and failure controls before longer soak runs.
 4. **M3 — library and preparation:** add local metadata persistence and migration once the owner approves the schema and data-retention behavior; keep the first library import local and reversible.
