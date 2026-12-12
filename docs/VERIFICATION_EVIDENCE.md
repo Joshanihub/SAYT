@@ -3,7 +3,7 @@
 **Status:** ACTIVE; M1 acceptance incomplete<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-12<br>
-**Version:** 0.3.44
+**Version:** 0.3.45
 
 This file records reproduced evidence separately from historical agent reports. Remote `main` remains at `1d0323799d0a833a40b20cd58b1c79e43a11044b`; no merge into `main` is authorized. The M1 feature branch head `ee137e288b324a50e6f9b1574c4aee9d4eee1c09` passed exact-head push run [45831799052](https://github.com/Joshanihub/SAYT/actions/runs/45831799052) and PR run [45831807175](https://github.com/Joshanihub/SAYT/actions/runs/45831807175) on Windows, macOS, and Ubuntu. For `feat/dj-command-system`, exact-head Actions run [#78](https://github.com/Joshanihub/SAYT/actions/runs/47510251985) for `6da199d` completed successfully on Windows, macOS, and Ubuntu on 2026-12-05. This does not cover the subsequent documentation update. Earlier runs #73 and #74 failed at formatting as reported in the continuation handoff; local formatting has since passed. No PR or merge was created for the expansion branch.
 
@@ -505,6 +505,38 @@ During R1 setup, the isolated catalog registered the generated fixture folder (8
 - Generated the seven synthetic WAV validation fixtures under `%TEMP%\SAYT-Audio-Fixtures-20261212-R2`. `py -3 tools/audio-validation/verify_fixtures.py --input-dir %TEMP%\SAYT-Audio-Fixtures-20261212-R2` completed with 77 checks passed and zero failed across seven files. No R2 fixture folder was imported, no audio was loaded or played, and no source audio was changed.
 - The R2 app identifier separates its catalog from the normal SAYT app and the historical R1 preview. No R2 catalog roots or phrase records were created in this pass.
 
+## RustSec remediation and CI repair (2026-12-12)
+
+### Finding and source change
+
+At branch head `1c61669`, `cargo audit` exited 1 for three advisories against locked `serde_json 1.0.154`: [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649), [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650), and [RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659). The direct exact version in `apps/desktop/src-tauri/Cargo.toml` was raised to `1.0.157` and `Cargo.lock` was updated with `cargo update -p serde_json --precise 1.0.157`. `cargo tree --locked -i serde_json` confirms that the workspace resolves to `1.0.157`. The advisories establish affected dependency versions, not exploitability of a particular SAYT input path.
+
+### Local verification
+
+| Command                                                                     | Result                                                                                   |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `cargo fmt --all --check`                                                   | PASS                                                                                     |
+| `cargo clippy --workspace --all-targets -- -D warnings`                     | PASS                                                                                     |
+| `cargo test --workspace`                                                    | PASS; 110 tests across desktop actor (15), engine (61), and library (34)                 |
+| `cargo check --workspace --all-targets --locked`                            | PASS                                                                                     |
+| `cargo audit --no-fetch`                                                    | PASS; zero vulnerability advisories, nine allowed warnings                               |
+| `cargo audit`                                                               | PASS; zero vulnerability advisories, nine allowed warnings                               |
+| `cargo deny check --hide-inclusion-graph bans licenses sources`             | PASS; existing duplicate-lock warnings                                                   |
+| `corepack pnpm format:check`, `lint`, `typecheck`, `test`, `build`, `audit` | PASS; 112 tests across 11 files; production Vite build completed; no known JS advisories |
+| `corepack pnpm licenses list --recursive`                                   | PASS; no JavaScript dependency was added by this remediation                             |
+| `git diff --check`                                                          | PASS after dependency and documentation updates                                          |
+
+The nine Rust audit warnings are six unmaintained-package notices, the existing GLib unsoundness notice, and two yanked-package notices. The full scan and its warnings are recorded in `DEPENDENCIES_AND_LICENSES.md`; this audit is not a security clearance.
+
+### Remote CI before remediation
+
+| Run                                                                            | Observed result                                                                                                        |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| [#79 — `faff706`](https://github.com/Joshanihub/SAYT/actions/runs/49003953598) | Rust dependency audit failed on Ubuntu and macOS with exit code 1. The Windows outcome was not independently verified. |
+| [#80 — `1c61669`](https://github.com/Joshanihub/SAYT/actions/runs/49005813590) | The latest page check showed In progress with 0/3 matrix jobs completed. No pass is claimed.                           |
+
+The `serde_json` remediation and this evidence update require a fresh exact-head three-platform GitHub Actions run. Local checks do not substitute for that result. The active worktree remains on `feat/dj-command-system`; `main` is unchanged and no merge is authorized.
+
 ### Remaining verification
 
-The phrase editor is runtime verified on Windows through both the Library inspector and dedicated Preparation route for Add, named overlap rejection, out-of-duration feedback, Remove, track isolation, waveform/card state, and restart persistence. The 801×632 and 482×832 observations are outer-window bounds, not exact client-size acceptance. Exact 1440×900, 1280×800, 800×700, and 480×700 phrase-map captures remain open. Exact-head CI run #78 passed on all three operating systems for commit `6da199d`. Run #79 for documentation commit `faff706` was shown In progress with 0/3 jobs at the last GitHub page check; a later documentation commit requires its own exact-head run. Physical output and owner-selected music remain open. R2 launch/AX state was observed, but its window was minimized during the resumed capture attempt; the input was rejected before sending and the owner asked to leave the desktop untouched. No audio was loaded or played and no R2 fixtures were imported. Do not merge into `main`.
+The phrase editor is runtime verified on Windows through both the Library inspector and dedicated Preparation route for Add, named overlap rejection, out-of-duration feedback, Remove, track isolation, waveform/card state, and restart persistence. The 801×632 and 482×832 observations are outer-window bounds, not exact client-size acceptance. Exact 1440×900, 1280×800, 800×700, and 480×700 phrase-map captures remain open. Exact-head CI run #78 passed on all three operating systems for commit `6da199d`. Run #79 for `faff706` failed at the Rust audit step on Ubuntu and macOS; the Windows result was not independently verified. Run #80 for `1c61669` was still In progress with 0/3 jobs at the last page check. The `serde_json` remediation needs its own exact-head run. Physical output and owner-selected music remain open. R2 launch/AX state was observed, but its window was minimized during the resumed capture attempt; the input was rejected before sending and the owner asked to leave the desktop untouched. No audio was loaded or played and no R2 fixtures were imported. Do not merge into `main`.

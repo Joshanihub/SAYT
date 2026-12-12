@@ -3,13 +3,13 @@
 **Status:** ACTIVE; M1 acceptance is incomplete<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-12<br>
-**Version:** 0.1.49
+**Version:** 0.1.50
 
 ## Evidence states
 
 Use the highest state with evidence for each row: **Planned**, **Designed**, **Implemented**, **Automated verified**, **Integration verified**, **Runtime verified**, **Hardware/provider verified**, **Accessibility/performance verified**, **Documented**, **Reviewed/released**. Do not compress these into one green check. `NOT RUN`, `BLOCKED`, and `FAIL` are open states, not passes. Full M1 criteria are in [`REQUIREMENTS.md`](REQUIREMENTS.md); supplied screen assets and component mapping are in [`DESIGN_IMPLEMENTATION_MAP.md`](DESIGN_IMPLEMENTATION_MAP.md).
 
-Keyboard commands, Hot Cues, Manual Loops, Loop Roll, Beat Jump, Tap BPM, manual beatgrid, and the manual phrase-section map are pushed to `feat/dj-command-system`. The continuation handoff reports run #73 failed at formatting on Ubuntu (Windows/macOS cancelled) and run #74 failed at the same formatter check on all three OS jobs; later CI checks were skipped. Exact-head GitHub Actions run [#78](https://github.com/Joshanihub/SAYT/actions/runs/47510251985) for `6da199d` completed successfully on all three OS jobs. Run [#79](https://github.com/Joshanihub/SAYT/actions/runs/49003953598) for `faff706` was shown In progress with 0/3 jobs at the last page check. This documentation update will create another exact-head CI run when pushed. The resumed preview found R2 minimized, so exact phrase-map captures remain NOT RUN; the owner asked that the desktop stay untouched. No merge into `main` is authorized.
+Keyboard commands, Hot Cues, Manual Loops, Loop Roll, Beat Jump, Tap BPM, manual beatgrid, and the manual phrase-section map are pushed to `feat/dj-command-system`. The continuation handoff reports run #73 failed at formatting on Ubuntu (Windows/macOS cancelled) and run #74 failed at the same formatter check on all three OS jobs; later CI checks were skipped. Exact-head GitHub Actions run [#78](https://github.com/Joshanihub/SAYT/actions/runs/47510251985) for `6da199d` completed successfully on all three OS jobs. Run [#79](https://github.com/Joshanihub/SAYT/actions/runs/49003953598) for `faff706` failed at the Rust audit step on Ubuntu and macOS; the Windows result was not independently verified. `serde_json` is now pinned to the RustSec-patched 1.0.157, with local audit and workspace verification passing; the resulting exact-head matrix is still required. Run #80 for `1c61669` remained in progress with 0/3 jobs at the latest page check. The resumed preview found R2 minimized, so exact phrase-map captures remain NOT RUN; the owner asked that the desktop stay untouched. No merge into `main` is authorized.
 
 ## M1 exit criteria
 
