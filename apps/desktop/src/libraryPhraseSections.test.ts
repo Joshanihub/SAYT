@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyPhraseMutationForSelectedTrack,
   formatPhraseTime,
   getPhraseDraftValidationMessage,
   phraseTimeToMilliseconds,
@@ -8,55 +7,6 @@ import {
 } from "./libraryPhraseSections";
 
 describe("manual phrase sections", () => {
-  it("does not apply a mutation result after selection moves to another track", async () => {
-    let selectedTrackId: string | null = "track-a";
-    let resolveMutation!: (sectionId: number) => void;
-    const mutation = new Promise<number>((resolve) => {
-      resolveMutation = resolve;
-    });
-    const applied: number[] = [];
-    const completion = applyPhraseMutationForSelectedTrack(
-      "track-a",
-      () => selectedTrackId,
-      () => mutation,
-      (sectionId) => applied.push(sectionId),
-    );
-
-    selectedTrackId = "track-b";
-    resolveMutation(42);
-
-    await expect(completion).resolves.toBe(false);
-    expect(applied).toEqual([]);
-  });
-
-  it("applies the result when its track is still selected", async () => {
-    const applied: number[] = [];
-    const wasApplied = await applyPhraseMutationForSelectedTrack(
-      "track-a",
-      () => "track-a",
-      async () => 42,
-      (sectionId) => applied.push(sectionId),
-    );
-
-    expect(wasApplied).toBe(true);
-    expect(applied).toEqual([42]);
-  });
-
-  it("preserves mutation failures for the caller to report", async () => {
-    const failure = new Error("catalog write failed");
-
-    await expect(
-      applyPhraseMutationForSelectedTrack(
-        "track-a",
-        () => "track-a",
-        async () => {
-          throw failure;
-        },
-        () => undefined,
-      ),
-    ).rejects.toBe(failure);
-  });
-
   it("validates and orders catalog-backed sections by start time", () => {
     expect(
       validatePhraseSections([

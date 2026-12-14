@@ -22,18 +22,6 @@ export type PhraseSection = {
   endMs: number;
 };
 
-export async function applyPhraseMutationForSelectedTrack<Result>(
-  trackId: string,
-  getSelectedTrackId: () => string | null,
-  mutation: () => Promise<Result>,
-  applyResult: (result: Result) => void,
-): Promise<boolean> {
-  const result = await mutation();
-  if (getSelectedTrackId() !== trackId) return false;
-  applyResult(result);
-  return true;
-}
-
 export const PHRASE_SECTION_LABELS: Record<PhraseSectionKind, string> = {
   intro: "Intro",
   groove: "Groove",

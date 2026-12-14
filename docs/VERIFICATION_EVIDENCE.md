@@ -581,3 +581,23 @@ The phrase-section Add and Remove commands capture their original catalog track 
 | `corepack pnpm build`                                   | PASS; production Vite build completed               |
 
 These are software checks. No desktop input was sent, and no exact viewport, owner-selected library, physical audio, or exact-head GitHub Actions result was produced for this change.
+
+## Track-scoped preparation action results — local verification (2026-12-14)
+
+The phrase-only selection guard from the preceding increment is generalized as `applyTrackActionResultIfSelected` and used by BPM analysis-start feedback, BPM correction save/clear, manual beatgrid save/reset, and phrase Add/Remove. Each operation retains the original catalog track ID; its backend command is not cancelled when selection changes, but its success or error UI updates are applied only if that track is still selected. Existing BPM progress and beatgrid/phrase loads remain track-keyed. No database schema or persistence behavior changed.
+
+Four deferred-promise tests cover a different selected track, a cleared selection, success while still selected, and action rejection. A deliberate canary inverted the guard comparison and caused the different-track, cleared-selection, and current-track tests to fail; after restoring the guard, the focused preparation suites passed (12 tests). This is unit evidence for the shared guard plus code-path inspection of its call sites; live Tauri mutation races have not been exercised.
+
+| Command                                                 | Result                                              |
+| ------------------------------------------------------- | --------------------------------------------------- |
+| `cargo fmt --all --check`                               | PASS                                                |
+| `cargo clippy --workspace --all-targets -- -D warnings` | PASS                                                |
+| `cargo test --workspace`                                | PASS; 110 tests (15 desktop, 61 engine, 34 library) |
+| `cargo check --workspace --all-targets --locked`        | PASS                                                |
+| `corepack pnpm format:check`                            | PASS                                                |
+| `corepack pnpm lint`                                    | PASS                                                |
+| `corepack pnpm typecheck`                               | PASS                                                |
+| `corepack pnpm test`                                    | PASS; 116 tests across 12 files                     |
+| `corepack pnpm build`                                   | PASS; production Vite build completed               |
+
+These are software checks only. The desktop remained untouched; exact viewport, owner-selected library, physical audio, and exact-head GitHub Actions acceptance remain open.

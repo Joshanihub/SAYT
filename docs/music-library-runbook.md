@@ -20,6 +20,8 @@ SAYT stores selected folder paths, file content hashes, detected metadata, missi
 
 ## Local BPM preparation
 
+Preparation actions are bound to the selected catalog track ID. If you change tracks while BPM correction, beatgrid save/reset, or phrase Add/Remove is pending, the write remains attached to its original track and its completion does not replace the newly selected track's draft or feedback. Returning to the original track reloads its persisted values.
+
 1. Open **Preparation** and select a track from the catalog list, or use the same controls in the Library inspector. The focused workspace uses the existing catalog selection and does not accept an arbitrary file path.
 2. For a track whose current location is available and marked as supported PCM WAV, use **Analyze local WAV**. The worker reads only the catalog-selected file and does not send PCM samples through Tauri.
 3. Analysis can be cancelled while the worker reads or correlates the file. A cancelled result is not saved. An error saying the file changed after import means rescan its registered folder and retry.

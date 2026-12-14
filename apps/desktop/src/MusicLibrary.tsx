@@ -23,7 +23,6 @@ import { LibraryWaveformPreview } from "./LibraryWaveformPreview";
 import { advanceTempoTapState, initialTempoTapState } from "./tempoTap";
 import {
   formatPhraseTime,
-  applyPhraseMutationForSelectedTrack,
   getPhraseDraftValidationMessage,
   PHRASE_SECTION_KINDS,
   PHRASE_SECTION_LABELS,
@@ -33,6 +32,7 @@ import {
   type PhraseSection,
   type PhraseSectionKind,
 } from "./libraryPhraseSections";
+import { applyTrackActionResultIfSelected } from "./libraryTrackAction";
 
 type TrackFilter =
   "all" | "recent" | "missing" | "unanalyzed" | "favorites" | "unsupported";
@@ -772,9 +772,10 @@ export function MusicLibrary({
 
   const analyzeSelectedBpm = async () => {
     if (!selectedTrack) return;
+    const trackId = selectedTrack.id;
     setError("");
     setBpmAnalysisProgress({
-      trackId: selectedTrack.id,
+      trackId,
       state: "preparing",
       processedFrames: 0,
       totalFrames: null,
@@ -784,14 +785,19 @@ export function MusicLibrary({
     });
     bpmCompletionHandled.current = false;
     try {
-      const result = await invoke<{ started: boolean; message: string }>(
-        "library_start_bpm_analysis",
-        { trackId: selectedTrack.id },
+      await applyTrackActionResultIfSelected(
+        trackId,
+        () => selectedTrackIdRef.current,
+        () =>
+          invoke<{ started: boolean; message: string }>(
+            "library_start_bpm_analysis",
+            { trackId },
+          ),
+        (result) => setStatusMessage(result.message),
       );
-      setStatusMessage(result.message);
     } catch (cause) {
       setBpmAnalysisProgress({
-        trackId: selectedTrack.id,
+        trackId,
         state: "failed",
         processedFrames: 0,
         totalFrames: null,
@@ -799,7 +805,9 @@ export function MusicLibrary({
         confidence: null,
         message: errorMessage(cause),
       });
-      setError(errorMessage(cause));
+      if (selectedTrackIdRef.current === trackId) {
+        setError(errorMessage(cause));
+      }
     }
   };
 
@@ -816,22 +824,28 @@ export function MusicLibrary({
 
   const saveBpmCorrection = async (bpm: number | null) => {
     if (!selectedTrack) return;
+    const trackId = selectedTrack.id;
     setBpmCorrectionBusy(true);
     setError("");
     try {
-      await invoke("library_set_bpm_correction", {
-        trackId: selectedTrack.id,
-        bpm,
-      });
-      setStatusMessage(
-        bpm === null
-          ? "Manual BPM correction cleared"
-          : `Manual BPM correction saved at ${bpm.toFixed(1)} BPM`,
+      await applyTrackActionResultIfSelected(
+        trackId,
+        () => selectedTrackIdRef.current,
+        () => invoke("library_set_bpm_correction", { trackId, bpm }),
+        () => {
+          setStatusMessage(
+            bpm === null
+              ? "Manual BPM correction cleared"
+              : `Manual BPM correction saved at ${bpm.toFixed(1)} BPM`,
+          );
+          setTempoTapState(initialTempoTapState());
+        },
       );
-      setTempoTapState(initialTempoTapState());
       setRefreshNumber((value) => value + 1);
     } catch (cause) {
-      setError(errorMessage(cause));
+      if (selectedTrackIdRef.current === trackId) {
+        setError(errorMessage(cause));
+      }
     } finally {
       setBpmCorrectionBusy(false);
     }
@@ -886,29 +900,41 @@ export function MusicLibrary({
     ) {
       return;
     }
+    const trackId = selectedTrack.id;
+    const firstDownbeatMs = parsedDownbeatMs;
+    const savedBpm = beatgridBpm;
+    const firstDownbeatSeconds = (firstDownbeatMs / 1_000).toFixed(3);
     setBeatgridBusy(true);
     setError("");
     try {
-      await invoke("library_set_beatgrid_anchor", {
-        trackId: selectedTrack.id,
-        firstDownbeatMs: parsedDownbeatMs,
-      });
-      const firstDownbeatSeconds = (parsedDownbeatMs / 1_000).toFixed(3);
-      setBeatgridAnchorState({
-        trackId: selectedTrack.id,
-        firstDownbeatMs: parsedDownbeatMs,
-        loading: false,
-      });
-      setBeatgridDraftSeconds(firstDownbeatSeconds);
-      setBeatgridMessage(
-        `Saved manual 4/4 grid at ${beatgridBpm.toFixed(1)} BPM · first downbeat ${firstDownbeatSeconds} s.`,
+      await applyTrackActionResultIfSelected(
+        trackId,
+        () => selectedTrackIdRef.current,
+        () =>
+          invoke("library_set_beatgrid_anchor", {
+            trackId,
+            firstDownbeatMs,
+          }),
+        () => {
+          setBeatgridAnchorState({
+            trackId,
+            firstDownbeatMs,
+            loading: false,
+          });
+          setBeatgridDraftSeconds(firstDownbeatSeconds);
+          setBeatgridMessage(
+            `Saved manual 4/4 grid at ${savedBpm.toFixed(1)} BPM · first downbeat ${firstDownbeatSeconds} s.`,
+          );
+          setStatusMessage("Manual 4/4 beatgrid saved");
+        },
       );
-      setStatusMessage("Manual 4/4 beatgrid saved");
     } catch (cause) {
-      setError(errorMessage(cause));
-      setBeatgridMessage(
-        "Beatgrid was not saved. Correct the value and retry.",
-      );
+      if (selectedTrackIdRef.current === trackId) {
+        setError(errorMessage(cause));
+        setBeatgridMessage(
+          "Beatgrid was not saved. Correct the value and retry.",
+        );
+      }
     } finally {
       setBeatgridBusy(false);
     }
@@ -916,24 +942,34 @@ export function MusicLibrary({
 
   const resetBeatgrid = async () => {
     if (!selectedTrack || savedDownbeatMs === null || beatgridBusy) return;
+    const trackId = selectedTrack.id;
     setBeatgridBusy(true);
     setError("");
     try {
-      await invoke("library_set_beatgrid_anchor", {
-        trackId: selectedTrack.id,
-        firstDownbeatMs: null,
-      });
-      setBeatgridAnchorState({
-        trackId: selectedTrack.id,
-        firstDownbeatMs: null,
-        loading: false,
-      });
-      setBeatgridDraftSeconds("");
-      setBeatgridMessage("Manual beatgrid reset. No grid is saved.");
-      setStatusMessage("Manual beatgrid reset");
+      await applyTrackActionResultIfSelected(
+        trackId,
+        () => selectedTrackIdRef.current,
+        () =>
+          invoke("library_set_beatgrid_anchor", {
+            trackId,
+            firstDownbeatMs: null,
+          }),
+        () => {
+          setBeatgridAnchorState({
+            trackId,
+            firstDownbeatMs: null,
+            loading: false,
+          });
+          setBeatgridDraftSeconds("");
+          setBeatgridMessage("Manual beatgrid reset. No grid is saved.");
+          setStatusMessage("Manual beatgrid reset");
+        },
+      );
     } catch (cause) {
-      setError(errorMessage(cause));
-      setBeatgridMessage("Beatgrid was not reset. Retry the action.");
+      if (selectedTrackIdRef.current === trackId) {
+        setError(errorMessage(cause));
+        setBeatgridMessage("Beatgrid was not reset. Retry the action.");
+      }
     } finally {
       setBeatgridBusy(false);
     }
@@ -955,7 +991,7 @@ export function MusicLibrary({
     setPhraseBusy(true);
     setError("");
     try {
-      await applyPhraseMutationForSelectedTrack(
+      await applyTrackActionResultIfSelected(
         trackId,
         () => selectedTrackIdRef.current,
         () =>
@@ -1002,7 +1038,7 @@ export function MusicLibrary({
     setPhraseBusy(true);
     setError("");
     try {
-      await applyPhraseMutationForSelectedTrack(
+      await applyTrackActionResultIfSelected(
         trackId,
         () => selectedTrackIdRef.current,
         async () => {
