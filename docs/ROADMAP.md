@@ -2,14 +2,14 @@
 
 **Status:** PROPOSED<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-12<br>
-**Version:** 0.2.5
+**Date:** 2026-12-14<br>
+**Version:** 0.2.6
 
 Milestone dependencies and full M0–M10 exit gates are maintained in [`MASTER_IMPLEMENTATION_ROADMAP.md`](MASTER_IMPLEMENTATION_ROADMAP.md). This file remains the concise current-milestone view.
 
 ## Current milestone: M1 — desktop foundation and two-deck audio
 
-**Status:** In progress. The Rust engine, WAV decoder, EQ, two-deck mixer, Tauri commands, React controls, and reviewed audio-validation toolkit are implemented in source. Local Rust and frontend checks passed on the feature branch. RustSec advisories in `serde_json 1.0.154` caused run #79 to fail its audit step on Ubuntu and macOS; the direct pin and lockfile are now updated to `1.0.157`, and local Rust/frontend verification passes. Run #80 for docs commit `1c61669` was still shown In progress with 0/3 jobs at the last page check; the remediation requires a new exact-head matrix. The owner reports PASS for core Windows fixture loading, transport, mixer/EQ, device refresh/retry, and shutdown checks, but per-test details and physical reproduction are incomplete. M1 workspace captures exist at four sizes; exact Screen 04 preparation-route captures remain open. No-device behavior, failed-switch recovery, unsupported-file interaction, and non-Windows hardware playback remain open.
+**Status:** In progress. The Rust engine, WAV decoder, EQ, two-deck mixer, Tauri commands, React controls, and reviewed audio-validation toolkit are implemented in source. Local Rust and frontend checks passed on the feature branch. Runs #79 and #80 failed the Rust dependency audit on all three OS jobs because the lockfile resolved `serde_json 1.0.154`; the exact pin and lockfile now resolve to `1.0.157`, and local Rust/frontend verification passes. Exact-head run [#81](https://github.com/Joshanihub/SAYT/actions/runs/49008044931) for `208e8c0` passed on Windows, macOS, and Ubuntu. The owner reports PASS for core Windows fixture loading, transport, mixer/EQ, device refresh/retry, and shutdown checks, but per-test details and physical reproduction are incomplete. M1 workspace captures exist at four sizes; exact Screen 04 preparation-route captures remain open because the owner asked that the desktop stay untouched. No-device behavior, failed-switch recovery, unsupported-file interaction, and non-Windows hardware playback remain open.
 
 An owner-approved DJ expansion slice is also active on `feat/dj-command-system`: Hot Cues and Manual Loops use the existing Rust engine, Tauri actor and shared command dispatcher. Hot Cue and loop automated checks pass locally; Windows fixture runtime has verified cue persistence and selected loop behavior, while physical loop listening and sustained Loop Roll input remain open. M1 remains open.
 

@@ -2,8 +2,8 @@
 
 **Status:** PROPOSED inventory; owner and legal review pending<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-12<br>
-**Version:** 0.3.12
+**Date:** 2026-12-14<br>
+**Version:** 0.3.13
 
 ## SAYT license decision
 
@@ -18,6 +18,8 @@ The direct Rust and npm dependencies, exact pins, recorded license strings, tool
 The RustSec scan on branch head `1c61669` found three advisories in the locked `serde_json 1.0.154` dependency: [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649) (invalid `RawValue` content when deserialized from a map), [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650) (stack-overflow denial of service when parsing crafted `Value` input), and [RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659) (undefined behavior for certain non-ASCII map keys deserialized as `bool`). RustSec lists `serde_json >=1.0.157` as patched for all three. The desktop's direct exact pin and `Cargo.lock` now resolve to `serde_json 1.0.157`.
 
 After the pin and lockfile update, both `cargo audit` and `cargo audit --no-fetch` pass with zero vulnerability advisories. Nine allowed warnings remain: six unmaintained-crate notices, the existing GLib unsoundness advisory, and two yanked-package notices. `cargo deny check --hide-inclusion-graph bans licenses sources` also passes with existing duplicate-lock warnings. These are dependency-version scans; they do not establish whether an affected code path was reachable in SAYT or prove release security. Local verification details and the prior CI failure are recorded in [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md).
+
+Exact-head GitHub Actions run [#81](https://github.com/Joshanihub/SAYT/actions/runs/49008044931) for commit `208e8c0` completed successfully on Windows, macOS, and Ubuntu. This verifies the dependency remediation commit; subsequent documentation-only changes require their own exact-head workflow result.
 
 ## Stitch font and icon asset audit
 
