@@ -3,7 +3,7 @@
 **Status:** ACTIVE; M1 acceptance incomplete<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-14<br>
-**Version:** 0.3.46
+**Version:** 0.3.47
 
 This file records reproduced evidence separately from historical agent reports. Remote `main` remains at `1d0323799d0a833a40b20cd58b1c79e43a11044b`; no merge into `main` is authorized. The M1 feature branch head `ee137e288b324a50e6f9b1574c4aee9d4eee1c09` passed exact-head push run [45831799052](https://github.com/Joshanihub/SAYT/actions/runs/45831799052) and PR run [45831807175](https://github.com/Joshanihub/SAYT/actions/runs/45831807175) on Windows, macOS, and Ubuntu. For `feat/dj-command-system`, exact-head Actions run [#78](https://github.com/Joshanihub/SAYT/actions/runs/47510251985) for `6da199d` completed successfully on Windows, macOS, and Ubuntu on 2026-12-05. Exact-head run [#81](https://github.com/Joshanihub/SAYT/actions/runs/49008044931) for `208e8c0` completed successfully on Windows, macOS, and Ubuntu after the `serde_json` remediation. Earlier runs #73 and #74 failed at formatting as reported in the continuation handoff; local formatting has since passed. No PR or merge was created for the expansion branch.
 
@@ -536,8 +536,28 @@ The nine Rust audit warnings are six unmaintained-package notices, the existing 
 | [#80 — `1c61669`](https://github.com/Joshanihub/SAYT/actions/runs/49005813590) | All three OS jobs failed at `Audit Rust dependency policy and advisories` for the same locked dependency advisories.             |
 | [#81 — `208e8c0`](https://github.com/Joshanihub/SAYT/actions/runs/49008044931) | All three OS jobs completed successfully after upgrading the exact pin and lockfile to `serde_json 1.0.157`.                     |
 
-Run #81 verifies the remediation commit `208e8c0` on Windows, macOS, and Ubuntu. Later documentation-only changes have their own exact-head workflow runs and are reported separately from this source verification. Local checks do not substitute for remote CI. The active worktree remains on `feat/dj-command-system`; `main` is unchanged and no merge is authorized.
+Run #81 verifies the remediation commit `208e8c0` on Windows, macOS, and Ubuntu. Later documentation-only changes have their own exact-head workflow runs and are reported separately from this source verification. Local checks do not substitute for remote CI. At the time of run #81, the active worktree was `feat/dj-command-system`; the current local branch is `codex/sayt-consolidated`, and no exact-head remote CI has run for it. `main` is unchanged and no merge is authorized.
 
 ### Remaining verification
 
 The phrase editor is runtime verified on Windows through both the Library inspector and dedicated Preparation route for Add, named overlap rejection, out-of-duration feedback, Remove, track isolation, waveform/card state, and restart persistence. The 801×632 and 482×832 observations are outer-window bounds, not exact client-size acceptance. Exact 1440×900, 1280×800, 800×700, and 480×700 phrase-map captures remain open. Runs #79 and #80 failed at the Rust audit step on all three OS jobs for the locked `serde_json 1.0.154` advisories; exact-head run #81 passed on Windows, macOS, and Ubuntu for commit `208e8c0` after the pin update. Physical output and owner-selected music remain open. R2 launch/AX state was observed, but its window was minimized during the resumed capture attempt; the input was rejected before sending and the owner asked to leave the desktop untouched. No audio was loaded or played and no R2 fixtures were imported. Do not merge into `main`.
+
+### Local verification after repository consolidation — 2026-12-14
+
+The consolidated code tree was checked locally on Windows after the AudioValidation history merge. The commands and results were:
+
+| Command                                                          | Result                                                                                       |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `cargo fmt --all --check`                                        | PASS                                                                                         |
+| `cargo clippy --workspace --all-targets -- -D warnings`          | PASS                                                                                         |
+| `cargo test --workspace`                                         | PASS; 110 tests (15 desktop, 61 engine, 34 library)                                          |
+| `cargo check --workspace --all-targets --locked`                 | PASS                                                                                         |
+| `corepack pnpm format:check`                                     | PASS                                                                                         |
+| `corepack pnpm lint`                                             | PASS                                                                                         |
+| `corepack pnpm typecheck`                                        | PASS                                                                                         |
+| `corepack pnpm test`                                             | PASS; 112 tests across 11 files                                                              |
+| `corepack pnpm build`                                            | PASS; production Vite bundle built                                                           |
+| `python -m unittest discover -s tools/audio-validation/tests -v` | PASS; 52 tests, 2 symlink-creation cases skipped because this host could not create symlinks |
+| `git diff --check`                                               | PASS                                                                                         |
+
+The phrase-map frontend suite also passed directly (`corepack pnpm --filter @sayt/desktop exec vitest run src/libraryPhraseSections.test.ts`: 8 tests), and the Rust persistence/bounds test passed (`cargo test -p sayt-library manual_phrase_sections`: 1 test). This verifies software behavior only. No Tauri window, exact viewport, physical output, or new exact-head GitHub Actions run was used for this consolidation.
