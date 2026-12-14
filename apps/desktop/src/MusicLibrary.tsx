@@ -23,6 +23,7 @@ import { LibraryWaveformPreview } from "./LibraryWaveformPreview";
 import { advanceTempoTapState, initialTempoTapState } from "./tempoTap";
 import {
   formatPhraseTime,
+  applyPhraseMutationForSelectedTrack,
   getPhraseDraftValidationMessage,
   PHRASE_SECTION_KINDS,
   PHRASE_SECTION_LABELS,
@@ -228,6 +229,7 @@ export function MusicLibrary({
   const [phraseMessage, setPhraseMessage] = useState(
     "Select a track to view its manual phrase map.",
   );
+  const selectedTrackIdRef = useRef<string | null>(null);
   const scanCompletionHandled = useRef(false);
   const bpmCompletionHandled = useRef(false);
 
@@ -238,6 +240,13 @@ export function MusicLibrary({
     (collection) => collection.id === addTargetCollectionId,
   );
   const selectedTrack = tracks.items.find((track) => track.id === selectedId);
+  useEffect(() => {
+    selectedTrackIdRef.current = selectedTrack?.id ?? null;
+  }, [selectedTrack?.id]);
+  const selectTrack = (trackId: string) => {
+    selectedTrackIdRef.current = trackId;
+    setSelectedId(trackId);
+  };
   const selectedAnalysisProgress =
     selectedTrack && bpmAnalysisProgress?.trackId === selectedTrack.id
       ? bpmAnalysisProgress
@@ -942,37 +951,46 @@ export function MusicLibrary({
     ) {
       return;
     }
+    const trackId = selectedTrack.id;
     setPhraseBusy(true);
     setError("");
     try {
-      const savedSection = validatePhraseSections([
-        await invoke<unknown>("library_add_phrase_section", {
-          trackId: selectedTrack.id,
-          kind: phraseKind,
-          startMs: phraseStartMs,
-          endMs: phraseEndMs,
-        }),
-      ])[0];
-      const nextSections = validatePhraseSections([
-        ...phraseSections,
-        savedSection,
-      ]);
-      setPhraseSectionsState({
-        trackId: selectedTrack.id,
-        sections: nextSections,
-        loading: false,
-      });
-      setPhraseStartDraft("");
-      setPhraseEndDraft("");
-      setPhraseMessage(
-        `${PHRASE_SECTION_LABELS[savedSection.kind]} section saved at ${formatPhraseTime(savedSection.startMs)}–${formatPhraseTime(savedSection.endMs)}.`,
+      await applyPhraseMutationForSelectedTrack(
+        trackId,
+        () => selectedTrackIdRef.current,
+        () =>
+          invoke<unknown>("library_add_phrase_section", {
+            trackId,
+            kind: phraseKind,
+            startMs: phraseStartMs,
+            endMs: phraseEndMs,
+          }),
+        (payload) => {
+          const savedSection = validatePhraseSections([payload])[0];
+          const nextSections = validatePhraseSections([
+            ...phraseSections,
+            savedSection,
+          ]);
+          setPhraseSectionsState({
+            trackId,
+            sections: nextSections,
+            loading: false,
+          });
+          setPhraseStartDraft("");
+          setPhraseEndDraft("");
+          setPhraseMessage(
+            `${PHRASE_SECTION_LABELS[savedSection.kind]} section saved at ${formatPhraseTime(savedSection.startMs)}–${formatPhraseTime(savedSection.endMs)}.`,
+          );
+          setStatusMessage("Manual phrase section saved");
+        },
       );
-      setStatusMessage("Manual phrase section saved");
     } catch (cause) {
-      setError(errorMessage(cause));
-      setPhraseMessage(
-        "Phrase section was not saved. Adjust its range and retry.",
-      );
+      if (selectedTrackIdRef.current === trackId) {
+        setError(errorMessage(cause));
+        setPhraseMessage(
+          "Phrase section was not saved. Adjust its range and retry.",
+        );
+      }
     } finally {
       setPhraseBusy(false);
     }
@@ -980,30 +998,41 @@ export function MusicLibrary({
 
   const removePhraseSection = async (sectionId: number) => {
     if (!selectedTrack || phraseSectionsLoading || phraseBusy) return;
+    const trackId = selectedTrack.id;
     setPhraseBusy(true);
     setError("");
     try {
-      await invoke("library_remove_phrase_section", {
-        trackId: selectedTrack.id,
-        sectionId,
-      });
-      const nextSections = phraseSections.filter(
-        (section) => section.id !== sectionId,
+      await applyPhraseMutationForSelectedTrack(
+        trackId,
+        () => selectedTrackIdRef.current,
+        async () => {
+          await invoke("library_remove_phrase_section", {
+            trackId,
+            sectionId,
+          });
+        },
+        () => {
+          const nextSections = phraseSections.filter(
+            (section) => section.id !== sectionId,
+          );
+          setPhraseSectionsState({
+            trackId,
+            sections: nextSections,
+            loading: false,
+          });
+          setPhraseMessage(
+            nextSections.length === 0
+              ? "No manual phrase sections saved. Add a section using its time range."
+              : `${nextSections.length} manual phrase section${nextSections.length === 1 ? "" : "s"} saved for this track.`,
+          );
+          setStatusMessage("Manual phrase section removed");
+        },
       );
-      setPhraseSectionsState({
-        trackId: selectedTrack.id,
-        sections: nextSections,
-        loading: false,
-      });
-      setPhraseMessage(
-        nextSections.length === 0
-          ? "No manual phrase sections saved. Add a section using its time range."
-          : `${nextSections.length} manual phrase section${nextSections.length === 1 ? "" : "s"} saved for this track.`,
-      );
-      setStatusMessage("Manual phrase section removed");
     } catch (cause) {
-      setError(errorMessage(cause));
-      setPhraseMessage("Phrase section was not removed. Refresh and retry.");
+      if (selectedTrackIdRef.current === trackId) {
+        setError(errorMessage(cause));
+        setPhraseMessage("Phrase section was not removed. Refresh and retry.");
+      }
     } finally {
       setPhraseBusy(false);
     }
@@ -1608,7 +1637,7 @@ export function MusicLibrary({
                         type="button"
                         className="library-track-select"
                         aria-pressed={selectedId === track.id}
-                        onClick={() => setSelectedId(track.id)}
+                        onClick={() => selectTrack(track.id)}
                       >
                         <span
                           className="track-status-led"

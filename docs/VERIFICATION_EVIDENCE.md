@@ -561,3 +561,23 @@ The consolidated code tree was checked locally on Windows after the AudioValidat
 | `git diff --check`                                               | PASS                                                                                         |
 
 The phrase-map frontend suite also passed directly (`corepack pnpm --filter @sayt/desktop exec vitest run src/libraryPhraseSections.test.ts`: 8 tests), and the Rust persistence/bounds test passed (`cargo test -p sayt-library manual_phrase_sections`: 1 test). This verifies software behavior only. No Tauri window, exact viewport, physical output, or new exact-head GitHub Actions run was used for this consolidation.
+
+## Screen 04 phrase mutation selection guard — local verification (2026-12-14)
+
+The phrase-section Add and Remove commands capture their original catalog track ID. Their asynchronous UI completion now applies sections, drafts, messages, and status only while that same track remains selected. Failures from a track that is no longer selected are suppressed from the current inspector; the native write itself remains track-scoped and is not cancelled.
+
+`applyPhraseMutationForSelectedTrack` is covered with deferred-promise cases for a selection change before completion, a completion while the original track remains selected, and a rejected mutation. A deliberate canary inverted the selection comparison: the focused suite failed in both the stale-result and current-track cases, confirming that the test detects the guard. The canary was reverted and the normal focused suite passed (11 tests).
+
+| Command                                                 | Result                                              |
+| ------------------------------------------------------- | --------------------------------------------------- |
+| `cargo fmt --all --check`                               | PASS                                                |
+| `cargo clippy --workspace --all-targets -- -D warnings` | PASS                                                |
+| `cargo test --workspace`                                | PASS; 110 tests (15 desktop, 61 engine, 34 library) |
+| `cargo check --workspace --all-targets --locked`        | PASS                                                |
+| `corepack pnpm format:check`                            | PASS                                                |
+| `corepack pnpm lint`                                    | PASS                                                |
+| `corepack pnpm typecheck`                               | PASS                                                |
+| `corepack pnpm test`                                    | PASS; 115 tests across 11 files                     |
+| `corepack pnpm build`                                   | PASS; production Vite build completed               |
+
+These are software checks. No desktop input was sent, and no exact viewport, owner-selected library, physical audio, or exact-head GitHub Actions result was produced for this change.
