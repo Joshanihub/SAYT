@@ -103,3 +103,10 @@ Passed on 2026-11-26: `cargo fmt --all --check`, `cargo check --workspace --all-
 - Added `libraryTrackAction.ts` and four deferred-promise tests for changed selection, cleared selection, current-track success, and action failure. An inverted-guard canary failed three relevant cases; restoring the guard returned the focused suite to 12 passing tests.
 - Full local verification passed: Rust format, Clippy, workspace tests (110), locked all-target check, frontend format/lint/typecheck, frontend tests (116 across 12 files), and production build.
 - Updated the Screen 04 requirement, operator runbook, feature matrix, project status, roadmap, and verification evidence. No database schema or dependency changed. No desktop input, exact viewport, physical output, or exact-head remote CI was used for this increment.
+
+## 2026-12-15 — Repository and storage re-audit
+
+- Revalidated the canonical branch, source branch tips, archive refs, and GitHub remote heads. All 56 refs in the preserved AudioValidation clone resolve in the canonical repository; no remote branch, pull request, or `main` ref was changed.
+- Confirmed the only other Git directory is the clean AudioValidation independent clone. The former expansion worktree is unregistered and contains no regular files; 361 of its 362 internal dependency junctions are broken, and none points outside the residual directory.
+- Ran `cargo clean` against the canonical generated `target` directory after implementation verification. Cargo removed 15,280 files and reported 13.1 GiB; measured free space increased by 12,382,261,248 bytes between the pre-clean and final readings. The Rust cache will rebuild on the next Rust check.
+- The recursive-removal review remains in force for the duplicate clone and residual junction shell; neither was deleted, and their source/history remains preserved.
