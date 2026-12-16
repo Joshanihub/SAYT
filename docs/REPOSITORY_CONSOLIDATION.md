@@ -170,3 +170,45 @@ The SHA-256 inventory is [`repository-consolidation-file-manifest-2026-12-16.csv
 - Local `main` and `origin/main` are both `1d0323799d0a833a40b20cd58b1c79e43a11044b`. A read-only `git ls-remote --heads origin` matched the recorded four remote heads (`main` and the three existing feature branches); there was no remote `codex/sayt-consolidated` branch at audit time. No main, existing remote branch, or PR was changed.
 - The last full software verification remains on source SHA `9b6ea686c0572f2b6e24ddc9efba78d1d0ea1e61`; the intervening current-HEAD delta is documentation-only, as detailed in the closeout snapshot. Current-document Prettier and diff checks pass. The Rust `target` remains absent, so no unnecessary multi-gigabyte rebuild was run.
 - Gate 0's remote-tracking criterion is pending the authorized normal push of the committed integration branch. Until that branch exists and tracks `origin/codex/sayt-consolidated`, Gate 0 is not reported PASS and Package 0 has not started.
+
+## Final physical-directory cleanup audit — 2026-12-17
+
+**Outcome: PARTIAL — deletion blocked; both redundant physical paths remain.** This section records the current no-follow audit and supersedes earlier statements about the live contents and pending cleanup. No directory or file was deleted during this audit.
+
+**Canonical repository:** `C:\Dev\SAYT`, branch `codex/sayt-consolidated`, audit source HEAD `6b7e00aebde0e5c8f10c94e26135eaaf0856e4ca`, tracking `origin/codex/sayt-consolidated` at the same SHA. This resolves the earlier Gate 0 remote-tracking hold. The worktree was clean before evidence files were added. There is one registered Git worktree, at the canonical path. Local `main` and `origin/main` both remain `1d0323799d0a833a40b20cd58b1c79e43a11044b`.
+
+### No-follow filesystem inventory
+
+Each directory was enumerated without descending through any reparse point. Ordinary files were hashed with SHA-256; file size, attributes, and modification time are in the attached evidence manifests. `fsutil reparsepoint query` and read-only reparse metadata inspection identified the links as mount-point junctions. Target metadata was recorded but no target was opened or followed.
+
+| Directory                          | Entries | Ordinary files / logical bytes | Ordinary directories | Junctions | Ignored / untracked         | Other findings                                           |
+| ---------------------------------- | ------: | -----------------------------: | -------------------: | --------: | --------------------------- | -------------------------------------------------------- |
+| `C:\Dev\SAYT-AudioValidation`      |   5,570 |      4,148 / 136,797,412 bytes |                1,065 |       357 | 17,535 ignored; 0 untracked | 1 hidden/system entry; 0 enumeration or file-hash errors |
+| `C:\Dev\SAYT-dj-feature-expansion` |     568 |                    0 / 0 bytes |                  206 |       362 | Not a Git worktree          | 0 nested `.git` entries; 0 enumeration errors            |
+
+All 17,535 ignored paths in AudioValidation classify as generated dependency or Python-cache paths (16,563 under root `node_modules`, 966 reported through app dependency links, and 6 tool-cache paths). The 357 junctions there point lexically inside that clone. The 362 expansion junctions also have target metadata lexically inside the expansion path. No target-existence probe was made because it would follow the junction. The only ordinary image is the tracked 486-byte `apps/desktop/src-tauri/icons/icon.png`, which is present in canonical history.
+
+Read-only file-ID inspection found 3,595 hard-link identity groups with links outside the audited AudioValidation tree: 3,269 generated dependency groups and 326 Git-metadata groups. External link names were not followed. No non-default alternate data stream was reported on ordinary files; the PowerShell ADS query returned item-not-found for the existing `.git` directory itself, so that one directory-stream check is unavailable. A process executable/command-line scan found no path references; `handle.exe` is unavailable, so open handles could not be exhaustively ruled out.
+
+### Content and Git preservation
+
+The AudioValidation checkout was clean at `57bbe6234842a4cd9f3ff05de8049301055cacbe`, exactly matching canonical ref `refs/archive/pre-consolidation/source-audio-validation/feat-m1-audio-validation-kit`. All 78 tracked tree entries matched their source Git blobs after the configured clean filter; all 78 have canonical SHA-256 blob evidence. Forty-four also match the current canonical working-tree file byte-for-byte; the other 34 are retained in the canonical Git archive as historical versions. No source, test, documentation, fixture, local-data, or credential file required transfer. There are no untracked files; all ignored paths are generated caches/dependencies.
+
+All 56 refs enumerated from AudioValidation resolve in the canonical object database. All 1,186 object IDs present in that clone are also present canonically; no referenced ref or raw object was missing. The 49 preserved-object refs remain in the clone and in canonical `refs/preserved/audio-validation/dangling/`; all three AudioValidation source-tip archive refs remain. Canonical `git fsck --connectivity-only --no-progress` exited 0 with no output. The former expansion branch tip `3b447a04e98a0adbe36e06c9dc3d00d53a0659c7` remains reachable from the audited HEAD. The residual expansion shell contains no repository metadata.
+
+Detailed evidence: [AudioValidation no-follow inventory](evidence/audio-validation-physical-inventory-2026-12-17.csv), [expansion no-follow inventory](evidence/expansion-shell-physical-inventory-2026-12-17.csv), and [78-entry content comparison](evidence/audio-validation-canonical-content-comparison-2026-12-17.csv).
+
+### Deletion and storage outcome
+
+Neither redundant directory was removed. A prior `Remove-Item -LiteralPath 'C:\Dev\SAYT-AudioValidation' -Recurse -Force` was rejected by tool policy. This audit did not retry it, change its syntax, or use another deletion mechanism. The expansion shell contains 362 junctions, and no deletion operation has been approved by the execution environment with semantics proven to unlink those junctions without traversing their targets. Per the cleanup instruction, deletion stops at that boundary.
+
+| C: free-space reading                      | Timestamp (Nairobi)              |     Free bytes |
+| ------------------------------------------ | -------------------------------- | -------------: |
+| Before filesystem audit                    | `2026-12-17 00:01:39.900 +03:00` | 25,163,165,696 |
+| After audit and evidence-manifest creation | `2026-12-17 00:26:50.633 +03:00` | 24,867,049,472 |
+
+The measured volume-level change was **−296,116,224 bytes (−0.276 GiB)**. **Bytes reclaimed from the two directories: 0**, because neither was deleted. The volume decrease is not attributed to SAYT cleanup; temporary audit output and unrelated volume activity occurred during the interval. These logical file totals are not allocated-space estimates; hard links make the eventual reclaim differ from logical size.
+
+The `cargo check --locked` process that was already running when this task began completed with exit 0. It left a canonical ignored `target` tree of 3,790 files and 997,811,067 logical bytes; this task started no additional build and did not clean that cache. The read-only GitHub Actions page last showed run #83 for this audit HEAD as **In progress, 0/3 jobs complete**; no job-level result was available. No remote branch, PR, GitHub `main`, local `main`, or release was modified, and nothing was pushed.
+
+**Remaining owner action:** remove `C:\Dev\SAYT-AudioValidation` and `C:\Dev\SAYT-dj-feature-expansion` manually using an approved filesystem operation that removes the two directory entries and their junction entries without traversing or deleting any junction target. Until that is done, the physical three-directory consolidation is incomplete.
