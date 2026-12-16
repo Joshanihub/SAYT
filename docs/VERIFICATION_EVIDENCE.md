@@ -2,10 +2,14 @@
 
 **Status:** ACTIVE; M1 acceptance incomplete<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-16<br>
-**Version:** 0.3.49
+**Date:** 2026-12-17<br>
+**Version:** 0.3.50
 
-This file records reproduced evidence separately from historical agent reports. Remote `main` remains at `1d0323799d0a833a40b20cd58b1c79e43a11044b`; no merge into `main` is authorized. The M1 feature branch head `ee137e288b324a50e6f9b1574c4aee9d4eee1c09` passed exact-head push run [45831799052](https://github.com/Joshanihub/SAYT/actions/runs/45831799052) and PR run [45831807175](https://github.com/Joshanihub/SAYT/actions/runs/45831807175) on Windows, macOS, and Ubuntu. For `feat/dj-command-system`, exact-head Actions run [#78](https://github.com/Joshanihub/SAYT/actions/runs/47510251985) for `6da199d` completed successfully on Windows, macOS, and Ubuntu on 2026-12-05. Exact-head run [#81](https://github.com/Joshanihub/SAYT/actions/runs/49008044931) for `208e8c0` completed successfully on Windows, macOS, and Ubuntu after the `serde_json` remediation. Earlier runs #73 and #74 failed at formatting as reported in the continuation handoff; local formatting has since passed. No PR or merge was created for the expansion branch.
+This file records reproduced evidence separately from historical agent reports. Remote `main` remains at `1d0323799d0a833a40b20cd58b1c79e43a11044b`; no merge into `main` has occurred, and founder approval remains required for the merge decision. The M1 feature branch head `ee137e288b324a50e6f9b1574c4aee9d4eee1c09` passed exact-head push run [45831799052](https://github.com/Joshanihub/SAYT/actions/runs/45831799052) and PR run [45831807175](https://github.com/Joshanihub/SAYT/actions/runs/45831807175) on Windows, macOS, and Ubuntu. For `feat/dj-command-system`, exact-head Actions run [#78](https://github.com/Joshanihub/SAYT/actions/runs/47510251985) for `6da199d` completed successfully on Windows, macOS, and Ubuntu on 2026-12-05. Exact-head run [#81](https://github.com/Joshanihub/SAYT/actions/runs/49008044931) for `208e8c0` completed successfully on Windows, macOS, and Ubuntu after the `serde_json` remediation. Earlier runs #73 and #74 failed at formatting as reported in the continuation handoff; local formatting has since passed. No PR or merge was created for the expansion branch.
+
+## Consolidated branch exact-head CI — 2026-12-17
+
+The canonical consolidated branch `codex/sayt-consolidated` was clean at `cf1d6ddeb916e21d4f351d298ecf26859bb992e8`, and the remote branch matched that SHA before this evidence-only documentation update. GitHub Actions [CI #85](https://github.com/Joshanihub/SAYT/actions/runs/49918646714), run ID `49918646714`, attempt 3, completed successfully for that exact SHA. All configured matrix jobs completed successfully: `Verify (ubuntu-latest)`, `Verify (windows-latest)`, and `Verify (macos-latest)`. This record covers `cf1d6dd`; the documentation commit that adds this record requires and receives its own exact-head CI run.
 
 The subsequent documentation-only branch head `3ca5c517b4436447d7978c75cdaa80aecbbb138c` also passed exact-head Actions run [45886251516](https://github.com/Joshanihub/SAYT/actions/runs/45886251516) on all 3 matrix jobs.
 

@@ -2,8 +2,15 @@
 
 **Status:** ACTIVE<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-11-26<br>
-**Version:** 0.4.14
+**Date:** 2026-12-17<br>
+**Version:** 0.4.15
+
+## 2026-12-17 — Consolidated exact-head CI closeout
+
+- Refreshed the canonical checkout at `C:\Dev\SAYT`: `codex/sayt-consolidated`, clean worktree, local and remote head `cf1d6ddeb916e21d4f351d298ecf26859bb992e8`, with one registered Git worktree and both redundant paths absent.
+- GitHub Actions [CI #85](https://github.com/Joshanihub/SAYT/actions/runs/49918646714), run ID `49918646714`, attempt 3 completed successfully for the exact consolidated SHA. The Ubuntu, Windows, and macOS matrix jobs all passed.
+- This is CI evidence for the consolidated implementation before the evidence-only status commit. No application code, dependency, lockfile, or CI workflow changed. The consolidated PR remains to be created after the new documentation commit receives its own exact-head CI run; legacy PR #1 and PR #2 remain open and unmerged.
+- M1 hardware, physical playback, exact Screen 04 viewport captures, and owner acceptance remain open; green CI does not close those gates.
 
 ## 2026-11-26 — M1 truthful output-device discovery states
 
