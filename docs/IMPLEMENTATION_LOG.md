@@ -110,3 +110,10 @@ Passed on 2026-11-26: `cargo fmt --all --check`, `cargo check --workspace --all-
 - Confirmed the only other Git directory is the clean AudioValidation independent clone. The former expansion worktree is unregistered and contains no regular files; 361 of its 362 internal dependency junctions are broken, and none points outside the residual directory.
 - Ran `cargo clean` against the canonical generated `target` directory after implementation verification. Cargo removed 15,280 files and reported 13.1 GiB; measured free space increased by 12,382,261,248 bytes between the pre-clean and final readings. The Rust cache will rebuild on the next Rust check.
 - The recursive-removal review remains in force for the duplicate clone and residual junction shell; neither was deleted, and their source/history remains preserved.
+
+## 2026-12-15 — Clean-target verification on consolidation HEAD
+
+- Rebuilt from an absent Rust target on exact local HEAD `9b6ea686c0572f2b6e24ddc9efba78d1d0ea1e61`.
+- Rust format, Clippy, all 110 workspace tests, and locked all-target check passed. Frontend format, lint, typecheck, all 116 tests, and production Vite build passed.
+- Recorded the pinned toolchain versions and exact command results in `docs/VERIFICATION_EVIDENCE.md`. No dependency or source changes were made during this verification.
+- Desktop/physical-device checks, exact phrase-route viewports, and exact-head remote CI remain open; no changes were pushed.

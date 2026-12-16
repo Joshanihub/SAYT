@@ -2,8 +2,8 @@
 
 **Status:** ACTIVE; M1 acceptance incomplete<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-14<br>
-**Version:** 0.3.47
+**Date:** 2026-12-15<br>
+**Version:** 0.3.48
 
 This file records reproduced evidence separately from historical agent reports. Remote `main` remains at `1d0323799d0a833a40b20cd58b1c79e43a11044b`; no merge into `main` is authorized. The M1 feature branch head `ee137e288b324a50e6f9b1574c4aee9d4eee1c09` passed exact-head push run [45831799052](https://github.com/Joshanihub/SAYT/actions/runs/45831799052) and PR run [45831807175](https://github.com/Joshanihub/SAYT/actions/runs/45831807175) on Windows, macOS, and Ubuntu. For `feat/dj-command-system`, exact-head Actions run [#78](https://github.com/Joshanihub/SAYT/actions/runs/47510251985) for `6da199d` completed successfully on Windows, macOS, and Ubuntu on 2026-12-05. Exact-head run [#81](https://github.com/Joshanihub/SAYT/actions/runs/49008044931) for `208e8c0` completed successfully on Windows, macOS, and Ubuntu after the `serde_json` remediation. Earlier runs #73 and #74 failed at formatting as reported in the continuation handoff; local formatting has since passed. No PR or merge was created for the expansion branch.
 
@@ -601,3 +601,21 @@ Four deferred-promise tests cover a different selected track, a cleared selectio
 | `corepack pnpm build`                                   | PASS; production Vite build completed               |
 
 These are software checks only. The desktop remained untouched; exact viewport, owner-selected library, physical audio, and exact-head GitHub Actions acceptance remain open.
+
+## Clean-target verification on local consolidation HEAD — 2026-12-15
+
+Verified the exact local source tree at `9b6ea686c0572f2b6e24ddc9efba78d1d0ea1e61` on `codex/sayt-consolidated`. The Git worktree was clean and the Rust `target` directory was absent before the Rust checks. The run used Rust/Cargo `1.100.0`, Node `v24.16.0`, and pnpm `12.23.0`. No source, manifest, lockfile, or dependency changed during this verification.
+
+| Command                                                 | Result                                              |
+| ------------------------------------------------------- | --------------------------------------------------- |
+| `cargo fmt --all --check`                               | PASS                                                |
+| `cargo clippy --workspace --all-targets -- -D warnings` | PASS; clean build completed in 1m 51s               |
+| `cargo test --workspace`                                | PASS; 110 tests (15 desktop, 61 engine, 34 library) |
+| `cargo check --workspace --all-targets --locked`        | PASS                                                |
+| `corepack pnpm format:check`                            | PASS                                                |
+| `corepack pnpm lint`                                    | PASS                                                |
+| `corepack pnpm typecheck`                               | PASS                                                |
+| `corepack pnpm test`                                    | PASS; 116 tests across 12 files                     |
+| `corepack pnpm build`                                   | PASS; production Vite build completed               |
+
+The Rust target was rebuilt to `4,673,569,174` logical bytes. The latest available-space reading after verification was `23,647,793,152` bytes on C:. These software checks do not verify Tauri runtime behavior, exact viewports, physical audio, no-device recovery on a real host, or exact-head GitHub Actions; those M1 gates remain open.
