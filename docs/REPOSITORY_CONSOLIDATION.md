@@ -202,10 +202,10 @@ Detailed evidence: [AudioValidation no-follow inventory](evidence/audio-validati
 
 Neither redundant directory was removed. At `2026-12-17 00:40:10.299 +03:00`, the standard PowerShell 7.6.9 command `Remove-Item -LiteralPath @('C:\Dev\SAYT-AudioValidation','C:\Dev\SAYT-dj-feature-expansion') -Recurse -Force -ErrorAction Stop` was rejected by the command tool with `Rejected(... blocked by policy)` before PowerShell started. The environment provided no approval prompt or escalation path. No deletion occurred, and no alternate syntax or deletion mechanism was tried. A process executable/command-line scan found no independent process path references after excluding the command runner itself; `handle.exe` is unavailable, so open handles were not exhaustively ruled out. No junction targets were traversed or modified.
 
-| C: free-space reading                      | Timestamp (Nairobi)              |     Free bytes |
-| ------------------------------------------ | -------------------------------- | -------------: |
-| Before filesystem audit                    | `2026-12-17 00:01:39.900 +03:00` | 25,163,165,696 |
-| After audit and evidence-manifest creation | `2026-12-17 00:26:50.633 +03:00` | 24,867,049,472 |
+| C: free-space reading                       | Timestamp (Nairobi)              |     Free bytes |
+| ------------------------------------------- | -------------------------------- | -------------: |
+| Before filesystem audit                     | `2026-12-17 00:01:39.900 +03:00` | 25,163,165,696 |
+| After audit and evidence-manifest creation  | `2026-12-17 00:26:50.633 +03:00` | 24,867,049,472 |
 | Immediately before blocked deletion request | `2026-12-17 00:40:10.299 +03:00` | 23,035,588,608 |
 | After blocked request and state check       | `2026-12-17 00:41:12.625 +03:00` | 22,744,489,984 |
 
