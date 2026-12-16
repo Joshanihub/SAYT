@@ -107,3 +107,38 @@ After the cache cleanup, the current exact local HEAD `9b6ea686c0572f2b6e24ddc9e
 The docs-only verification record was committed locally as `8c4d23cbb2217839140ba2b9d12856c7e956aeb6`; no source code changed after the checks on `9b6ea686c0572f2b6e24ddc9efba78d1d0ea1e61`. To reclaim the rebuilt cache, the canonical checkout was clean, the exact `C:\Dev\SAYT\target` directory was confirmed not to be a reparse point, and no other process command referenced that path. `cargo clean` removed 7,790 files (Cargo reported 4.4 GiB), leaving `target` absent. C: free space moved from `24,089,985,024` to `28,768,837,632` bytes immediately around the command, a measured volume-level increase of `4,678,852,608` bytes; a later reading was `28,762,062,848` bytes.
 
 A fresh no-follow scan of the residual `C:\Dev\SAYT-dj-feature-expansion` shell found 206 ordinary directories, zero regular files, and 362 junctions; 361 junction targets are broken and all targets remain inside that shell. No other process command referenced either residual path. The independent `C:\Dev\SAYT-AudioValidation` clone remains clean and preserved: its seven source refs resolve in the canonical object database, and the three recorded branch tips remain ancestors of the active branch. Removal of the two residual paths remains blocked by command-tool policy, so the consolidation status stays PARTIAL. No remote refs, PRs, or `main` were changed.
+
+## Consolidation closeout snapshot — 2026-12-16
+
+**Status:** Git/worktree consolidation COMPLETE; physical directory cleanup PARTIAL.<br>
+**Audit HEAD before this report-only commit:** `fbca45070dbde6b11375009c1d822face45b66ef` on `codex/sayt-consolidated`.<br>
+**Canonical path:** `C:\Dev\SAYT`.
+
+### Canonical Git state
+
+The canonical checkout was clean before this report update (`git status --porcelain=v1` returned no entries). `git worktree list --porcelain` showed exactly one registered worktree, `C:/Dev/SAYT`, on `codex/sayt-consolidated`. Local `main` and `origin/main` both resolve to `1d0323799d0a833a40b20cd58b1c79e43a11044b`. No fetch, push, branch update, PR edit, or merge was performed during this closeout.
+
+The current HEAD differs from the fully tested source SHA `9b6ea686c0572f2b6e24ddc9efba78d1d0ea1e61` by two documentation-only commits: `8c4d23c` and `fbca450`. `git diff --name-status 9b6ea68..HEAD` lists only `docs/FEATURE_ACCEPTANCE_MATRIX.md`, `docs/IMPLEMENTATION_LOG.md`, `docs/PROJECT_STATUS.md`, this report, `docs/ROADMAP.md`, and `docs/VERIFICATION_EVIDENCE.md`. No Rust, TypeScript/TSX, runtime, test, workflow, manifest, or lockfile changed in that range.
+
+### Preservation and verification
+
+The five source branch archive refs under `refs/archive/pre-consolidation/` resolve to their recorded commits: AudioValidation `feat/m1-audio-validation-kit` (`57bbe623`), AudioValidation `feat/stitch-m1-dj-workspace` (`693983f`), its stale remote DJ tip (`6da199d`), expansion `feat/dj-command-system` (`3b447a0`), and canonical Stitch `feat/stitch-m1-dj-workspace` (`ee137e2`). All 49 recovery roots under `refs/preserved/audio-validation/dangling/` resolve, including the preserved license-proposal commit `482e0842a28599c61bceb3ffdde9d494072fadaf`. The AudioValidation clone's local branch tips remain ancestors of the active consolidation branch. `git fsck --connectivity-only --no-progress` exited 0; it listed the known dangling objects without connectivity errors.
+
+The full Rust and frontend suite was executed on source SHA `9b6ea686c0572f2b6e24ddc9efba78d1d0ea1e61` from an absent Rust `target`: Rust format, Clippy, 110 Rust tests, locked all-target check, frontend format, lint, typecheck, 116 frontend tests, and production Vite build all passed. At current HEAD, `corepack pnpm format:check`, `git diff --check`, and object connectivity passed. The Rust target remains absent; no Rust rebuild was performed for the documentation-only delta. Exact-head GitHub Actions, desktop runtime, physical audio, and Screen 04 viewport captures were not run for current HEAD.
+
+### Storage and physical cleanup
+
+The single current C: free-space reading was `28,415,221,760` bytes (`26.46 GiB`). The previously measured `cargo clean` reclaimed `4,678,852,608` bytes by immediate before/after volume readings; that historical delta is not a guarantee of current free space.
+
+No-follow measurements found:
+
+| Residual path                      | Classification and measured contents                                                                                                | State                                                             |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `C:\Dev\SAYT-AudioValidation`      | Clean independent clone; 136,797,412 regular-file bytes, 4,148 files, 1,065 directories, 357 reparse points excluded from traversal | Preserved; its commits and recovery refs resolve in canonical Git |
+| `C:\Dev\SAYT-dj-feature-expansion` | Unregistered residual shell; zero regular-file bytes, 206 directories, 362 junctions (361 broken; none targets outside this shell)  | Not a Git checkout; no source payload found                       |
+
+The prior exact clone deletion command, `Remove-Item -LiteralPath 'C:\Dev\SAYT-AudioValidation' -Recurse -Force`, was rejected by the command tool with `blocked by policy`. This closeout did not retry deletion or use another deletion method. The expansion shell is retained because it contains junctions and the closeout instructions prohibit recursive deletion while those reparse points remain. Thus one canonical active Git checkout is established, while removal of both residual filesystem paths remains incomplete.
+
+### Next acceptance gate
+
+Screen 04 phrase-map captures remain NOT RUN at 1440×900, 1280×800, 800×700, and 480×700. The owner previously asked that the desktop remain untouched; this closeout did not start those checks.
