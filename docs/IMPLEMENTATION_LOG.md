@@ -117,3 +117,10 @@ Passed on 2026-11-26: `cargo fmt --all --check`, `cargo check --workspace --all-
 - Rust format, Clippy, all 110 workspace tests, and locked all-target check passed. Frontend format, lint, typecheck, all 116 tests, and production Vite build passed.
 - Recorded the pinned toolchain versions and exact command results in `docs/VERIFICATION_EVIDENCE.md`. No dependency or source changes were made during this verification.
 - Desktop/physical-device checks, exact phrase-route viewports, and exact-head remote CI remain open; no changes were pushed.
+
+## 2026-12-16 — Reclaim verified Rust build cache
+
+- Confirmed the canonical worktree was clean, `C:\Dev\SAYT\target` resolved inside the repository and was not a reparse point, and no other process command referenced that target.
+- Ran `cargo clean`; Cargo reported 7,790 files and 4.4 GiB removed. The target directory is absent.
+- C: available space rose from `24,089,985,024` to `28,768,837,632` bytes immediately around the command, a `4,678,852,608`-byte volume-level increase. Later measurement was `28,762,062,848` bytes free; volume readings can vary.
+- No source, media, fixtures, dependency caches, or other checkouts were touched. The clone and empty expansion shell remain preserved because their previously attempted recursive removal was blocked by tool policy.

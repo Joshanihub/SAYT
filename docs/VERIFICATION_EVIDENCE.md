@@ -2,8 +2,8 @@
 
 **Status:** ACTIVE; M1 acceptance incomplete<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-15<br>
-**Version:** 0.3.48
+**Date:** 2026-12-16<br>
+**Version:** 0.3.49
 
 This file records reproduced evidence separately from historical agent reports. Remote `main` remains at `1d0323799d0a833a40b20cd58b1c79e43a11044b`; no merge into `main` is authorized. The M1 feature branch head `ee137e288b324a50e6f9b1574c4aee9d4eee1c09` passed exact-head push run [45831799052](https://github.com/Joshanihub/SAYT/actions/runs/45831799052) and PR run [45831807175](https://github.com/Joshanihub/SAYT/actions/runs/45831807175) on Windows, macOS, and Ubuntu. For `feat/dj-command-system`, exact-head Actions run [#78](https://github.com/Joshanihub/SAYT/actions/runs/47510251985) for `6da199d` completed successfully on Windows, macOS, and Ubuntu on 2026-12-05. Exact-head run [#81](https://github.com/Joshanihub/SAYT/actions/runs/49008044931) for `208e8c0` completed successfully on Windows, macOS, and Ubuntu after the `serde_json` remediation. Earlier runs #73 and #74 failed at formatting as reported in the continuation handoff; local formatting has since passed. No PR or merge was created for the expansion branch.
 
@@ -619,3 +619,7 @@ Verified the exact local source tree at `9b6ea686c0572f2b6e24ddc9efba78d1d0ea1e6
 | `corepack pnpm build`                                   | PASS; production Vite build completed               |
 
 The Rust target was rebuilt to `4,673,569,174` logical bytes. The latest available-space reading after verification was `23,647,793,152` bytes on C:. These software checks do not verify Tauri runtime behavior, exact viewports, physical audio, no-device recovery on a real host, or exact-head GitHub Actions; those M1 gates remain open.
+
+## Post-verification generated-cache cleanup — 2026-12-16
+
+After recording the checks above, the canonical `C:\Dev\SAYT\target` path was confirmed to be inside the clean checkout, not a reparse point, and not referenced by another active process. `cargo clean` exited successfully and reported 7,790 files / 4.4 GiB removed. The directory is now absent. C: available space measured `24,089,985,024` bytes immediately before and `28,768,837,632` bytes immediately after, a net volume increase of `4,678,852,608` bytes. A later reading was `28,762,062,848` bytes. The earlier Rust results remain valid for source HEAD `9b6ea686c0572f2b6e24ddc9efba78d1d0ea1e61`; future Rust checks will rebuild the target. No code changed after those checks.
