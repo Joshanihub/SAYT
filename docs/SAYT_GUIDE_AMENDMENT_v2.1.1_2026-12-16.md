@@ -22,21 +22,21 @@ v2.1.0 appended the Mochy direction (§35) but left earlier sections that contra
 
 ## 1. Status ledger — approved vs implemented vs verified
 
-| Item | Approved | Implemented | Verified | Notes |
-|---|---|---|---|---|
-| Mochy is the primary UX reference for the global product experience | Yes (founder, 12 Dec) | No | n/a | Direction document only |
-| Stitch leads specialist DJ/Studio workspaces | Yes | Partly (reported) | No (fidelity unaudited) | Founder reports translation is unsatisfactory |
-| Authority table (§3.A) | Yes (working direction) | No | n/a | |
-| IA mapping (§3.B) | Yes (working direction) | No | n/a | |
-| Global player hidden in DJ/Studio until audio-routing ADR | Yes | No | n/a | ADR not yet written |
-| First slice: shell, nav, Library browse, Settings shell, empty states | Yes | No | n/a | |
-| Clean-room protocol (§3.E) | Yes | n/a | n/a | |
-| Native Windows window chrome | Working default | Unknown | Unknown | Not a final decision |
-| Fixed semantic Deck A/B colours | Working default | Unknown | Unknown | Canonical hex values still unreconciled against PNG pixels |
-| Canonical colour tokens | **No** | — | — | Needs PNG sampling + founder approval |
-| First-release wedge (Windows local two-deck DJ) | **Proposal only** | — | — | Owner has not accepted it |
-| Repository consolidation | Founder priority | In progress/unknown | Unknown | Codex reports state; this doc does not |
-| Package 0 gates (Prettier, exact-head CI, Screen 04 runtime acceptance) | Yes | Unknown | Unknown | Must be reported before Mochy UI work |
+| Item                                                                    | Approved                | Implemented         | Verified                | Notes                                                      |
+| ----------------------------------------------------------------------- | ----------------------- | ------------------- | ----------------------- | ---------------------------------------------------------- |
+| Mochy is the primary UX reference for the global product experience     | Yes (founder, 12 Dec)   | No                  | n/a                     | Direction document only                                    |
+| Stitch leads specialist DJ/Studio workspaces                            | Yes                     | Partly (reported)   | No (fidelity unaudited) | Founder reports translation is unsatisfactory              |
+| Authority table (§3.A)                                                  | Yes (working direction) | No                  | n/a                     |                                                            |
+| IA mapping (§3.B)                                                       | Yes (working direction) | No                  | n/a                     |                                                            |
+| Global player hidden in DJ/Studio until audio-routing ADR               | Yes                     | No                  | n/a                     | ADR not yet written                                        |
+| First slice: shell, nav, Library browse, Settings shell, empty states   | Yes                     | No                  | n/a                     |                                                            |
+| Clean-room protocol (§3.E)                                              | Yes                     | n/a                 | n/a                     |                                                            |
+| Native Windows window chrome                                            | Working default         | Unknown             | Unknown                 | Not a final decision                                       |
+| Fixed semantic Deck A/B colours                                         | Working default         | Unknown             | Unknown                 | Canonical hex values still unreconciled against PNG pixels |
+| Canonical colour tokens                                                 | **No**                  | —                   | —                       | Needs PNG sampling + founder approval                      |
+| First-release wedge (Windows local two-deck DJ)                         | **Proposal only**       | —                   | —                       | Owner has not accepted it                                  |
+| Repository consolidation                                                | Founder priority        | In progress/unknown | Unknown                 | Codex reports state; this doc does not                     |
+| Package 0 gates (Prettier, exact-head CI, Screen 04 runtime acceptance) | Yes                     | Unknown             | Unknown                 | Must be reported before Mochy UI work                      |
 
 ## 2. Governing sequencing change
 
@@ -76,30 +76,30 @@ The design direction must not expand stabilisation scope. During Priority 0–3,
 > 6. The product vision and milestones.
 > 7. Exported HTML, current implementation, generated prototypes and agent assumptions.
 >
-> | Surface category | Authoritative reference |
-> |---|---|
-> | App shell, navigation, header, menus/overlays, Home, Search/Discover, Library browsing, Music Hub browsing, Settings structure, appearance customisation structure, global player, motion/finish | **Mochy UX** (behavioural and quality reference, clean-room), expressed in SAYT brand |
-> | Specialist DJ workspaces: Deck/waveform/mixer composition (01), Track Preparation (04), Effects Rack (07A), Sampler (07B) | **Stitch PNG** + `DESIGN.md` |
-> | Studio workspaces: Arrangement (08A), Mixer console (08B), Piano Roll (08C), Clip Launcher (08D-A), Step Sequencer (08D-B) | **Stitch PNG** + `DESIGN.md` |
-> | Dense library management (02 "Manage" view), Bridge reconciliation/resolver (03), Audio device matrix (05) | **Stitch PNG** for content and density, hosted inside the Mochy-led shell |
-> | Appearance customisation (06) | Structure and preview behaviour: Mochy. Controls and semantics: Stitch. Deck A/B identity colours: fixed (see §3.F). |
-> | Brand: name, logo, palette semantics, typography roles, iconography, copy | SAYT |
+> | Surface category                                                                                                                                                                                 | Authoritative reference                                                                                              |
+> | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+> | App shell, navigation, header, menus/overlays, Home, Search/Discover, Library browsing, Music Hub browsing, Settings structure, appearance customisation structure, global player, motion/finish | **Mochy UX** (behavioural and quality reference, clean-room), expressed in SAYT brand                                |
+> | Specialist DJ workspaces: Deck/waveform/mixer composition (01), Track Preparation (04), Effects Rack (07A), Sampler (07B)                                                                        | **Stitch PNG** + `DESIGN.md`                                                                                         |
+> | Studio workspaces: Arrangement (08A), Mixer console (08B), Piano Roll (08C), Clip Launcher (08D-A), Step Sequencer (08D-B)                                                                       | **Stitch PNG** + `DESIGN.md`                                                                                         |
+> | Dense library management (02 "Manage" view), Bridge reconciliation/resolver (03), Audio device matrix (05)                                                                                       | **Stitch PNG** for content and density, hosted inside the Mochy-led shell                                            |
+> | Appearance customisation (06)                                                                                                                                                                    | Structure and preview behaviour: Mochy. Controls and semantics: Stitch. Deck A/B identity colours: fixed (see §3.F). |
+> | Brand: name, logo, palette semantics, typography roles, iconography, copy                                                                                                                        | SAYT                                                                                                                 |
 >
 > If two authoritative sources conflict, do not silently choose whichever is easiest to code. Record the conflict, propose a resolution, and request founder approval if it changes product behaviour, navigation, deck identity, data ownership, licensing, privacy, provider access, persistence, accessibility or audio behaviour.
 
 ### 3.B Add to guide §35 — Information architecture mapping (working direction)
 
-| Stitch screen | Destination | Entry |
-|---|---|---|
-| 01 DJ Live Performance | **DJ** | Primary destination |
-| 07A Effects Rack, 07B Sampler | **DJ** (panels/tabs inside the workspace) | Within DJ |
-| 04 Track Preparation | Contextual | Library row action; deck "Prepare" action. Not a primary destination |
-| 02 Music Library Manager | **Library** | "Manage" view (dense table, inspector, integrity). Library browse is the default landing |
-| 03 Playlist & Collection Bridge | **Library** | Bridge/Import section under Library. Deferred to M4 |
-| 05 Audio & Device Settings | **Settings** | Category inside the single Settings destination |
-| 06 Appearance & Customisation | **Settings** | Category inside Settings |
-| 08A–08D-B Studio | **Studio** | Sub-workspaces |
-| Home, Search/Discover | Primary destinations | **Deferred** (not in the first slice) |
+| Stitch screen                   | Destination                               | Entry                                                                                    |
+| ------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 01 DJ Live Performance          | **DJ**                                    | Primary destination                                                                      |
+| 07A Effects Rack, 07B Sampler   | **DJ** (panels/tabs inside the workspace) | Within DJ                                                                                |
+| 04 Track Preparation            | Contextual                                | Library row action; deck "Prepare" action. Not a primary destination                     |
+| 02 Music Library Manager        | **Library**                               | "Manage" view (dense table, inspector, integrity). Library browse is the default landing |
+| 03 Playlist & Collection Bridge | **Library**                               | Bridge/Import section under Library. Deferred to M4                                      |
+| 05 Audio & Device Settings      | **Settings**                              | Category inside the single Settings destination                                          |
+| 06 Appearance & Customisation   | **Settings**                              | Category inside Settings                                                                 |
+| 08A–08D-B Studio                | **Studio**                                | Sub-workspaces                                                                           |
+| Home, Search/Discover           | Primary destinations                      | **Deferred** (not in the first slice)                                                    |
 
 Settings has one consistent entry point in every workspace. Stage and Connect do not appear until defined and implemented.
 
@@ -155,18 +155,18 @@ Replace the "Required design workflow" paragraph of §35.3 with the above. In th
 
 ### 3.H Companion amendment — Mochy direction v1.0.0 → v1.0.1
 
-| Mochy doc § | Amendment |
-|---|---|
-| §1 (inspected materials) | Add: "Items 3–4 (source repositories) are historical research inputs. Implementers do not read them (see guide §3.E)." |
-| §4.1 | Destinations are shown only when implemented (founder to confirm omit-vs-disabled default). Drop "Profile" from any Mochy-derived list: SAYT is local-first. |
-| §5.1, §5.2, §5.4, §5.5 | Marked **deferred**; first slice excludes them. |
-| §5.3 | Library browse is the landing view; the existing dense Screen 02 view is retained as "Manage". |
-| §5.4 "lyrics" | Deferred. A lyrics source and licence must be established before any design. |
-| §5.2 "Videos" filter | Excluded. No provider supports it under current rules. |
-| §10 Phase B | Replace "Score each category 1–5" ownership: Claude scores from Codex-supplied evidence. Codex supplies measurements, not scores. |
-| §10 Phase D order | Replace with the first-slice list in §3.F of this amendment. |
-| §13 | `DESIGN_AUDIT_MOCHY.md` is Claude's adopted report; Codex produces `DESIGN_AUDIT_EVIDENCE.md`. `MOCHY_REFERENCE_RESEARCH.md` follows the clean-room protocol. |
-| §15 (Codex directive) | Replace "Implement one vertical slice (shell + Home/Search/Library/player flow)" with the first-slice scope above and add the gating in §2.B. |
+| Mochy doc §              | Amendment                                                                                                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| §1 (inspected materials) | Add: "Items 3–4 (source repositories) are historical research inputs. Implementers do not read them (see guide §3.E)."                                        |
+| §4.1                     | Destinations are shown only when implemented (founder to confirm omit-vs-disabled default). Drop "Profile" from any Mochy-derived list: SAYT is local-first.  |
+| §5.1, §5.2, §5.4, §5.5   | Marked **deferred**; first slice excludes them.                                                                                                               |
+| §5.3                     | Library browse is the landing view; the existing dense Screen 02 view is retained as "Manage".                                                                |
+| §5.4 "lyrics"            | Deferred. A lyrics source and licence must be established before any design.                                                                                  |
+| §5.2 "Videos" filter     | Excluded. No provider supports it under current rules.                                                                                                        |
+| §10 Phase B              | Replace "Score each category 1–5" ownership: Claude scores from Codex-supplied evidence. Codex supplies measurements, not scores.                             |
+| §10 Phase D order        | Replace with the first-slice list in §3.F of this amendment.                                                                                                  |
+| §13                      | `DESIGN_AUDIT_MOCHY.md` is Claude's adopted report; Codex produces `DESIGN_AUDIT_EVIDENCE.md`. `MOCHY_REFERENCE_RESEARCH.md` follows the clean-room protocol. |
+| §15 (Codex directive)    | Replace "Implement one vertical slice (shell + Home/Search/Library/player flow)" with the first-slice scope above and add the gating in §2.B.                 |
 
 ## 4. Open items (not decided here)
 
