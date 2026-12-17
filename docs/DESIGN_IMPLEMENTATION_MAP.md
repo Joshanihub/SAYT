@@ -3,7 +3,7 @@
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-12<br>
-**Version:** 0.2.21
+**Version:** 0.2.22
 
 This maps every screen in the supplied Stitch archive to the current product boundary. The task handoff identifies the designs as founder-approved; that provenance is recorded here without implying that the Stitch prototype or every screen's behavior was independently re-tested. Prototype simulations are reference material, not evidence of working SAYT features.
 
@@ -15,7 +15,7 @@ This maps every screen in the supplied Stitch archive to the current product bou
 | Deck A / Deck B signals                          | Signal Lime `#C7F36B` / Ice Cyan `#38BDF8`                 | Used for deck identity, waveform, transport, and crate accents.                                                                                                                                                                                                                   |
 | Text / warning                                   | Neutral text ramp / coral `#F43F5E` / amber `#FB923C`      | Applied to text, errors, and actual master-meter presentation.                                                                                                                                                                                                                    |
 | Typography                                       | Space Grotesk, Inter, JetBrains Mono                       | 16 local variable text-font subsets and the 66-ligature Material Symbols subset are loaded via `fonts.css`; build manifest records sources and hashes. The corrected Windows render showed the roles/icons at a 1280×800 client viewport; matched Stitch comparison remains open. |
-| Application shell                                | Dense desktop header, navigation, engine and device status | DJ, Library, and Settings routes work in source. Future navigation is disabled with an explanation.                                                                                                                                                                               |
+| Application shell                                | Dense desktop header, navigation, engine and device status | DJ, Library, Preparation, Studio, and Settings routes work in source. Bridge and FX/Sampler remain disabled with an explanation.                                                                                                                                                  |
 | Responsive layout                                | Desktop 1440×900, compact 1280, narrow stacked layout      | The current Windows Tauri window rendered at a 1280×800 client viewport. 1440×900 and narrow captures, plus matched Stitch comparisons at all target sizes, remain NOT RUN.                                                                                                       |
 
 ## Screen-by-screen implementation record
@@ -124,12 +124,12 @@ This maps every screen in the supplied Stitch archive to the current product bou
 ### Screen 08B — Studio Professional Mixer
 
 - **Reference / asset:** `design/reference/SAYT-Stitch-v1/stitch_sayt_dj_audio_studio/sayt_studio_professional_mixing_console/screen.png` and `code.html`.
-- **Workspace / target:** Studio mixer; deferred, target milestone not assigned.
+- **Workspace / target:** Studio mixer; first professional-workspace foundation is implemented on the continuing post-merge line.
 - **Required frontend:** Track buses, routing, meters, faders and automation.
 - **Required backend:** Multi-track routing, metering, automation and persistent project state; none exists in M1.
-- **Current source:** Studio navigation is disabled. M1 has only a two-deck master bus.
-- **Verification:** Design complete/approved: yes, per supplied handoff. Prototype interaction complete: not verified. Source implementation: deferred. Automated/runtime/physical verification: N/A. Deferred: yes.
-- **Manual requirements / limitations:** Do not conflate the M1 two-deck mixer with a multitrack console. Audio routing and project-state requirements remain undefined.
+- **Current source:** `apps/desktop/src/StudioWorkspace.tsx` and `apps/desktop/src/styles.css` provide an honest control-room shell. It consumes the real Deck A, Deck B, master peak, master level, and crossfader state; multitrack routing, inserts, per-channel meters, automation, and project state remain unavailable.
+- **Verification:** Design complete/approved: yes, per supplied handoff. Prototype interaction complete: not verified; simulations are not product evidence. Frontend route, state boundary, mixer command mapping, format, lint, typecheck, 118 tests, and production build pass. Tauri runtime launch completed, but external desktop input interrupted navigation before a Studio screenshot artifact was captured. Physical audio and professional routing are not verified.
+- **Manual requirements / limitations:** Do not conflate the M1 two-deck mixer with a multitrack console. Define routing, project state, automation, and physical listening acceptance before adding signal-processing controls.
 
 ### Screen 08C — Studio Piano Roll & MIDI Editor
 

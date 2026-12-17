@@ -57,7 +57,7 @@ Record device model, OS, sample rate, WAV properties, observed failures, and tes
 
 ## Screen 02 local music library acceptance contract
 
-This feature-track contract is separate from the open M1 physical-audio gate. The current implementation is in progress on `feat/dj-command-system`; it does not authorize a merge into `main`.
+This feature-track contract is separate from the open M1 physical-audio gate. Its current implementation is included in the consolidated line now present on `main` through merged PR #3. The merge does not close the physical-audio, exact-viewport, or owner-acceptance gates.
 
 The normal user workflow and catalog recovery guidance are in [`music-library-runbook.md`](music-library-runbook.md).
 
