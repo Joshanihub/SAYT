@@ -2,8 +2,8 @@
 
 **Status:** PROPOSED inventory; owner and legal review pending<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-14<br>
-**Version:** 0.3.13
+**Date:** 2026-12-17<br>
+**Version:** 0.3.14
 
 ## SAYT license decision
 
@@ -12,6 +12,10 @@ The owner has not selected SAYT's project license. No project license grant or p
 ## Third-party inventory
 
 The direct Rust and npm dependencies, exact pins, recorded license strings, toolchain pins, and sources are listed in [`licensing/third-party.md`](licensing/third-party.md). The pnpm resolved-license output is [`licensing/npm-licenses.txt`](licensing/npm-licenses.txt). These inventories concern third-party components and do not license SAYT. Cargo deny skips workspace crates marked `publish = false` while the project-license decision is pending; it still checks the third-party dependency graph.
+
+## Package 0 dependency scans — 2026-12-17
+
+On the Windows checkout at source/test head `957bc522448c02eb99b8c11ee696236b59792422`, `corepack pnpm audit` exited 0 with no known vulnerabilities; `cross-spawn@7.1.2` remains the locked remediation. `cargo audit` exited 0 with nine allowed warnings: six unmaintained-crate notices, the GLib 0.18.5 unsoundness advisory, and yanked warnings for `pin-project-lite 0.2.18` and `sha2 0.11.2`. The advisory database loaded and dependency scan ran, but online yanked-status requests timed out, so the current yanked status is unverified. `cargo deny check --hide-inclusion-graph bans licenses sources` exited 0 with existing duplicate-lock-entry warnings. No dependency or lockfile changed in Package 0. See [`PACKAGE_0_CLOSEOUT_2026-12-17.md`](PACKAGE_0_CLOSEOUT_2026-12-17.md) for exact commands and outputs.
 
 ## Rust dependency advisory follow-up — 2026-12-12
 
