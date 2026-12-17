@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MaterialIcon } from "./MaterialIcon";
 import { MusicLibrary } from "./MusicLibrary";
 import { ShortcutOverlay } from "./ShortcutOverlay";
+import { StudioWorkspace } from "./StudioWorkspace";
 import {
   DECK_CONTROL_LIMITS,
   createHotCueCommand,
@@ -1441,9 +1442,10 @@ export function AppShell({
     { id: "dj", label: "SAYT DJ" },
     { id: "library", label: "Library" },
     { id: "preparation", label: "Preparation" },
+    { id: "studio", label: "Studio" },
     { id: "settings", label: "Settings" },
   ];
-  const futurePages = ["Bridge", "Studio", "FX & Sampler"];
+  const futurePages = ["Bridge", "FX & Sampler"];
   const currentDeviceExists = devices.some(
     (device) => device.id === selectedDevice,
   );
@@ -2079,7 +2081,9 @@ export function App() {
                     ? "Music Library"
                     : page === "preparation"
                       ? "Track Preparation"
-                      : "Audio Settings"}
+                      : page === "studio"
+                        ? "Studio Mixer"
+                        : "Audio Settings"}
               </h1>
             </div>
             <div className="page-context">
@@ -2088,7 +2092,9 @@ export function App() {
                   ? "LOCAL CATALOG"
                   : page === "preparation"
                     ? "LOCAL WAV ANALYSIS"
-                    : "M1 · TWO DECKS"}
+                    : page === "studio"
+                      ? "STITCH WORKSPACE SLICE"
+                      : "M1 · TWO DECKS"}
               </span>
               <span className="output-summary">Output: {outputSummary}</span>
             </div>
@@ -2145,6 +2151,10 @@ export function App() {
               loadingDeck={loadingDeck}
               onLoadTrack={(trackId, deck) => loadLibraryTrack(trackId, deck)}
             />
+          )}
+
+          {page === "studio" && (
+            <StudioWorkspace mixer={mixer} onCommand={dispatchCommand} />
           )}
 
           {page === "settings" && (

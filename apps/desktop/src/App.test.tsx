@@ -32,6 +32,7 @@ import {
 import { MusicLibrary } from "./MusicLibrary";
 import { LibraryWaveformPreview } from "./LibraryWaveformPreview";
 import { ShortcutOverlay } from "./ShortcutOverlay";
+import { StudioWorkspace } from "./StudioWorkspace";
 
 type TestElementProps = {
   children?: ReactNode;
@@ -179,6 +180,53 @@ describe("M1 desktop workspace", () => {
     expect(markup).not.toContain(
       'title="Preparation is not implemented in M1"',
     );
+  });
+
+  it("exposes Studio as an honest professional workspace slice", () => {
+    const markup = renderToStaticMarkup(
+      <AppShell
+        page="studio"
+        onNavigate={() => undefined}
+        devices={[]}
+        selectedDevice={null}
+        onSelectDevice={() => undefined}
+        engineConnected={true}
+        onShortcuts={() => undefined}
+        shortcutHelpHint="F1"
+      >
+        <StudioWorkspace mixer={emptyMixer} onCommand={vi.fn()} />
+      </AppShell>,
+    );
+
+    expect(markup).toContain('aria-current="page"');
+    expect(markup).toMatch(
+      /nav-item active" aria-current="page"[^>]*>Studio<\/button>/,
+    );
+    expect(markup).toContain("Professional routing is not enabled yet.");
+    expect(markup).toContain("Per-channel meter unavailable");
+    expect(markup).toContain("M1 BRIDGE");
+  });
+
+  it("maps the Studio master controls to the existing real mixer commands", () => {
+    const onCommand = vi.fn<CommandDispatcher>();
+    const tree = StudioWorkspace({ mixer: emptyMixer, onCommand });
+    const controls = findElements(tree);
+
+    findByLabel(controls, "Studio master level").props.onChange?.({
+      target: { value: "0.6" },
+    });
+    expect(onCommand).toHaveBeenLastCalledWith({
+      id: "mixer.setMaster",
+      payload: { value: 0.6 },
+    });
+
+    findByLabel(controls, "Studio crossfader").props.onChange?.({
+      target: { value: "0.25" },
+    });
+    expect(onCommand).toHaveBeenLastCalledWith({
+      id: "mixer.setCrossfader",
+      payload: { value: 0.25 },
+    });
   });
 
   it("renders the persistent music-library controls without seeded tracks", () => {

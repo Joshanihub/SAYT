@@ -3,14 +3,23 @@
 **Status:** ACTIVE<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-17<br>
-**Version:** 0.4.15
+**Version:** 0.4.16
 
-## 2026-12-17 — Consolidated exact-head CI closeout
+## 2026-12-17 — Consolidated PR merge and exact-head CI closeout
 
-- Refreshed the canonical checkout at `C:\Dev\SAYT`: `codex/sayt-consolidated`, clean worktree, local and remote head `cf1d6ddeb916e21d4f351d298ecf26859bb992e8`, with one registered Git worktree and both redundant paths absent.
-- GitHub Actions [CI #85](https://github.com/Joshanihub/SAYT/actions/runs/49918646714), run ID `49918646714`, attempt 3 completed successfully for the exact consolidated SHA. The Ubuntu, Windows, and macOS matrix jobs all passed.
-- This is CI evidence for the consolidated implementation before the evidence-only status commit. No application code, dependency, lockfile, or CI workflow changed. The consolidated PR remains to be created after the new documentation commit receives its own exact-head CI run; legacy PR #1 and PR #2 remain open and unmerged.
+- Refreshed the canonical checkout at `C:\Dev\SAYT`: `codex/sayt-consolidated`, clean worktree, branch head `1c95f695b8a1849656e5a50bbca9dc0c1333f814`, with one registered Git worktree and both redundant paths absent.
+- GitHub Actions [CI #88](https://github.com/Joshanihub/SAYT/actions/runs/49937968519), run ID `49937968519`, completed successfully for the exact branch head. The Ubuntu, Windows, and macOS matrix jobs all passed. Duplicate PR-event [CI #89](https://github.com/Joshanihub/SAYT/actions/runs/49937979008) also completed successfully.
+- PR [#3](https://github.com/Joshanihub/SAYT/pull/3) was merged with the normal `merge` method as `d6780168511f4bbc90106fafad125de6b56693d1`. `origin/main` now points to that merge commit, and the consolidated branch head is its ancestor. PR #1 and PR #2 were closed as superseded and unmerged; their branches and history remain preserved.
+- The final pre-merge correction removed three trailing-whitespace metadata lines from `docs/REPOSITORY_CONSOLIDATION.md`; `git diff --check` passed before the exact-head run.
 - M1 hardware, physical playback, exact Screen 04 viewport captures, and owner acceptance remain open; green CI does not close those gates.
+
+## 2026-12-17 — Stitch professional workspace foundation
+
+- Added an implemented `Studio` route to the shared desktop shell and removed Studio from the disabled future-navigation set.
+- Added `StudioWorkspace`, a truthful first slice of the Stitch professional mixing-console direction. It connects Deck A, Deck B, the actual master peak, master level, and crossfader to existing M1 state and commands.
+- The workspace explicitly labels multitrack routing, insert processing, per-channel meters, automation, and other professional controls as unavailable; it does not fabricate signal or telemetry.
+- Added frontend regression coverage for the accessible Studio route, the unavailable-capability boundary, and both real mixer command mappings.
+- Local checks executed after the change: `corepack pnpm format:check`, `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test` (118 tests), and `corepack pnpm build` all passed. The current-source Tauri dev build also completed and launched `target\\debug\\sayt-desktop.exe`; the observed baseline capture was 1282×832 outer bounds for the configured 1280×800 client. External desktop input interrupted navigation before an exact Screen 04 capture, so no exact-viewport or physical-audio claim is made.
 
 ## 2026-11-26 — M1 truthful output-device discovery states
 
