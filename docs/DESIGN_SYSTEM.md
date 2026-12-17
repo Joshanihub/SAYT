@@ -1,9 +1,9 @@
 # SAYT design system
 
-**Status:** PROPOSED implementation guide reconciled to Stitch v1<br>
+**Status:** PROPOSED; reference values are provisional pending original-PNG sampling and founder approval<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-11-26<br>
-**Version:** 0.1.3
+**Date:** 2026-12-17<br>
+**Version:** 0.1.4
 
 ## Authority and preservation
 
@@ -13,21 +13,21 @@ The immutable design reference is [`design/reference/exports/SAYT-Stitch-v1.zip`
 
 Precision dark-mode music hardware: dense and tactile, readable in low light, with high-contrast active signals, hairline dividers, recessed controls, and restrained glow. Keep visual telemetry subordinate to real engine state.
 
-| Semantic role            | Canonical value | Current CSS token / use                             |
-| ------------------------ | --------------- | --------------------------------------------------- |
-| Canvas                   | `#08090B`       | `--canvas`; window/workspace surround               |
-| Surface                  | `#111318`       | `--surface`; base containers                        |
-| Secondary surface        | `#191D23`       | `--surface-2`; strips and panels                    |
-| Recessed / elevated well | `#242830`       | `--well`; controls and wells                        |
-| Main text                | `#F5F6F2`       | `--text`                                            |
-| Secondary text           | `#A7ADB5`       | `--muted`                                           |
-| Subtle / inactive text   | `#747C86`       | `--subtle`                                          |
-| Primary lime             | `#C7F36B`       | `--lime`; active transport and Deck A identity      |
-| Electric cyan            | `#38BDF8`       | `--cyan`; Deck B identity and secondary signal      |
-| Coral                    | `#F43F5E`       | `--coral`; warning/hot-cue semantics where approved |
-| Amber                    | `#FB923C`       | `--amber`; warning/cue semantics where approved     |
+| Semantic role            | Stitch reference value (provisional) | Current CSS token / use                             |
+| ------------------------ | ------------------------------------ | --------------------------------------------------- |
+| Canvas                   | `#08090B`                            | `--canvas`; window/workspace surround               |
+| Surface                  | `#111318`                            | `--surface`; base containers                        |
+| Secondary surface        | `#191D23`                            | `--surface-2`; strips and panels                    |
+| Recessed / elevated well | `#242830`                            | `--well`; controls and wells                        |
+| Main text                | `#F5F6F2`                            | `--text`                                            |
+| Secondary text           | `#A7ADB5`                            | `--muted`                                           |
+| Subtle / inactive text   | `#747C86`                            | `--subtle`                                          |
+| Primary lime             | `#C7F36B`                            | `--lime`; active transport and Deck A identity      |
+| Electric cyan            | `#38BDF8`                            | `--cyan`; Deck B identity and secondary signal      |
+| Coral                    | `#F43F5E`                            | `--coral`; warning/hot-cue semantics where approved |
+| Amber                    | `#FB923C`                            | `--amber`; warning/cue semantics where approved     |
 
-Current CSS already uses the Stitch coral and amber values. No `#EF4444` or `#F59E0B` competing tokens were found in application/docs. Keep Deck A lime and Deck B cyan identity stable. The source specification states WCAG AA intent; actual text/control contrast still needs measurement by component and state before accessibility acceptance.
+The CSS values are current implementation facts, not approved canonical tokens. Sample the original Stitch PNGs, reconcile the reference sources and obtain founder approval before adopting canonical semantic values; no hex value in this table is approved by this document. Keep Deck A and Deck B identity roles fixed as the working default. The source specification states WCAG AA intent; actual text/control contrast still needs measurement by component and state before accessibility acceptance.
 
 ## Typography
 
@@ -37,13 +37,13 @@ The Stitch roles are Space Grotesk for display/hardware labels, Inter for body/n
 
 - Base spacing grid: 4 px; compact margins and gutters should use multiples where the reference permits.
 - Reference desktop comparison baseline: 1440×900. DJ composition has two balanced deck areas, central mixer, waveform/transport hierarchy, and lower crate/browser; simplify only when the feature is unavailable, and label that state truthfully.
-- Standard module/button radius: 4 px; telemetry tags: 2 px; rotary controls remain circular.
+- Specialist hardware module radius: approximately 4 px; telemetry tags: 2 px; rotary controls remain circular. Media tiles and global-shell surfaces may use larger radii defined in the approved design system; there is no single global radius.
 - Elevation uses recessed grooves, fine borders, active edge highlights, and restrained shadow. Avoid generic floating-card treatment.
 - Reference active control minimum is 44×36 px; verify pointer, keyboard and touch targets in the actual application before marking accessible.
 
 ## Motion and interaction
 
-Reference motion is short and purposeful: active controls gain a visible state, hot-cue flashes decay quickly, and waveform motion follows real playback. The shared Stitch specification describes 60 fps waveform rendering as a target; current evidence does not measure it. All buttons and selects, including navigation, transport, and load controls, use a named 120 ms ease-out transition for color, background, border, and filter changes. `prefers-reduced-motion: reduce` sets CSS animation and transition durations to 0 ms and disables smooth scrolling; keyboard focus outlines remain immediate. The master-meter width still follows the engine snapshot, with its smoothing removed for reduced-motion users. A source regression test covers these stylesheet rules; runtime behavior under the operating-system preference and waveform frame rate remain unverified. Never animate a playhead, level, latency or device state independently of engine data. Loading, error, empty, and success states still need component-level acceptance.
+Reference motion is short and purposeful: active specialist controls gain a visible state, hot-cue flashes decay quickly, and waveform motion follows real playback. The shared Stitch specification describes 60 fps waveform rendering as a target; current evidence does not measure it. Existing control transitions are implementation facts. Define global-shell motion tokens only after profiling on target hardware, and honour reduced-motion preferences. `prefers-reduced-motion: reduce` currently sets CSS animation and transition durations to 0 ms and disables smooth scrolling; keyboard focus outlines remain immediate. The master-meter width follows the engine snapshot, with its smoothing removed for reduced-motion users. A source regression test covers these stylesheet rules; runtime preference behavior and waveform frame rate remain unverified. Never animate a playhead, level, latency or device state independently of engine data. Loading, error, empty, and success states still need component-level acceptance.
 
 ## Responsive rules and open comparison
 
