@@ -57,8 +57,9 @@ describe("selected-track asynchronous actions", () => {
     expect(applied).toEqual(["saved for track A"]);
   });
 
-  it("leaves action failures available to the caller", async () => {
+  it("does not apply the success result when an action fails", async () => {
     const failure = new Error("catalog write failed");
+    const successMessages: string[] = [];
 
     await expect(
       applyTrackActionResultIfSelected(
@@ -67,8 +68,9 @@ describe("selected-track asynchronous actions", () => {
         async () => {
           throw failure;
         },
-        () => undefined,
+        () => successMessages.push("Manual phrase section saved"),
       ),
     ).rejects.toBe(failure);
+    expect(successMessages).toEqual([]);
   });
 });
