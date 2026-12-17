@@ -2,7 +2,8 @@
 
 **Status:** Direct inventory, pnpm transitive license output, and RustSec scan recorded; owner and legal review pending.<br>
 **Owner:** SAYT project owner<br>
-**Checked:** 2026-11-25
+**Checked:** 2026-12-12<br>
+**Version:** 0.1.3
 
 Every direct dependency is pinned exactly in its manifest. The lockfiles are the resolution record. CI runs Cargo bans/license/source checks and RustSec advisories separately, plus pnpm's license inventory command. M1 remains partial until the transitive report is reviewed.
 
@@ -21,7 +22,13 @@ The project owner has not selected a license. No SAYT license grant is included 
 | Rust      | `futures-channel`      |                0.3.34 | MIT OR Apache-2.0 | One-shot async bridge from native file-picker callback to Tauri command                                 |
 | Rust      | `rtrb`                 |                 0.4.1 | MIT OR Apache-2.0 | Bounded single-producer/single-consumer command and retired-track queues                                |
 | Rust      | `hound`                |                 3.5.1 | Apache-2.0        | Experimental PCM WAV decoder                                                                            |
+| Rust      | `base64`               |                0.23.1 | MIT OR Apache-2.0 | Bounded embedded-artwork data URLs for the selected-track inspector                                     |
+| Rust      | `lofty`                |                0.25.5 | MIT OR Apache-2.0 | Local tag, duration, BPM/key, and on-demand artwork metadata parsing                                    |
+| Rust      | `rusqlite`             |                0.43.0 | MIT               | App-local transactional music catalog and online backup                                                 |
 | Rust      | `serde`                |               1.0.228 | MIT OR Apache-2.0 | Tauri and engine snapshot serialization                                                                 |
+| Rust      | `serde_json`           |               1.0.157 | MIT OR Apache-2.0 | Tauri snapshot and persisted Hot Cue JSON encoding                                                      |
+| Rust      | `sha2`                 |                0.11.2 | MIT OR Apache-2.0 | Full-file content identity for duplicate/move recovery                                                  |
+| Rust      | `walkdir`              |                 2.5.1 | Unlicense/MIT     | Recursive selected-root scan with symlink following disabled                                            |
 | Rust      | `tracing`              |                0.1.44 | MIT               | Structured startup logging                                                                              |
 | Rust      | `tracing-subscriber`   |                0.3.23 | MIT               | JSON logs and environment filter                                                                        |
 | npm       | `react`                |                19.3.1 | MIT               | UI runtime                                                                                              |
@@ -38,8 +45,21 @@ The project owner has not selected a license. No SAYT license grant is included 
 | npm       | `prettier`             |                3.10.1 | MIT               | Formatting                                                                                              |
 | npm       | `vitest`               |                 5.1.1 | MIT               | UI shell test runner; 5.1.2 was inside the configured 24-hour release hold                              |
 | npm       | `pnpm`                 |               12.23.0 | MIT               | Workspace package manager                                                                               |
+| Python    | `fonttools`            |                4.68.0 | MIT               | Optional, pinned Material Symbols subset build tool                                                     |
+| Python    | `Brotli`               |                 1.2.1 | MIT               | Optional WOFF2 compression dependency for the subset build                                              |
 | CI        | `actions/checkout`     | v7.0.1, commit-pinned | MIT               | Checkout; immutable SHA in workflow                                                                     |
 | CI        | `actions/setup-node`   | v7.1.0, commit-pinned | MIT               | Pinned Node runtime; immutable SHA in workflow                                                          |
+
+## Exact pnpm transitive overrides
+
+| Package       | Exact override | License       | Lockfile integrity                                                                                | Resolution scope                                                            |
+| ------------- | -------------: | ------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `cross-spawn` |        `7.1.2` | MIT           | `sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==` | ESLint development toolchain; Windows advisory fix                          |
+| `minimatch`   |      `11.0.10` | BlueOak-1.0.0 | `sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==` | ESLint development toolchain; exact patched version for GHSA-3924-r96c-gp9w |
+
+Registry version, integrity, license, and engine metadata for `minimatch@11.0.10` were retrieved on 2026-12-05; `pnpm-lock.yaml` contains the same integrity. The current `pnpm audit` reports no known vulnerabilities after a frozen install. The BlueOak license remains an owner/legal review item and is not included in SAYT's Rust license allowlist.
+
+On 2026-11-26, the optional font build requirements were scanned with `pip-audit 2.10.1` in an isolated Python 3.14.5 environment. It reported no known vulnerabilities. The auditor and its transitive dependencies were installed under `%TEMP%`; they are not project dependencies. This is an advisory scan of the two pinned build-tool requirements, not a security clearance.
 
 Toolchain pins: Node.js 24.22.3 (Active LTS as checked on 2026-11-25), Rust 1.100.0, and pnpm 12.23.0. These are exact build-time versions; the Rust crate `rust-version` remains the minimum 1.90.0 needed by the selected Tauri line.
 
@@ -47,13 +67,13 @@ Versions and license fields were retrieved from crates.io and the npm registry o
 
 The pnpm resolver license inventory is recorded in [`npm-licenses.txt`](npm-licenses.txt). It lists two development dependencies under Blue Oak Model License 1.0.0 (`@isaacs/nonrecursive-glob-match` and `minimatch`). The Blue Oak Council describes this as a permissive license with a license-notice condition and an express patent grant; it is outside the charter's named dependency license set, so the project owner must decide whether to accept it before distribution. It is a development-only transitive dependency in this lockfile.
 
-The Rust lockfile contains 519 packages. On 2026-11-25, pinned `cargo-audit 0.23.0` scanned it using `--no-fetch` against cached RustSec DB commit `b9b8a3c`: zero vulnerability advisories, five unmaintained crates, and one unsoundness advisory for transitive `glib 0.18.5` (`RUSTSEC-2024-0429`). The unmaintained notices are `chrono 0.4.45` (`RUSTSEC-2026-0543`), `proc-macro-error 1.0.4` (`RUSTSEC-2024-0370`), `zbus_names 4.3.5` (`RUSTSEC-2026-0371`), `zvariant 5.15.1` (`RUSTSEC-2026-0370`), and `zvariant_derive 5.15.1` (`RUSTSEC-2026-0372`). The GTK-related `glib` finding matters to Linux builds. Reachability of affected APIs was not established. A fresh advisory-database fetch stalled during this session; refresh before release or another consequential dependency decision. Do not treat this scan as a security clearance.
+The Rust lockfile contains 532 crate dependencies. On 2026-12-12, `cargo audit` found three advisories for `serde_json 1.0.154` (RUSTSEC-2026-0649, RUSTSEC-2026-0650, and RUSTSEC-2026-0659); the desktop exact pin and lockfile now use `serde_json 1.0.157`. Subsequent full and `--no-fetch` scans reported zero vulnerability advisories, with six unmaintained-package warnings, the existing GLib unsoundness notice for transitive `glib 0.18.5` (`RUSTSEC-2024-0429`), and two yanked-package warnings. The unmaintained notices are `chrono 0.4.45` (`RUSTSEC-2026-0543`), `paste 1.0.15` (`RUSTSEC-2024-0436`), `proc-macro-error 1.0.4` (`RUSTSEC-2024-0370`), `zbus_names 4.3.5` (`RUSTSEC-2026-0371`), `zvariant 5.15.1` (`RUSTSEC-2026-0370`), and `zvariant_derive 5.15.1` (`RUSTSEC-2026-0372`). The GTK-related `glib` finding matters to Linux builds. Reachability of affected APIs was not established by these audits. Do not treat these scans as a security clearance.
 
 ## Policy and remaining checks
 
 - `deny.toml` limits Rust dependencies to the configured license allowlist, including Unicode-3.0 and Apache-2.0 WITH LLVM-exception observed in the current graph. This scanner configuration is not a legal compatibility determination.
-- `cargo deny check` currently passes bans, licenses, and sources but exits non-zero on the unmaintained `proc-macro-error` advisory. It also reports duplicate-version warnings in the transitive graph.
-- `cargo audit` found zero vulnerability advisories and the unmaintained/unsound notices recorded above; the RustSec database and findings must be refreshed before release.
+- `cargo deny check --hide-inclusion-graph bans licenses sources` passed locally on 2026-12-12. It reports duplicate-version warnings in the transitive graph; this selected check does not include advisory findings.
+- `cargo audit` and `cargo audit --no-fetch` passed locally on 2026-12-12 after updating `serde_json`; the RustSec database and findings must be refreshed before release.
 - `pnpm audit` checks the complete resolved npm graph against registry advisories.
 - `pnpm licenses list --recursive` must be run after lockfile generation; its complete output must be reviewed for unknown, proprietary, copyleft, or non-allowlisted terms.
 - Current pnpm inventory: all listed packages have an identified license; two development packages use `BlueOak-1.0.0`, recorded above for owner review.
@@ -67,6 +87,10 @@ The Rust lockfile contains 519 packages. On 2026-11-25, pinned `cargo-audit 0.23
 - [rtrb documentation](https://docs.rs/rtrb/0.4.1/rtrb/)
 - [Tauri dialog plugin on crates.io](https://crates.io/crates/tauri-plugin-dialog)
 - [Serde on crates.io](https://crates.io/crates/serde)
+- [serde_json 1.0.157 on crates.io](https://crates.io/crates/serde_json/1.0.157)
+- [RustSec advisory RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649)
+- [RustSec advisory RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650)
+- [RustSec advisory RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659)
 - [React on npm](https://www.npmjs.com/package/react)
 - [Vite release policy](https://vite.dev/releases)
 - [pnpm 12.23.0 release notes](https://pnpm.io/blog/releases/12.23.0)
