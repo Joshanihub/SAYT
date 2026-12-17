@@ -3,9 +3,13 @@
 **Status:** ACTIVE; M1 acceptance incomplete<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-17<br>
-**Version:** 0.3.53
+**Version:** 0.3.54
 
 This file records reproduced evidence separately from historical agent reports. Remote `main` is `b7a485ee07b2b3de5ac7abaf179a3c42b32e67d1`, the normal merge commit for PR #4 after PR #3. The continuing consolidated branch head `2edf22cdb2c0eb4e67ca3e9b0f3d49e1dc45d283` passed exact-head push run [CI #91](https://github.com/Joshanihub/SAYT/actions/runs/49944662743) on Windows, macOS, and Ubuntu. PR #1 and PR #2 are closed as superseded and unmerged, with their branches and history preserved. Earlier M1 and DJ branch results below remain historical evidence; they do not replace current consolidated-head verification.
+
+## Package 0 exact-head status — 2026-12-17
+
+The v2.1.1 governance amendment is recorded in commit `3350e4951faa42115b475d251104e80b1f795dba`. P0.3's no-success-on-save-failure assertion is in `957bc522448c02eb99b8c11ee696236b59792422`. The Windows local Rust, frontend, frozen-install, dependency, and audio-fixture checks for that head are itemized in [`PACKAGE_0_CLOSEOUT_2026-12-17.md`](PACKAGE_0_CLOSEOUT_2026-12-17.md). GitHub Actions [run #95](https://github.com/Joshanihub/SAYT/actions/runs/50141919137) passed on the exact SHA; Ubuntu, macOS, and Windows succeeded. The following docs-only closeout head requires its own exact-head run. Screen 04 runtime and baseline captures are blocked and are not inferred from the older R1 evidence at `6210e89` plus its source diff. The linked closeout report and manifest record these limits.
 
 ## Consolidated branch exact-head CI and PR merge — 2026-12-17
 
@@ -578,7 +582,7 @@ Run #81 verifies remediation commit `208e8c0` on Windows, macOS, and Ubuntu. Lat
 
 ### Remaining verification
 
-The phrase editor is runtime verified on Windows through both the Library inspector and dedicated Preparation route for Add, named overlap rejection, out-of-duration feedback, Remove, track isolation, waveform/card state, and restart persistence. The 801×632 and 482×832 observations are outer-window bounds, not exact client-size acceptance. Exact 1440×900, 1280×800, 800×700, and 480×700 phrase-map captures remain open. Runs #79 and #80 failed at the Rust audit step on all three OS jobs for the locked `serde_json 1.0.154` advisories; exact-head run #81 passed on Windows, macOS, and Ubuntu for commit `208e8c0` after the pin update. Physical output and owner-selected music remain open. The R2 window was minimized during that earlier capture attempt, and the attempted input was rejected before sending. This was the pre-merge report; PR #3/#4 have since merged. The 2026-12-17 capture attempt stopped when input switched to the foreground Mochy window. The current physical test launcher and exact remaining viewport gates are recorded above.
+Historical pre-merge R1 runtime evidence from source `6210e89` plus its recorded phrase-validation source diff exercised Add, named overlap rejection, out-of-duration feedback, Remove, track isolation, waveform/card state, and restart persistence through the Library inspector and Preparation route. It is not runtime acceptance for consolidated source/test head `957bc52`. The 801×632 and 482×832 observations are outer-window bounds, not exact client-size acceptance. Exact 1440×900, 1280×800, 800×700, and 480×700 phrase-map captures remain open. Runs #79 and #80 failed at the Rust audit step on all three OS jobs for the locked `serde_json 1.0.154` advisories; exact-head run #81 passed on Windows, macOS, and Ubuntu for commit `208e8c0` after the pin update. Physical output and owner-selected music remain open. The R2 window was minimized during that earlier capture attempt, and the attempted input was rejected before sending. This was the pre-merge report; PR #3/#4 have since merged. The 2026-12-17 capture attempt stopped when input switched to the foreground Mochy window. The current physical test launcher and exact remaining viewport gates are recorded above.
 
 ### Local verification after repository consolidation — 2026-12-14
 
