@@ -1,10 +1,10 @@
 # Repository Consolidation Record
 
-**Status:** PARTIAL — one canonical Git worktree is active; redundant generated folders and the independent clone remain because the filesystem tool rejected recursive removal.  
-**Owner:** SAYT project owner  
+**Status:** PARTIAL — one canonical Git worktree is active; redundant generated folders and the independent clone remain because the filesystem tool rejected recursive removal.
+**Owner:** SAYT project owner
 **Prepared:** 2026-12-15<br>
 **Version:** 1.1.0<br>
-**Canonical repository:** `C:\Dev\SAYT`  
+**Canonical repository:** `C:\Dev\SAYT`
 **Active branch:** `codex/sayt-consolidated`
 
 ## Source inventory
