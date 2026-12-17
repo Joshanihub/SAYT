@@ -3,7 +3,7 @@
 **Status:** ACTIVE; M1 acceptance is incomplete<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-17<br>
-**Version:** 0.1.55
+**Version:** 0.1.56
 
 ## Evidence states
 
@@ -13,7 +13,7 @@ The consolidated M1 and Studio sources are integrated into `main` through PRs #3
 
 The one-click physical test is prepared in [`FOUNDER_PHYSICAL_TEST_SESSION.md`](audio-validation/FOUNDER_PHYSICAL_TEST_SESSION.md). Its standalone release executable and fixture preflight are verified; hardware playback, audible mixer response, device recovery, and shutdown still require founder observation.
 
-Package 0 current-head qualification: local Windows automated checks and exact-head CI #95 pass for source/test SHA `957bc522448c02eb99b8c11ee696236b59792422`; Ubuntu, macOS, and Windows succeeded. The following docs-only closeout commit requires its own exact-head CI. Screen 04 runtime acceptance and the four-viewport baseline are BLOCKED/NOT RUN because desktop ownership was unclear. The older R1 phrase-map interaction belongs to `6210e89` plus a recorded source diff and is historical, not current-head acceptance. See [`PACKAGE_0_CLOSEOUT_2026-12-17.md`](PACKAGE_0_CLOSEOUT_2026-12-17.md).
+Package 0 qualification: local Windows automated checks and exact-head CI #95 passed for source/test SHA `957bc522448c02eb99b8c11ee696236b59792422`; exact-head CI [#96](https://github.com/Joshanihub/SAYT/actions/runs/50146511777) then passed for closeout SHA `e3b8f5ae44c21ac06a9788002fa69f6be2823fe5`, with Ubuntu, macOS, and Windows jobs all succeeded. Screen 04 runtime acceptance and the four-viewport baseline are BLOCKED/NOT RUN because desktop ownership was unclear. The older R1 phrase-map interaction belongs to `6210e89` plus a recorded source diff and is historical, not current-head acceptance. See [`PACKAGE_0_CLOSEOUT_2026-12-17.md`](PACKAGE_0_CLOSEOUT_2026-12-17.md).
 
 ## M1 exit criteria
 

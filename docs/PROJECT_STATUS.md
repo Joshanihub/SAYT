@@ -3,7 +3,7 @@
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-17<br>
-**Version:** 0.4.70
+**Version:** 0.4.71
 
 ## Phase A exact-head CI checkpoint
 
@@ -14,7 +14,7 @@
 
 ## Package 0 current status — 2026-12-17
 
-- Package 0 local automated checks pass on the Windows checkout; exact-head CI run [#95](https://github.com/Joshanihub/SAYT/actions/runs/50141919137) passed for `957bc522448c02eb99b8c11ee696236b59792422` on Ubuntu, macOS, and Windows. The docs-only closeout commit requires its own exact-head run.
+- Package 0 local automated checks pass on the Windows checkout. Exact-head CI [#95](https://github.com/Joshanihub/SAYT/actions/runs/50141919137) passed for source/test SHA `957bc522448c02eb99b8c11ee696236b59792422`; follow-up exact-head CI [#96](https://github.com/Joshanihub/SAYT/actions/runs/50146511777) passed for pushed closeout SHA `e3b8f5ae44c21ac06a9788002fa69f6be2823fe5` on Ubuntu, macOS, and Windows. CI #96 does not cover documentation commits made after that SHA.
 - Screen 04 runtime acceptance and the Screen 01/02/04 baseline captures remain BLOCKED because the desktop foreground owner was unclear. The earlier R1 phrase-map interaction is historical evidence from `6210e89` plus its recorded source diff, not acceptance for this consolidated head. See [`PACKAGE_0_CLOSEOUT_2026-12-17.md`](PACKAGE_0_CLOSEOUT_2026-12-17.md) and its explicit blocked manifest.
 - Physical directory consolidation remains founder-confirmed; former checkout paths were not revisited. Package 1 and Package 2 remain unreleased.
 

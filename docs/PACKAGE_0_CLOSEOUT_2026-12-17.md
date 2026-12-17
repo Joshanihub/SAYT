@@ -3,11 +3,11 @@
 **Status:** INCOMPLETE — exit gate not satisfied<br>
 **Owner:** Codex, implementation owner; founder retains acceptance authority<br>
 **Date:** 2026-12-17<br>
-**Version:** 1.0.0
+**Version:** 1.0.1
 
 ## Decision
 
-Gate 0 was reported with the founder-confirmed physical-consolidation exception. Package 0 local automated checks, exact-head CI on the source/test head, and the governance-document amendment are complete. Package 0 remains **OPEN** because Screen 04 runtime acceptance was blocked by uncertain desktop ownership, the required baseline captures were not taken, and the closeout documentation head still needs exact-head CI. No Package 1 or Package 2 work is authorized or started.
+Gate 0 was reported with the founder-confirmed physical-consolidation exception. Package 0 local automated checks, exact-head CI on the source/test head and the pushed closeout head, and the governance-document amendment are complete. Package 0 remains **OPEN** because Screen 04 runtime acceptance was blocked by uncertain desktop ownership and the required baseline captures were not taken. No Package 1 or Package 2 work is authorized or started.
 
 ## Repository and Git evidence
 
@@ -18,7 +18,7 @@ Gate 0 was reported with the founder-confirmed physical-consolidation exception.
 | Integration source base at task start | `2edf22cdb2c0eb4e67ca3e9b0f3d49e1dc45d283`                                                                                      |
 | Continuation start head               | `3350e4951faa42115b475d251104e80b1f795dba`                                                                                      |
 | P0.3 regression-test/source head      | `957bc522448c02eb99b8c11ee696236b59792422`                                                                                      |
-| Remote branch tip                     | `957bc522448c02eb99b8c11ee696236b59792422`, confirmed by normal push and `git ls-remote`                                        |
+| Remote branch tip                     | `e3b8f5ae44c21ac06a9788002fa69f6be2823fe5`, confirmed by normal push and `git ls-remote`                                        |
 | Current remote `main`                 | `b7a485ee07b2b3de5ac7abaf179a3c42b32e67d1`, read with `git ls-remote`; unchanged by this task                                   |
 | Open pull requests                    | 0; GitHub public pull-request page showed 0 open and 4 closed on 2026-12-17                                                     |
 | Main merge in this task               | None. No merge, force-push, reset, clean, rebase, or deletion was performed. PR #3 and #4 were already merged before this task. |
@@ -80,7 +80,7 @@ The supplied handoff calls Actions runs [#73](https://github.com/Joshanihub/SAYT
 
 ### Exact-head GitHub Actions
 
-The pushed source/test head `957bc522448c02eb99b8c11ee696236b59792422` passed [CI run #95](https://github.com/Joshanihub/SAYT/actions/runs/50141919137). The public job summaries showed Ubuntu `154616442145`, macOS `154616441237`, and Windows `154616441961` each **succeeded**. The run total was 15m12s. Job logs require sign-in, but the per-job completion summaries were public. This verifies exact-head CI for the P0.3 regression-test/source head. The report and status-document changes in this closeout will create a newer docs-only head, which must receive its own exact-head run before the overall Package 0 CI gate is closed.
+The pushed source/test head `957bc522448c02eb99b8c11ee696236b59792422` passed [CI run #95](https://github.com/Joshanihub/SAYT/actions/runs/50141919137). Its public job summaries showed Ubuntu `154616442145`, macOS `154616441237`, and Windows `154616441961` each **succeeded**, in 15m12s total. The subsequent pushed closeout head `e3b8f5ae44c21ac06a9788002fa69f6be2823fe5` passed [CI run #96](https://github.com/Joshanihub/SAYT/actions/runs/50146511777): Ubuntu `154632493956`, macOS `154632494534`, and Windows `154632494650` each **succeeded**, in 16m28s total. Public per-job summaries were used; detailed logs require sign-in. Run #96 verifies the closeout head and does not cover documentation commits made after that SHA.
 
 ## P0.3 — Screen 04 phrase-section acceptance
 
@@ -115,18 +115,18 @@ The catalog tests are `manual_phrase_sections_are_bounded_ordered_persistent_and
 
 ## Package 0 exit gate
 
-| Gate item                                            | State                                                                                               |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Gate 0 reported with the founder-confirmed exception | **DONE**                                                                                            |
-| Governance amendment and canonical documents         | **DONE**, docs-only commit `3350e49`                                                                |
-| Full local verification and dependency scans         | **DONE**, Windows-local results above                                                               |
-| Exact-head Windows/macOS/Ubuntu CI                   | **PASS** for source/test head `957bc52`; the subsequent report-only head still requires its own run |
-| Screen 04 runtime matrix                             | **BLOCKED**, desktop ownership unclear                                                              |
-| Four-viewport pre-remediation baseline               | **BLOCKED**, no captures                                                                            |
-| Founder acceptance                                   | **PENDING**                                                                                         |
+| Gate item                                            | State                                                                      |
+| ---------------------------------------------------- | -------------------------------------------------------------------------- |
+| Gate 0 reported with the founder-confirmed exception | **DONE**                                                                   |
+| Governance amendment and canonical documents         | **DONE**, docs-only commit `3350e49`                                       |
+| Full local verification and dependency scans         | **DONE**, Windows-local results above                                      |
+| Exact-head Windows/macOS/Ubuntu CI                   | **PASS** for source/test head `957bc52` and pushed closeout head `e3b8f5a` |
+| Screen 04 runtime matrix                             | **BLOCKED**, desktop ownership unclear                                     |
+| Four-viewport pre-remediation baseline               | **BLOCKED**, no captures                                                   |
+| Founder acceptance                                   | **PENDING**                                                                |
 
-Because runtime acceptance and baseline captures remain blocked, and the report-only head still needs exact-head CI, Package 0 is not accepted or complete. No design evidence work (Package 1), UI implementation (Package 2), or main merge was started in this continuation.
+Because runtime acceptance and baseline captures remain blocked, Package 0 is not accepted or complete. No design evidence work (Package 1), UI implementation (Package 2), or main merge was started in this continuation.
 
 ## Next authorized step
 
-Push the formatted closeout documents on the integration branch and verify the Actions run for that exact docs-only head. Keep the current desktop untouched until its owner confirms it is available for the isolated Tauri preview. Then run the Screen 04 steps with generated fixtures and both decks stopped, capture the four requested client viewports plus Screens 01/02, and complete the manifest with measured environment data. Report Package 0 to the founder only after the runtime and baseline gates are resolved or explicitly accepted as exceptions.
+Keep the current desktop untouched until its owner confirms it is available for the isolated Tauri preview. Then run the Screen 04 steps with generated fixtures and both decks stopped, capture the four requested client viewports plus Screens 01/02, and complete the manifest with measured environment data. Update the acceptance matrix with those results and report Package 0 to the founder; founder acceptance remains the release gate.
