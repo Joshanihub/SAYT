@@ -92,6 +92,22 @@ All files: 48 kHz, stereo, 16-bit PCM, ≈ −18 dBFS peak, 10 ms fade-in/out.
 
 ## Physical testing
 
+On Windows, double-click [`launch_physical_session.cmd`](launch_physical_session.cmd)
+to create a fresh session and open the standalone release app. The launcher
+verifies a new fixture set before opening SAYT. Each session gets an
+UTC-timestamp-and-GUID directory reserved with an exclusive file create, so
+parallel launches cannot share fixture or log files. Failed partial sessions
+are cleaned up only after the launcher's matching ownership marker is verified.
+
+The `session.json` file records the current Git head, deterministic hash of
+Cargo workspace and desktop build inputs, overall working-tree dirtiness,
+dirty build-input paths, executable hash, fixture-manifest hash, environment,
+and log paths. A launch is refused when adjacent `BUILD-INFO.json` provenance
+does not match the executable and current source. Generated fixtures and logs
+stay under `%TEMP%\SAYT-M1-Physical-*`; no music folder is scanned and nothing
+is uploaded. Use `-PrepareOnly` for a verified fixture/evidence session without
+opening the app.
+
 See [`docs/audio-validation/PHYSICAL_DEVICE_TEST_GUIDE.md`](../../docs/audio-validation/PHYSICAL_DEVICE_TEST_GUIDE.md)
 for the step-by-step manual test procedure.
 

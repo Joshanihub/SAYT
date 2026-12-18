@@ -1,0 +1,187 @@
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$testRepositoryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\..')).Path
+. (Join-Path $testRepositoryRoot 'tools\audio-validation\build_provenance.ps1')
+
+function Assert-Equal {
+    param([object]$Actual, [object]$Expected, [string]$Message)
+    if ($Actual -ne $Expected) {
+        throw "$Message Expected '$Expected'; received '$Actual'."
+    }
+}
+
+function Assert-Contains {
+    param([object[]]$Values, [string]$Expected, [string]$Message)
+    if ($Values -notcontains $Expected) {
+        throw "$Message Missing '$Expected'."
+    }
+}
+
+function Write-TestFile {
+    param([string]$Root, [string]$RelativePath, [string]$Contents)
+    $path = Join-Path $Root $RelativePath
+    $parent = Split-Path -Parent $path
+    [System.IO.Directory]::CreateDirectory($parent) | Out-Null
+    [System.IO.File]::WriteAllText($path, $Contents, [System.Text.Encoding]::UTF8)
+}
+
+$temporaryRoot = Join-Path $env:TEMP ('SAYT-Provenance-Test-' + [guid]::NewGuid().ToString('N'))
+$testRepository = Join-Path $temporaryRoot 'repository'
+$sessionParent = Join-Path $temporaryRoot 'sessions'
+[System.IO.Directory]::CreateDirectory($testRepository) | Out-Null
+
+try {
+    Write-TestFile $testRepository 'Cargo.toml' @'
+[workspace]
+members = ["apps/desktop/src-tauri", "crates/sayt-contract", "crates/sayt-decode", "crates/sayt-dsp"]
+resolver = "2"
+'@
+    Write-TestFile $testRepository 'Cargo.lock' "version = 4`n"
+    Write-TestFile $testRepository 'rust-toolchain.toml' "[toolchain]`nchannel = 'stable'`n"
+    Write-TestFile $testRepository '.node-version' "24.16.0`n"
+    Write-TestFile $testRepository 'package.json' '{"packageManager":"pnpm@12.23.0"}'
+    Write-TestFile $testRepository 'pnpm-lock.yaml' "lockfileVersion: '9.0'`n"
+    foreach ($crate in @('sayt-contract', 'sayt-decode', 'sayt-dsp')) {
+        Write-TestFile $testRepository "crates/$crate/Cargo.toml" "[package]`nname = `"$crate`"`nversion = `"0.1.0`"`nedition = `"2021`"`n"
+        Write-TestFile $testRepository "crates/$crate/src/lib.rs" "pub fn build_input() -> u8 { 1 }`n"
+    }
+    Write-TestFile $testRepository 'apps/desktop/src-tauri/Cargo.toml' "[package]`nname = `"sayt-desktop`"`nversion = `"0.1.0`"`nedition = `"2021`"`n"
+    Write-TestFile $testRepository 'apps/desktop/src-tauri/src/main.rs' 'fn main() {}'
+    Write-TestFile $testRepository 'apps/desktop/src-tauri/tauri.conf.json' '{"version":"0.1.0"}'
+    Write-TestFile $testRepository 'apps/desktop/src-tauri/tauri.alpha.conf.json' '{"identifier":"org.sayt.desktop.alpha"}'
+    Write-TestFile $testRepository 'apps/desktop/src-tauri/build.rs' 'fn main() {}'
+    Write-TestFile $testRepository 'apps/desktop/package.json' '{"name":"@sayt/desktop","version":"0.1.0"}'
+    Write-TestFile $testRepository 'apps/desktop/vite.config.ts' 'export default {}'
+    Write-TestFile $testRepository 'apps/desktop/src/App.tsx' 'export const App = () => null;'
+    Write-TestFile $testRepository 'docs/notes.md' 'not an application build input'
+    Write-TestFile $testRepository '.gitignore' "/target/`n/apps/desktop/node_modules/`n/apps/desktop/.env.local`n"
+    Write-TestFile $testRepository 'apps/desktop/node_modules/ignored.js' 'generated dependency tree'
+    Write-TestFile $testRepository 'target/ignored.rs' 'generated build output'
+
+    & git -C $testRepository init --quiet
+    if ($LASTEXITCODE -ne 0) { throw 'Could not initialize temporary Git repository.' }
+    & git -C $testRepository config user.name 'SAYT Build Provenance Test'
+    & git -C $testRepository config user.email 'sayt-provenance-test@example.invalid'
+    & git -C $testRepository add -A
+    if ($LASTEXITCODE -ne 0) { throw 'Could not stage temporary Git repository.' }
+    & git -C $testRepository commit --quiet -m 'Create build provenance fixture repository'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not commit temporary Git repository.' }
+
+    $baselineHash = Get-SaytApplicationSourceTreeHash -RepositoryRoot $testRepository
+    $sensitivityPaths = @(
+        'crates/sayt-dsp/src/lib.rs',
+        'crates/sayt-decode/src/lib.rs',
+        'crates/sayt-contract/src/lib.rs',
+        'apps/desktop/src/App.tsx',
+        'apps/desktop/vite.config.ts',
+        'apps/desktop/src-tauri/tauri.conf.json',
+        'apps/desktop/src-tauri/tauri.alpha.conf.json',
+        'apps/desktop/src-tauri/build.rs',
+        'Cargo.lock',
+        'pnpm-lock.yaml'
+    )
+    foreach ($relativePath in $sensitivityPaths) {
+        $original = [System.IO.File]::ReadAllText((Join-Path $testRepository $relativePath))
+        Write-TestFile $testRepository $relativePath ($original + "`nchanged")
+        $changedHash = Get-SaytApplicationSourceTreeHash -RepositoryRoot $testRepository
+        if ($changedHash -eq $baselineHash) {
+            throw "Application source-tree hash did not change when build input '$relativePath' changed."
+        }
+        Write-TestFile $testRepository $relativePath $original
+    }
+
+    $hashBeforeGeneratedChanges = Get-SaytApplicationSourceTreeHash -RepositoryRoot $testRepository
+    Write-TestFile $testRepository 'apps/desktop/node_modules/ignored.js' 'updated generated dependency tree'
+    Write-TestFile $testRepository 'target/ignored.rs' 'updated build output'
+    $hashAfterGeneratedChanges = Get-SaytApplicationSourceTreeHash -RepositoryRoot $testRepository
+    Assert-Equal $hashAfterGeneratedChanges $hashBeforeGeneratedChanges 'Generated output must not affect the application source-tree hash.'
+
+    $cleanProvenance = Get-SaytApplicationProvenance -RepositoryRoot $testRepository
+    Assert-Equal $cleanProvenance.workingTreeDirty $false 'New Git repository should start clean.'
+    Assert-Equal @($cleanProvenance.dirtyBuildInputPaths).Count 0 'Clean repository should have no dirty build inputs.'
+
+    Write-TestFile $testRepository 'crates/sayt-dsp/src/lib.rs' 'pub fn build_input() -> u8 { 2 }'
+    $dirtyProvenance = Get-SaytApplicationProvenance -RepositoryRoot $testRepository
+    Assert-Equal $dirtyProvenance.workingTreeDirty $true 'Tracked application source edit must mark the working tree dirty.'
+    Assert-Contains @($dirtyProvenance.dirtyBuildInputPaths) 'crates/sayt-dsp/src/lib.rs' 'Tracked crate change must appear in dirty build inputs.'
+
+    Write-TestFile $testRepository 'apps/desktop/src/new-untracked.tsx' 'export const newInput = true;'
+    $untrackedProvenance = Get-SaytApplicationProvenance -RepositoryRoot $testRepository
+    Assert-Contains @($untrackedProvenance.dirtyBuildInputPaths) 'apps/desktop/src/new-untracked.tsx' 'Untracked frontend source must appear in dirty build inputs.'
+
+    Write-TestFile $testRepository 'docs/notes.md' 'updated documentation only'
+    $docsOnlyProvenance = Get-SaytApplicationProvenance -RepositoryRoot $testRepository
+    Assert-Equal $docsOnlyProvenance.workingTreeDirty $true 'Documentation-only edit must mark the working tree dirty.'
+    if (@($docsOnlyProvenance.dirtyBuildInputPaths) -contains 'docs/notes.md') {
+        throw 'Documentation-only edit must not be reported as an application build input.'
+    }
+
+    Write-TestFile $testRepository 'apps/desktop/.env.local' 'VITE_ALPHA_MODE=private'
+    $ignoredInputProvenance = Get-SaytApplicationProvenance -RepositoryRoot $testRepository
+    Assert-Equal $ignoredInputProvenance.workingTreeDirty $true 'Ignored frontend environment input must mark build provenance dirty.'
+    Assert-Contains @($ignoredInputProvenance.dirtyBuildInputPaths) 'apps/desktop/.env.local' 'Ignored frontend environment input must appear in dirty build inputs.'
+    $ignoredInputHash = $ignoredInputProvenance.applicationSourceTreeHash
+    Write-TestFile $testRepository 'apps/desktop/.env.local' 'VITE_ALPHA_MODE=changed'
+    $changedIgnoredInputHash = Get-SaytApplicationSourceTreeHash -RepositoryRoot $testRepository
+    if ($changedIgnoredInputHash -eq $ignoredInputHash) {
+        throw 'Application source-tree hash did not change when an ignored frontend build input changed.'
+    }
+
+    [System.IO.Directory]::CreateDirectory($sessionParent) | Out-Null
+    $collisionId = 'fixed-collision'
+    $collisionReservation = Join-Path $sessionParent ".SAYT-M1-Physical-$collisionId.reserve"
+    [System.IO.File]::WriteAllText($collisionReservation, 'reserved by another process')
+    $factoryValues = @($collisionId, 'unique-after-reservation-collision')
+    $reservationIndex = 0
+    $reserved = New-SaytPhysicalSessionReservation -ParentDirectory $sessionParent -SessionIdFactory {
+        param($attempt)
+        $value = $factoryValues[$script:reservationIndex]
+        $script:reservationIndex++
+        return $value
+    }
+    Assert-Equal $reserved.SessionId 'unique-after-reservation-collision' 'Reservation filename collision must retry with a new ID.'
+    Assert-Equal (Test-Path -LiteralPath $collisionReservation) $true 'A colliding reservation owned by another process must remain untouched.'
+
+    $existingDirectoryId = 'existing-directory'
+    $existingDirectory = Join-Path $sessionParent "SAYT-M1-Physical-$existingDirectoryId"
+    [System.IO.Directory]::CreateDirectory($existingDirectory) | Out-Null
+    $foreignFile = Join-Path $existingDirectory 'keep.txt'
+    [System.IO.File]::WriteAllText($foreignFile, 'foreign session data')
+    $directoryFactoryValues = @($existingDirectoryId, 'unique-after-directory-collision')
+    $directoryReservationIndex = 0
+    $directoryReserved = New-SaytPhysicalSessionReservation -ParentDirectory $sessionParent -SessionIdFactory {
+        param($attempt)
+        $value = $directoryFactoryValues[$script:directoryReservationIndex]
+        $script:directoryReservationIndex++
+        return $value
+    }
+    Assert-Equal $directoryReserved.SessionId 'unique-after-directory-collision' 'Existing session directory must trigger a retry.'
+    Assert-Equal (Test-Path -LiteralPath $foreignFile -PathType Leaf) $true 'A colliding session directory must remain untouched.'
+
+    $ownedChild = Join-Path $reserved.SessionRoot 'owned.txt'
+    [System.IO.File]::WriteAllText($ownedChild, 'owned')
+    Remove-SaytPhysicalSessionDirectory -SessionRoot $reserved.SessionRoot -OwnerMarker $reserved.OwnerMarker -SessionId $reserved.SessionId -ParentDirectory $sessionParent
+    Assert-Equal (Test-Path -LiteralPath $reserved.SessionRoot) $false 'The owner may clean up its partial session directory.'
+
+    $foreignReservation = New-SaytPhysicalSessionReservation -ParentDirectory $sessionParent
+    [System.IO.File]::WriteAllText($foreignReservation.OwnerMarker, 'different-owner')
+    $cleanupRefused = $false
+    try {
+        Remove-SaytPhysicalSessionDirectory -SessionRoot $foreignReservation.SessionRoot -OwnerMarker $foreignReservation.OwnerMarker -SessionId $foreignReservation.SessionId -ParentDirectory $sessionParent
+    }
+    catch {
+        $cleanupRefused = $true
+    }
+    Assert-Equal $cleanupRefused $true 'Cleanup must refuse a mismatched ownership marker.'
+    Assert-Equal (Test-Path -LiteralPath $foreignReservation.SessionRoot -PathType Container) $true 'Mismatched ownership directory must remain intact.'
+
+    Write-Output 'PASS: application-source hashing, dirty input attribution, atomic session collision retry, and owner-scoped cleanup.'
+}
+finally {
+    if (Test-Path -LiteralPath $temporaryRoot -PathType Container) {
+        Remove-Item -LiteralPath $temporaryRoot -Recurse -Force
+    }
+}

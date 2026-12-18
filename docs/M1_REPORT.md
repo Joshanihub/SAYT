@@ -2,12 +2,12 @@
 
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-11-26<br>
-**Version:** 0.5.1
+**Date:** 2026-12-18<br>
+**Version:** 0.5.2
 
-## Current status snapshot — 2026-11-26
+## Current status snapshot — 2026-12-18
 
-M1 remains in progress. The owner reports PASS for Windows fixture loading, independent deck controls, low-volume mixer/EQ, device refresh/retry, clean shutdown, and the F1, Alt+2, and Ctrl+Alt+2 shortcuts. The report did not include a named device, viewport, per-test observations, or error messages; these remain attributed owner evidence, not independent reproduction. Focused-deck transport/EQ shortcut behavior and remapping persistence remain open. The current device settings have automated loading, empty-list, and enumeration-error coverage. A Windows runtime check now confirms that the native picker rejects an unsupported floating-point WAV with a decoder-only error and preserves the previously loaded valid track. Physical no-device and failed-switch recovery, macOS/Linux hardware playback, and full Screen 01 fidelity remain open. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md), [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md), and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md).
+M1 remains IN PROGRESS. `main` contains the consolidated implementation and Studio workspace foundation through normal PR merges; exact-head CI for main commit `b7a485ee07b2b3de5ac7abaf179a3c42b32e67d1` passed Windows, macOS, and Ubuntu. A private Windows alpha is being prepared as an evaluation artifact, separate from M1 acceptance. The owner's earlier Windows fixture/control report remains owner-attributed because it lacks a named device and per-check observations. Automated device-state coverage and unsupported floating-point WAV picker behavior are recorded below; physical playback, device-loss/failed-switch recovery, exact native Preparation viewport captures, macOS/Linux hardware playback, focused-shortcut/remapping gaps, and owner M1 acceptance remain open. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md), [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md), and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md) for the current delivery state and evidence boundary.
 
 ## Historical implementation increment — PR #2 audio-validation consolidation
 
