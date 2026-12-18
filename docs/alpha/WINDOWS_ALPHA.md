@@ -44,6 +44,14 @@ The list describes code present in the app. See `BUILD-INFO.json` for the exact 
 
 ## Build identity and verification
 
-`BUILD-INFO.json` identifies the Git head, deterministic application-source-tree SHA-256, dirty source inputs, toolchain, executable SHA-256, generated fixture manifest SHA-256, and package creation time. The adjacent `.sha256` file hashes the ZIP archive itself. Verify both before relying on an artifact copied between devices.
+`BUILD-INFO.json` identifies the Git head, deterministic application-source-tree SHA-256, built-frontend tree SHA-256, dirty source inputs, toolchain, executable SHA-256, generated fixture manifest SHA-256, and package creation time. The adjacent `.sha256` file hashes the ZIP archive itself. Verify both before relying on an artifact copied between devices.
 
 The sample WAVs are generated deterministically from the repository's AudioValidation tool and checked against their manifest. Their presence does not claim that SAYT emitted sound on physical hardware.
+
+To build a private package from the repository root on Windows, run:
+
+```powershell
+powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools/audio-validation/package_windows_alpha.ps1
+```
+
+The packager builds the executable with `tauri.alpha.conf.json`, writes the frontend into the ignored `target/windows-alpha/frontend-dist` tree, serializes package builds within the Windows user session, verifies that source and Git identity stayed stable through the build, records source and built-frontend hashes, and creates a portable ZIP and directory beneath `%LOCALAPPDATA%\SAYT\releases`. It refuses dirty application inputs and existing release names. It does not produce an installer because Tauri bundling is disabled.

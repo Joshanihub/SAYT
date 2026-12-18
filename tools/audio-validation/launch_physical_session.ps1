@@ -13,6 +13,7 @@ $repositoryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).
 
 $sessionReservation = $null
 $sessionSucceeded = $false
+$preserveFailureSession = $false
 $logsPath = $null
 
 try {
@@ -31,7 +32,22 @@ try {
     [System.IO.Directory]::CreateDirectory($logsPath) | Out-Null
 
     if (-not $ApplicationPath) {
-        $ApplicationPath = Join-Path $repositoryRoot 'target\release\sayt-desktop.exe'
+        $releaseRoot = Join-Path $env:LOCALAPPDATA 'SAYT\releases'
+        $latestPackage = if (Test-Path -LiteralPath $releaseRoot -PathType Container) {
+            Get-ChildItem -LiteralPath $releaseRoot -Directory -Filter 'SAYT-Windows-Alpha-*' |
+                Where-Object {
+                    (Test-Path -LiteralPath (Join-Path $_.FullName 'SAYT.exe') -PathType Leaf) -and
+                    (Test-Path -LiteralPath (Join-Path $_.FullName 'BUILD-INFO.json') -PathType Leaf)
+                } |
+                Sort-Object -Property LastWriteTimeUtc -Descending |
+                Select-Object -First 1
+        }
+        if ($latestPackage) {
+            $ApplicationPath = Join-Path $latestPackage.FullName 'SAYT.exe'
+        }
+        else {
+            $ApplicationPath = Join-Path $repositoryRoot 'target\release\sayt-desktop.exe'
+        }
     }
     $ApplicationPath = [System.IO.Path]::GetFullPath($ApplicationPath)
     $buildInfoPath = Join-Path (Split-Path -Parent $ApplicationPath) 'BUILD-INFO.json'
@@ -74,9 +90,13 @@ try {
             if ($buildInfo.executableSha256 -ne $applicationSha256) {
                 throw 'The executable hash does not match its adjacent BUILD-INFO.json; refusing to launch an unverified binary.'
             }
-            if ($buildInfo.gitHeadSha -ne $provenance.gitHeadSha -or
-                $buildInfo.applicationSourceTreeHash -ne $provenance.applicationSourceTreeHash) {
-                throw 'The executable build identity does not match the current repository HEAD and application source tree.'
+            if ($buildInfo.applicationSourceTreeHash -ne $provenance.applicationSourceTreeHash) {
+                throw 'The executable build source hash does not match the current application source tree.'
+            }
+            $frontendDist = Join-Path $repositoryRoot 'target\windows-alpha\frontend-dist'
+            $currentFrontendArtifactHash = Get-SaytDirectoryTreeHash -DirectoryPath $frontendDist
+            if ($buildInfo.frontendArtifactTreeHash -ne $currentFrontendArtifactHash) {
+                throw 'The executable frontend artifact hash does not match the current production frontend build.'
             }
         }
     }
@@ -141,12 +161,22 @@ try {
 }
 catch {
     if ($logsPath -and (Test-Path -LiteralPath $logsPath -PathType Container)) {
-        $_ | Out-String | Set-Content -LiteralPath (Join-Path $logsPath 'launcher-error.txt') -Encoding utf8
+        $errorLogPath = Join-Path $logsPath 'launcher-error.txt'
+        try {
+            $_ | Out-String | Set-Content -LiteralPath $errorLogPath -Encoding utf8
+            $preserveFailureSession = Test-Path -LiteralPath $errorLogPath -PathType Leaf
+        }
+        catch {
+            $preserveFailureSession = $false
+        }
+    }
+    if ($preserveFailureSession -and $sessionReservation) {
+        Write-Warning "Launcher failure diagnostics preserved at: $($sessionReservation.SessionRoot)"
     }
     throw
 }
 finally {
-    if ($sessionReservation -and -not $sessionSucceeded) {
+    if ($sessionReservation -and -not $sessionSucceeded -and -not $preserveFailureSession) {
         Remove-SaytPhysicalSessionDirectory `
             -SessionRoot $sessionReservation.SessionRoot `
             -OwnerMarker $sessionReservation.OwnerMarker `

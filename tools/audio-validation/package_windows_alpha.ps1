@@ -1,6 +1,5 @@
 [CmdletBinding()]
 param(
-    [string]$ApplicationPath,
     [string]$OutputRoot
 )
 
@@ -22,39 +21,55 @@ if ($alphaConfig.identifier -ne 'org.sayt.desktop.alpha') {
     throw "Private alpha Tauri identity must stay isolated as org.sayt.desktop.alpha; received '$($alphaConfig.identifier)'."
 }
 
-if (-not $ApplicationPath) {
-    $ApplicationPath = Join-Path $repositoryRoot 'target\release\sayt-desktop.exe'
-}
-$ApplicationPath = [System.IO.Path]::GetFullPath($ApplicationPath)
-if (-not (Test-Path -LiteralPath $ApplicationPath -PathType Leaf)) {
-    throw "Release executable was not found: $ApplicationPath"
-}
-
 if (-not $OutputRoot) {
     $OutputRoot = Join-Path $env:LOCALAPPDATA 'SAYT\releases'
 }
 $OutputRoot = [System.IO.Path]::GetFullPath($OutputRoot)
 [System.IO.Directory]::CreateDirectory($OutputRoot) | Out-Null
 
-$provenance = Get-SaytApplicationProvenance -RepositoryRoot $repositoryRoot
-if (@($provenance.dirtyBuildInputPaths).Count -gt 0) {
-    throw "Refusing to package with dirty application build inputs: $(@($provenance.dirtyBuildInputPaths) -join ', ')"
-}
+$buildMutexName = 'Local\org.sayt.desktop.alpha.package-build'
+$buildLockWaitMilliseconds = 0
+$buildMutex = [System.Threading.Mutex]::new($false, $buildMutexName)
+$ownsBuildMutex = $false
+try {
+    try {
+        $ownsBuildMutex = $buildMutex.WaitOne($buildLockWaitMilliseconds)
+    }
+    catch [System.Threading.AbandonedMutexException] {
+        $ownsBuildMutex = $true
+    }
+    if (-not $ownsBuildMutex) {
+        throw 'Another Windows alpha package build is running in this Windows user session. Wait for it to finish, then retry.'
+    }
 
-$commitShortSha = $provenance.gitHeadSha.Substring(0, 12)
-$packageName = "SAYT-Windows-Alpha-$version-$commitShortSha"
-$packagePath = Join-Path $OutputRoot $packageName
-$archivePath = Join-Path $OutputRoot ($packageName + '.zip')
-$checksumPath = $archivePath + '.sha256'
-$reservationPath = Join-Path $OutputRoot ('.' + $packageName + '.reserve')
-$reservationStream = $null
-$stagingPath = Join-Path $OutputRoot ('.' + $packageName + '-' + [guid]::NewGuid().ToString('N') + '.partial')
-$archivePartialPath = $stagingPath + '.zip'
-$packageMoved = $false
-$archiveMoved = $false
-$ownsReservation = $false
-$ownsStagingDirectory = $false
-$ownsArchivePartial = $false
+    $provenance = Get-SaytApplicationProvenance -RepositoryRoot $repositoryRoot
+    if (@($provenance.dirtyBuildInputPaths).Count -gt 0) {
+        throw "Refusing to package with dirty application build inputs: $(@($provenance.dirtyBuildInputPaths) -join ', ')"
+    }
+
+    $commitShortSha = $provenance.gitHeadSha.Substring(0, 12)
+    $packageName = "SAYT-Windows-Alpha-$version-$commitShortSha"
+    $packagePath = Join-Path $OutputRoot $packageName
+    $archivePath = Join-Path $OutputRoot ($packageName + '.zip')
+    $checksumPath = $archivePath + '.sha256'
+    $reservationPath = Join-Path $OutputRoot ('.' + $packageName + '.reserve')
+    $reservationStream = $null
+    $stagingPath = Join-Path $OutputRoot ('.' + $packageName + '-' + [guid]::NewGuid().ToString('N') + '.partial')
+    $archivePartialPath = $stagingPath + '.zip'
+    $packageMoved = $false
+    $archiveMoved = $false
+    $ownsReservation = $false
+    $ownsStagingDirectory = $false
+    $ownsArchivePartial = $false
+    $buildTargetRoot = Join-Path $repositoryRoot 'target\windows-alpha'
+    $applicationPath = Join-Path $buildTargetRoot 'release\sayt-desktop.exe'
+    $frontendDist = Join-Path $buildTargetRoot 'frontend-dist'
+}
+catch {
+    if ($ownsBuildMutex) { $buildMutex.ReleaseMutex() }
+    $buildMutex.Dispose()
+    throw
+}
 
 try {
     $reservationStream = [System.IO.File]::Open(
@@ -79,32 +94,65 @@ try {
         throw "Refusing to reuse an existing staging directory: $stagingPath"
     }
 
-    [System.IO.Directory]::CreateDirectory($stagingPath) | Out-Null
+    $previousCargoTargetDir = $env:CARGO_TARGET_DIR
+    $env:CARGO_TARGET_DIR = $buildTargetRoot
+    Push-Location (Join-Path $repositoryRoot 'apps\desktop')
+    try {
+        & corepack pnpm typecheck
+        $typecheckExitCode = $LASTEXITCODE
+        if ($typecheckExitCode -ne 0) {
+            throw "Frontend typecheck failed with exit code $typecheckExitCode."
+        }
+        & corepack pnpm tauri build --no-bundle --config src-tauri/tauri.alpha.conf.json
+        $buildExitCode = $LASTEXITCODE
+    }
+    finally {
+        Pop-Location
+        $env:CARGO_TARGET_DIR = $previousCargoTargetDir
+    }
+    if ($buildExitCode -ne 0) {
+        throw "Isolated Windows alpha release build failed with exit code $buildExitCode."
+    }
+    if (-not (Test-Path -LiteralPath $applicationPath -PathType Leaf)) {
+        throw "Isolated alpha build completed without producing the expected executable: $applicationPath"
+    }
+    if (-not (Test-Path -LiteralPath $frontendDist -PathType Container)) {
+        throw "Tauri build did not produce the frontend artifact directory: $frontendDist"
+    }
+    $frontendArtifactTreeHash = Get-SaytDirectoryTreeHash -DirectoryPath $frontendDist
+    $provenanceAfterBuild = Get-SaytApplicationProvenance -RepositoryRoot $repositoryRoot
+    $initialDirtyInputs = @($provenance.dirtyBuildInputPaths) -join "`n"
+    $finalDirtyInputs = @($provenanceAfterBuild.dirtyBuildInputPaths) -join "`n"
+    if ($provenanceAfterBuild.gitHeadSha -ne $provenance.gitHeadSha -or
+        $provenanceAfterBuild.applicationSourceTreeHash -ne $provenance.applicationSourceTreeHash -or
+        $finalDirtyInputs -ne $initialDirtyInputs -or
+        $finalDirtyInputs.Length -gt 0) {
+        throw 'Application build inputs or Git HEAD changed during the release build; refusing to attribute the executable to a different source state.'
+    }
+    $provenance = $provenanceAfterBuild
+
+    New-SaytExclusiveDirectory -DirectoryPath $stagingPath | Out-Null
     $ownsStagingDirectory = $true
     $packagedExecutablePath = Join-Path $stagingPath 'SAYT.exe'
-    Copy-Item -LiteralPath $ApplicationPath -Destination $packagedExecutablePath
+    Copy-Item -LiteralPath $applicationPath -Destination $packagedExecutablePath
     $applicationSha256 = Get-SaytSha256 -Path $packagedExecutablePath
 
     $fixturePath = Join-Path $stagingPath 'sample-audio'
-    $logsPath = Join-Path $stagingPath 'build-logs'
     [System.IO.Directory]::CreateDirectory($fixturePath) | Out-Null
-    [System.IO.Directory]::CreateDirectory($logsPath) | Out-Null
     $pythonLauncher = Get-Command py -ErrorAction Stop
     $fixtureGenerator = Join-Path $repositoryRoot 'tools\audio-validation\generate_fixtures.py'
     $fixtureVerifier = Join-Path $repositoryRoot 'tools\audio-validation\verify_fixtures.py'
 
-    $generatorOutput = & $pythonLauncher.Source -3 $fixtureGenerator --output-dir $fixturePath 2>&1
+    $generatorOutput = & $pythonLauncher.Source -3 $fixtureGenerator --output-dir $fixturePath
     $generatorExitCode = $LASTEXITCODE
-    $generatorOutput | Out-File -LiteralPath (Join-Path $logsPath 'fixture-generation.txt') -Encoding utf8
     if ($generatorExitCode -ne 0) {
-        throw "Sample fixture generation failed with exit code $generatorExitCode. See build-logs\fixture-generation.txt."
+        throw "Sample fixture generation failed with exit code $generatorExitCode."
     }
 
-    $verifierOutput = & $pythonLauncher.Source -3 $fixtureVerifier --input-dir $fixturePath 2>&1
+    $verifierOutput = & $pythonLauncher.Source -3 $fixtureVerifier --input-dir $fixturePath
     $verifierExitCode = $LASTEXITCODE
-    $verifierOutput | Out-File -LiteralPath (Join-Path $logsPath 'fixture-verification.txt') -Encoding utf8
     if ($verifierExitCode -ne 0) {
-        throw "Sample fixture verification failed with exit code $verifierExitCode. See build-logs\fixture-verification.txt."
+        throw "Sample fixture verification failed with exit code $verifierExitCode."
     }
     $verificationResult = ($verifierOutput | ForEach-Object { $_.ToString() } | Where-Object { $_ -like 'Result: *' } | Select-Object -Last 1)
     if ($verificationResult -ne 'Result: ALL CHECKS PASSED') {
@@ -113,7 +161,7 @@ try {
 
     $manifestPath = Join-Path $fixturePath 'manifest.json'
     $fixtureManifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-    $licensesSource = Join-Path $repositoryRoot 'apps\desktop\dist\licenses'
+    $licensesSource = Join-Path $frontendDist 'licenses'
     if (-not (Test-Path -LiteralPath $licensesSource -PathType Container)) {
         throw "Bundled font/icon notices are missing from the production frontend build: $licensesSource"
     }
@@ -124,46 +172,40 @@ try {
         throw 'Unable to record the Rust compiler version used for the release build.'
     }
     $rustHost = (& rustc -vV | Where-Object { $_ -like 'host: *' } | Select-Object -First 1) -replace '^host: ', ''
+    if ($rustHost -ne 'x86_64-pc-windows-msvc') {
+        throw "The private portable alpha requires the x64 MSVC target; received '$rustHost'."
+    }
+    $nodeVersion = (& node --version).Trim()
+    if ($LASTEXITCODE -ne 0) { throw 'Unable to record the Node.js version used for the release build.' }
+    $pnpmVersion = (& corepack pnpm --version).Trim()
+    if ($LASTEXITCODE -ne 0) { throw 'Unable to record the pnpm version used for the release build.' }
     $packageFiles = @(Get-ChildItem -LiteralPath $stagingPath -File -Recurse)
     $buildInfo = [ordered]@{
         product = 'SAYT private Windows alpha'
         applicationVersion = $version
         tauriIdentifier = $alphaConfig.identifier
-        tauriBaseConfigPath = $configPath
-        tauriAlphaConfigPath = $alphaConfigPath
+        tauriBaseConfigPath = 'apps/desktop/src-tauri/tauri.conf.json'
+        tauriAlphaConfigPath = 'apps/desktop/src-tauri/tauri.alpha.conf.json'
         packageType = 'portable-windows-x64-zip'
         gitHeadSha = $provenance.gitHeadSha
         applicationSourceTreeHash = $provenance.applicationSourceTreeHash
+        frontendArtifactTreeHash = $frontendArtifactTreeHash
         workingTreeDirty = $provenance.workingTreeDirty
         dirtyBuildInputPaths = @($provenance.dirtyBuildInputPaths)
         rustCompiler = $rustVersion
         rustHostTarget = $rustHost
-        nodeVersion = (& node --version).Trim()
-        pnpmVersion = (& corepack pnpm --version).Trim()
+        nodeVersion = $nodeVersion
+        pnpmVersion = $pnpmVersion
         executableSha256 = $applicationSha256
         fixtureGeneratorVersion = $fixtureManifest.generator_version
         fixtureManifestSha256 = Get-SaytSha256 -Path $manifestPath
         fixturesVerified = $verificationResult -replace '^Result: ', ''
-        sourceExecutablePath = $ApplicationPath
         packageCreatedAtUtc = [DateTime]::UtcNow.ToString('o')
         packagedFileCountBeforeBuildInfo = $packageFiles.Count
     }
     $buildInfoJson = $buildInfo | ConvertTo-Json -Depth 8
     $stagedBuildInfoPath = Join-Path $stagingPath 'BUILD-INFO.json'
     Set-Content -LiteralPath $stagedBuildInfoPath -Value $buildInfoJson -Encoding utf8
-
-    $sourceBuildInfoPath = Join-Path (Split-Path -Parent $ApplicationPath) 'BUILD-INFO.json'
-    if (Test-Path -LiteralPath $sourceBuildInfoPath -PathType Leaf) {
-        $existingBuildInfo = Get-Content -LiteralPath $sourceBuildInfoPath -Raw | ConvertFrom-Json
-        if ($existingBuildInfo.gitHeadSha -ne $buildInfo.gitHeadSha -or
-            $existingBuildInfo.applicationSourceTreeHash -ne $buildInfo.applicationSourceTreeHash -or
-            $existingBuildInfo.executableSha256 -ne $buildInfo.executableSha256) {
-            throw "An existing BUILD-INFO.json beside the release executable does not match this build: $sourceBuildInfoPath"
-        }
-    }
-    else {
-        Set-Content -LiteralPath $sourceBuildInfoPath -Value $buildInfoJson -Encoding utf8
-    }
 
     $packageReadme = @"
 SAYT PRIVATE WINDOWS ALPHA $version
@@ -187,7 +229,7 @@ FILES AND DATA
 The portable app does not install Start Menu shortcuts. Removing this package does not remove your local catalog or cues. This private alpha stores its catalog, cues, and WebView profile under %LOCALAPPDATA%\org.sayt.desktop.alpha; catalog and cue subfolders are music-library-v1 and hot-cues-v1. Review this folder in File Explorer before removing alpha data. No personal music folder is scanned unless you explicitly choose it inside SAYT.
 
 BUILD IDENTITY
-BUILD-INFO.json records exact Git/source, toolchain, fixture, and executable hashes. The .sha256 file beside the ZIP records the package checksum. Font and icon notices are in licenses\. SAYT's project license remains undecided; do not redistribute this private alpha.
+BUILD-INFO.json records exact Git/source and built-frontend hashes, dirty build inputs, toolchain, fixtures, and executable identity. The .sha256 file beside the ZIP records the package checksum. Font and icon notices are in licenses\. SAYT's project license remains undecided; do not redistribute this private alpha.
 "@
     Set-Content -LiteralPath (Join-Path $stagingPath 'README.txt') -Value $packageReadme -Encoding utf8
 
@@ -198,11 +240,37 @@ BUILD-INFO.json records exact Git/source, toolchain, fixture, and executable has
     }
     $packageTests | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $stagingPath 'PACKAGE-MANIFEST.json') -Encoding utf8
 
-    if (Test-Path -LiteralPath $archivePartialPath) {
-        throw "Refusing to overwrite an existing temporary archive: $archivePartialPath"
-    }
+    $archivePartialStream = [System.IO.File]::Open(
+        $archivePartialPath,
+        [System.IO.FileMode]::CreateNew,
+        [System.IO.FileAccess]::ReadWrite,
+        [System.IO.FileShare]::None
+    )
     $ownsArchivePartial = $true
-    Compress-Archive -Path (Join-Path $stagingPath '*') -DestinationPath $archivePartialPath -CompressionLevel Optimal
+    Add-Type -AssemblyName System.IO.Compression
+    $archiveWriter = $null
+    try {
+        $archiveWriter = [System.IO.Compression.ZipArchive]::new(
+            $archivePartialStream,
+            [System.IO.Compression.ZipArchiveMode]::Create,
+            $true
+        )
+        foreach ($file in (Get-ChildItem -LiteralPath $stagingPath -File -Recurse)) {
+            $relativePath = $file.FullName.Substring($stagingPath.Length).TrimStart('\').Replace('\', '/')
+            $entry = $archiveWriter.CreateEntry($relativePath, [System.IO.Compression.CompressionLevel]::Optimal)
+            $entryStream = $entry.Open()
+            $sourceStream = [System.IO.File]::OpenRead($file.FullName)
+            try { $sourceStream.CopyTo($entryStream) }
+            finally {
+                $sourceStream.Dispose()
+                $entryStream.Dispose()
+            }
+        }
+    }
+    finally {
+        if ($archiveWriter) { $archiveWriter.Dispose() }
+        $archivePartialStream.Dispose()
+    }
     if (-not (Test-Path -LiteralPath $archivePartialPath -PathType Leaf)) {
         throw 'Portable ZIP creation did not produce an archive.'
     }
@@ -267,16 +335,22 @@ BUILD-INFO.json records exact Git/source, toolchain, fixture, and executable has
     Write-Output "Fixture manifest SHA-256: $($buildInfo.fixtureManifestSha256)"
 }
 finally {
-    if ($reservationStream) {
-        $reservationStream.Dispose()
+    try {
+        if ($reservationStream) {
+            $reservationStream.Dispose()
+        }
+        if ($ownsReservation -and (Test-Path -LiteralPath $reservationPath -PathType Leaf)) {
+            [System.IO.File]::Delete($reservationPath)
+        }
+        if ($ownsStagingDirectory -and -not $packageMoved -and (Test-Path -LiteralPath $stagingPath -PathType Container)) {
+            Remove-Item -LiteralPath $stagingPath -Recurse -Force
+        }
+        if ($ownsArchivePartial -and -not $archiveMoved -and (Test-Path -LiteralPath $archivePartialPath -PathType Leaf)) {
+            [System.IO.File]::Delete($archivePartialPath)
+        }
     }
-    if ($ownsReservation -and (Test-Path -LiteralPath $reservationPath -PathType Leaf)) {
-        [System.IO.File]::Delete($reservationPath)
-    }
-    if ($ownsStagingDirectory -and -not $packageMoved -and (Test-Path -LiteralPath $stagingPath -PathType Container)) {
-        Remove-Item -LiteralPath $stagingPath -Recurse -Force
-    }
-    if ($ownsArchivePartial -and -not $archiveMoved -and (Test-Path -LiteralPath $archivePartialPath -PathType Leaf)) {
-        [System.IO.File]::Delete($archivePartialPath)
+    finally {
+        if ($ownsBuildMutex) { $buildMutex.ReleaseMutex() }
+        $buildMutex.Dispose()
     }
 }

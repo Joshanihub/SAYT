@@ -1,5 +1,37 @@
 Set-StrictMode -Version Latest
 
+if (-not ('SaytDirectoryCreationNative' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class SaytDirectoryCreationNative
+{
+    [DllImport("kernel32.dll", EntryPoint = "CreateDirectoryW", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern bool CreateDirectory(string path, IntPtr securityAttributes);
+}
+'@
+}
+
+function New-SaytExclusiveDirectory {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$DirectoryPath
+    )
+
+    $resolvedPath = [System.IO.Path]::GetFullPath($DirectoryPath)
+    if ([SaytDirectoryCreationNative]::CreateDirectory($resolvedPath, [IntPtr]::Zero)) {
+        return $resolvedPath
+    }
+
+    $win32Error = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+    if ($win32Error -eq 183 -or $win32Error -eq 80) {
+        throw [System.IO.IOException]::new("Directory path is already occupied; preserving the existing path: $resolvedPath")
+    }
+    throw [System.ComponentModel.Win32Exception]::new($win32Error, "Could not exclusively create directory: $resolvedPath")
+}
+
 function Get-SaytSha256 {
     [CmdletBinding()]
     param(
@@ -94,7 +126,7 @@ function Get-SaytBuildInputFiles {
     )
 
     $resolvedRoot = (Resolve-Path -LiteralPath $RepositoryRoot).Path.TrimEnd('\')
-    $excludedDirectoryNames = @('.git', 'target', 'node_modules', 'dist', 'coverage', '.turbo', '.next')
+    $excludedDirectoryNames = @('.git', 'target', 'node_modules', 'dist', 'coverage', '.turbo', '.next', '.vite', 'gen')
     $files = New-Object 'System.Collections.Generic.List[string]'
     foreach ($inputRoot in (Get-SaytBuildRootRelativePaths -RepositoryRoot $resolvedRoot)) {
         if (Test-Path -LiteralPath $inputRoot -PathType Leaf) {
@@ -159,6 +191,57 @@ function Get-SaytApplicationSourceTreeHash {
     }
 }
 
+function Get-SaytDirectoryTreeHash {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$DirectoryPath
+    )
+
+    $requestedDirectory = [System.IO.Path]::GetFullPath($DirectoryPath)
+    if (-not (Test-Path -LiteralPath $requestedDirectory -PathType Container)) {
+        throw "Artifact directory does not exist: $DirectoryPath"
+    }
+    $rootAttributes = [System.IO.File]::GetAttributes($requestedDirectory)
+    if (($rootAttributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Artifact directory must not be a junction or symbolic link: $requestedDirectory"
+    }
+    $resolvedDirectory = (Resolve-Path -LiteralPath $requestedDirectory).Path
+    if (-not $resolvedDirectory.Equals($requestedDirectory, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "Artifact directory resolution changed its path: $requestedDirectory"
+    }
+
+    $canonicalEntries = New-Object 'System.Collections.Generic.List[string]'
+    $pendingDirectories = New-Object 'System.Collections.Generic.Stack[string]'
+    $pendingDirectories.Push($resolvedDirectory)
+    while ($pendingDirectories.Count -gt 0) {
+        $currentDirectory = $pendingDirectories.Pop()
+        foreach ($entry in [System.IO.Directory]::GetFileSystemEntries($currentDirectory)) {
+            $attributes = [System.IO.File]::GetAttributes($entry)
+            if (($attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw "Artifact tree contains a junction or symbolic link: $entry"
+            }
+            if (($attributes -band [System.IO.FileAttributes]::Directory) -ne 0) {
+                $pendingDirectories.Push($entry)
+                continue
+            }
+
+            $relativePath = $entry.Substring($resolvedDirectory.Length).TrimStart('\').Replace('\', '/')
+            $fileLength = (Get-Item -LiteralPath $entry).Length
+            $fileHash = Get-SaytSha256 -Path $entry
+            $canonicalEntries.Add("$relativePath`0$fileLength`0$fileHash`n")
+        }
+    }
+
+    $canonicalEntries.Sort([System.StringComparer]::Ordinal)
+    $canonicalBytes = [System.Text.Encoding]::UTF8.GetBytes(($canonicalEntries -join ''))
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        return ([System.BitConverter]::ToString($sha256.ComputeHash($canonicalBytes))).Replace('-', '').ToLowerInvariant()
+    }
+    finally { $sha256.Dispose() }
+}
+
 function Test-SaytBuildInputRelativePath {
     [CmdletBinding()]
     param(
@@ -173,7 +256,7 @@ function Test-SaytBuildInputRelativePath {
         $normalizedPath.StartsWith('.\', [System.StringComparison]::Ordinal)) {
         $normalizedPath = $normalizedPath.Substring(2)
     }
-    $excludedDirectoryNames = @('.git', 'target', 'node_modules', 'dist', 'coverage', '.turbo', '.next')
+    $excludedDirectoryNames = @('.git', 'target', 'node_modules', 'dist', 'coverage', '.turbo', '.next', '.vite', 'gen')
     foreach ($pathSegment in $normalizedPath.Split('/')) {
         if ($excludedDirectoryNames -contains $pathSegment) {
             return $false
@@ -222,14 +305,17 @@ function Get-SaytApplicationProvenance {
     if ($LASTEXITCODE -ne 0) {
         throw 'Unable to inspect changed tracked files for application build provenance.'
     }
-    $untrackedPaths = @(& git -C $resolvedRoot -c core.quotePath=false ls-files --others --exclude-standard) +
-        @(& git -C $resolvedRoot -c core.quotePath=false ls-files --others --ignored --exclude-standard)
+    $untrackedPaths = @(& git -C $resolvedRoot -c core.quotePath=false ls-files --others --exclude-standard)
     if ($LASTEXITCODE -ne 0) {
-        throw 'Unable to inspect untracked and ignored files for application build provenance.'
+        throw 'Unable to inspect untracked files for application build provenance.'
+    }
+    $ignoredFrontendPaths = @(& git -C $resolvedRoot -c core.quotePath=false ls-files --others --ignored --exclude-standard -- apps/desktop)
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Unable to inspect ignored frontend files for application build provenance.'
     }
 
     $dirtyBuildInputPaths = @(
-        @($changedTrackedPaths + $untrackedPaths) |
+        @($changedTrackedPaths + $untrackedPaths + $ignoredFrontendPaths) |
             Where-Object { $_ -and (Test-SaytBuildInputRelativePath -RelativePath $_ -BuildRootRelativePaths $buildRoots) } |
             ForEach-Object { $_.Replace('\', '/') } |
             Sort-Object -Unique
@@ -270,7 +356,6 @@ function New-SaytPhysicalSessionReservation {
         $reservationStream = $null
         $ownsReservation = $false
         $sessionOwnerMarker = Join-Path $sessionRoot '.sayt-session-owner'
-        $ownsSessionRoot = $false
         $ownsOwnerMarker = $false
 
         try {
@@ -293,8 +378,7 @@ function New-SaytPhysicalSessionReservation {
                 continue
             }
 
-            [System.IO.Directory]::CreateDirectory($sessionRoot) | Out-Null
-            $ownsSessionRoot = $true
+            New-SaytExclusiveDirectory -DirectoryPath $sessionRoot | Out-Null
             $markerStream = [System.IO.File]::Open(
                 $sessionOwnerMarker,
                 [System.IO.FileMode]::CreateNew,
@@ -330,16 +414,7 @@ function New-SaytPhysicalSessionReservation {
                 [System.IO.File]::Delete($reservationPath)
                 $ownsReservation = $false
             }
-            if ($ownsSessionRoot -and [System.IO.Directory]::Exists($sessionRoot) -and
-                [System.IO.Path]::GetDirectoryName($sessionRoot).Equals($resolvedParent, [System.StringComparison]::OrdinalIgnoreCase)) {
-                $mayRemoveSessionRoot = $ownsOwnerMarker
-                if (-not $mayRemoveSessionRoot -and [System.IO.File]::Exists($sessionOwnerMarker)) {
-                    $mayRemoveSessionRoot = [System.IO.File]::ReadAllText($sessionOwnerMarker) -eq $sessionId
-                }
-                if ($mayRemoveSessionRoot -or [System.IO.Directory]::GetFileSystemEntries($sessionRoot).Length -eq 0) {
-                    [System.IO.Directory]::Delete($sessionRoot, $true)
-                }
-            }
+            Remove-SaytReservationRootAfterFailure -SessionRoot $sessionRoot -OwnerMarker $sessionOwnerMarker -SessionId $sessionId -ParentDirectory $resolvedParent -OwnsOwnerMarker $ownsOwnerMarker
             if ($attempt -eq $MaximumAttempts) {
                 throw "Could not reserve a unique audio validation session after $MaximumAttempts collisions."
             }
@@ -353,21 +428,49 @@ function New-SaytPhysicalSessionReservation {
                 [System.IO.File]::Delete($reservationPath)
                 $ownsReservation = $false
             }
-            if ($ownsSessionRoot -and [System.IO.Directory]::Exists($sessionRoot) -and
-                [System.IO.Path]::GetDirectoryName($sessionRoot).Equals($resolvedParent, [System.StringComparison]::OrdinalIgnoreCase)) {
-                $mayRemoveSessionRoot = $ownsOwnerMarker
-                if (-not $mayRemoveSessionRoot -and [System.IO.File]::Exists($sessionOwnerMarker)) {
-                    $mayRemoveSessionRoot = [System.IO.File]::ReadAllText($sessionOwnerMarker) -eq $sessionId
-                }
-                if ($mayRemoveSessionRoot -or [System.IO.Directory]::GetFileSystemEntries($sessionRoot).Length -eq 0) {
-                    [System.IO.Directory]::Delete($sessionRoot, $true)
-                }
-            }
+            Remove-SaytReservationRootAfterFailure -SessionRoot $sessionRoot -OwnerMarker $sessionOwnerMarker -SessionId $sessionId -ParentDirectory $resolvedParent -OwnsOwnerMarker $ownsOwnerMarker
             throw
         }
     }
 
     throw "Could not reserve a unique audio validation session after $MaximumAttempts collisions."
+}
+
+function Remove-SaytReservationRootAfterFailure {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$SessionRoot,
+        [Parameter(Mandatory = $true)][string]$OwnerMarker,
+        [Parameter(Mandatory = $true)][string]$SessionId,
+        [Parameter(Mandatory = $true)][string]$ParentDirectory,
+        [Parameter(Mandatory = $true)][bool]$OwnsOwnerMarker
+    )
+
+    $resolvedParent = [System.IO.Path]::GetFullPath($ParentDirectory).TrimEnd('\')
+    $resolvedRoot = [System.IO.Path]::GetFullPath($SessionRoot)
+    $resolvedMarker = [System.IO.Path]::GetFullPath($OwnerMarker)
+    if (-not $OwnsOwnerMarker -or
+        -not $resolvedRoot.StartsWith($resolvedParent + '\', [System.StringComparison]::OrdinalIgnoreCase) -or
+        -not $resolvedMarker.Equals((Join-Path $resolvedRoot '.sayt-session-owner'), [System.StringComparison]::OrdinalIgnoreCase) -or
+        -not [System.IO.File]::Exists($resolvedMarker) -or
+        [System.IO.File]::ReadAllText($resolvedMarker) -ne $SessionId) {
+        return
+    }
+
+    $rootEntries = @([System.IO.Directory]::GetFileSystemEntries($resolvedRoot))
+    if ($rootEntries.Count -ne 1 -or
+        -not $rootEntries[0].Equals($resolvedMarker, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return
+    }
+
+    [System.IO.File]::Delete($resolvedMarker)
+    try {
+        # Non-recursive deletion preserves any files created by another process.
+        [System.IO.Directory]::Delete($resolvedRoot, $false)
+    }
+    catch [System.IO.IOException] {
+        # A new entry appeared after reservation; keep the directory and its contents.
+    }
 }
 
 function Remove-SaytPhysicalSessionDirectory {
@@ -395,5 +498,17 @@ function Remove-SaytPhysicalSessionDirectory {
     if ([System.IO.File]::ReadAllText($resolvedOwnerMarker) -ne $SessionId) {
         throw 'Refusing to clean up a session directory whose ownership marker does not match.'
     }
-    [System.IO.Directory]::Delete($resolvedSessionRoot, $true)
+    $otherEntries = @([System.IO.Directory]::GetFileSystemEntries($resolvedSessionRoot) | Where-Object {
+        -not $_.Equals($resolvedOwnerMarker, [System.StringComparison]::OrdinalIgnoreCase)
+    })
+    if ($otherEntries.Count -gt 0) {
+        throw 'The session directory contains files outside this cleanup operation and was preserved.'
+    }
+    [System.IO.File]::Delete($resolvedOwnerMarker)
+    try {
+        [System.IO.Directory]::Delete($resolvedSessionRoot, $false)
+    }
+    catch [System.IO.IOException] {
+        throw 'The session directory changed during cleanup and was preserved.'
+    }
 }

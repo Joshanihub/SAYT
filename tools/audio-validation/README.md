@@ -97,16 +97,27 @@ to create a fresh session and open the standalone release app. The launcher
 verifies a new fixture set before opening SAYT. Each session gets an
 UTC-timestamp-and-GUID directory reserved with an exclusive file create, so
 parallel launches cannot share fixture or log files. Failed partial sessions
-are cleaned up only after the launcher's matching ownership marker is verified.
+retain their launcher-error log. Cleanup removes only an empty session directory
+with the matching owner marker; foreign entries are preserved.
 
 The `session.json` file records the current Git head, deterministic hash of
 Cargo workspace and desktop build inputs, overall working-tree dirtiness,
 dirty build-input paths, executable hash, fixture-manifest hash, environment,
 and log paths. A launch is refused when adjacent `BUILD-INFO.json` provenance
-does not match the executable and current source. Generated fixtures and logs
+does not match the executable, current source, or current production frontend.
+Generated fixtures and logs
 stay under `%TEMP%\SAYT-M1-Physical-*`; no music folder is scanned and nothing
 is uploaded. Use `-PrepareOnly` for a verified fixture/evidence session without
 opening the app.
+
+Build the private Windows alpha from the repository root with
+`powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools/audio-validation/package_windows_alpha.ps1`.
+It builds with the isolated alpha Tauri identifier and writes a portable ZIP
+under `%LOCALAPPDATA%\SAYT\releases`. Its per-session mutex serializes alpha
+builds that share Cargo or frontend outputs. The alpha config writes Vite output
+to the ignored `target/windows-alpha/frontend-dist` tree. See
+[`docs/alpha/WINDOWS_ALPHA.md`](../../docs/alpha/WINDOWS_ALPHA.md) for scope
+and the founder walkthrough.
 
 See [`docs/audio-validation/PHYSICAL_DEVICE_TEST_GUIDE.md`](../../docs/audio-validation/PHYSICAL_DEVICE_TEST_GUIDE.md)
 for the step-by-step manual test procedure.

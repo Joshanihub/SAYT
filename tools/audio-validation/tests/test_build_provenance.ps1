@@ -57,7 +57,7 @@ resolver = "2"
     Write-TestFile $testRepository 'apps/desktop/vite.config.ts' 'export default {}'
     Write-TestFile $testRepository 'apps/desktop/src/App.tsx' 'export const App = () => null;'
     Write-TestFile $testRepository 'docs/notes.md' 'not an application build input'
-    Write-TestFile $testRepository '.gitignore' "/target/`n/apps/desktop/node_modules/`n/apps/desktop/.env.local`n"
+    Write-TestFile $testRepository '.gitignore' "/target/`n/apps/desktop/node_modules/`n/apps/desktop/dist/`n/apps/desktop/.env.local`n"
     Write-TestFile $testRepository 'apps/desktop/node_modules/ignored.js' 'generated dependency tree'
     Write-TestFile $testRepository 'target/ignored.rs' 'generated build output'
 
@@ -71,6 +71,16 @@ resolver = "2"
     if ($LASTEXITCODE -ne 0) { throw 'Could not commit temporary Git repository.' }
 
     $baselineHash = Get-SaytApplicationSourceTreeHash -RepositoryRoot $testRepository
+    $frontendDist = Join-Path $testRepository 'apps\desktop\dist'
+    Write-TestFile $testRepository 'apps/desktop/dist/index.html' '<main>first</main>'
+    Write-TestFile $testRepository 'apps/desktop/dist/assets/app.js' 'export const app = 1;'
+    $frontendArtifactHash = Get-SaytDirectoryTreeHash -DirectoryPath $frontendDist
+    Write-TestFile $testRepository 'apps/desktop/dist/index.html' '<main>second</main>'
+    $changedFrontendArtifactHash = Get-SaytDirectoryTreeHash -DirectoryPath $frontendDist
+    if ($changedFrontendArtifactHash -eq $frontendArtifactHash) {
+        throw 'Frontend artifact-tree hash did not change when a built frontend file changed.'
+    }
+    Assert-Equal (Get-SaytApplicationSourceTreeHash -RepositoryRoot $testRepository) $baselineHash 'Generated frontend output must not alter the application source-tree hash.'
     $sensitivityPaths = @(
         'crates/sayt-dsp/src/lib.rs',
         'crates/sayt-decode/src/lib.rs',
@@ -150,6 +160,38 @@ resolver = "2"
     [System.IO.Directory]::CreateDirectory($existingDirectory) | Out-Null
     $foreignFile = Join-Path $existingDirectory 'keep.txt'
     [System.IO.File]::WriteAllText($foreignFile, 'foreign session data')
+    $exclusiveCreationRefused = $false
+    try { New-SaytExclusiveDirectory -DirectoryPath $existingDirectory | Out-Null }
+    catch [System.IO.IOException] { $exclusiveCreationRefused = $true }
+    Assert-Equal $exclusiveCreationRefused $true 'Exclusive directory creation must refuse an occupied path.'
+    Assert-Equal (Test-Path -LiteralPath $foreignFile -PathType Leaf) $true 'Exclusive directory collision must preserve foreign files.'
+
+    $packageMutexName = 'Local\org.sayt.desktop.alpha.package-build'
+    $packageMutex = [System.Threading.Mutex]::new($false, $packageMutexName)
+    $ownsPackageMutex = $packageMutex.WaitOne(0)
+    if (-not $ownsPackageMutex) { throw 'Could not reserve the package-build mutex for its collision test.' }
+    try {
+        $packageScript = Join-Path $testRepositoryRoot 'tools\audio-validation\package_windows_alpha.ps1'
+        $previousErrorActionPreference = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            $packageAttemptOutput = & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $packageScript 2>&1
+            $packageAttemptExitCode = $LASTEXITCODE
+        }
+        finally {
+            $ErrorActionPreference = $previousErrorActionPreference
+        }
+        Assert-Equal ($packageAttemptExitCode -ne 0) $true 'A second package process must not enter shared build outputs while the mutex is owned.'
+        $packageAttemptText = $packageAttemptOutput | Out-String
+        if ($packageAttemptText -notlike '*Another Windows alpha package build is running*') {
+            throw "Package-build mutex collision did not return its actionable error. Output: $packageAttemptText"
+        }
+    }
+    finally {
+        $packageMutex.ReleaseMutex()
+        $packageMutex.Dispose()
+    }
+
     $directoryFactoryValues = @($existingDirectoryId, 'unique-after-directory-collision')
     $directoryReservationIndex = 0
     $directoryReserved = New-SaytPhysicalSessionReservation -ParentDirectory $sessionParent -SessionIdFactory {
@@ -163,6 +205,20 @@ resolver = "2"
 
     $ownedChild = Join-Path $reserved.SessionRoot 'owned.txt'
     [System.IO.File]::WriteAllText($ownedChild, 'owned')
+    $foreignChild = Join-Path $reserved.SessionRoot 'foreign.txt'
+    [System.IO.File]::WriteAllText($foreignChild, 'preserve foreign data')
+    $cleanupPreservedForeignData = $false
+    try {
+        Remove-SaytPhysicalSessionDirectory -SessionRoot $reserved.SessionRoot -OwnerMarker $reserved.OwnerMarker -SessionId $reserved.SessionId -ParentDirectory $sessionParent
+    }
+    catch {
+        $cleanupPreservedForeignData = $true
+    }
+    Assert-Equal $cleanupPreservedForeignData $true 'Cleanup must refuse a nonempty session directory.'
+    Assert-Equal (Test-Path -LiteralPath $foreignChild -PathType Leaf) $true 'Cleanup must preserve a foreign file in the session directory.'
+    Assert-Equal (Test-Path -LiteralPath $reserved.OwnerMarker -PathType Leaf) $true 'Refused cleanup must preserve its ownership marker.'
+    [System.IO.File]::Delete($foreignChild)
+    [System.IO.File]::Delete($ownedChild)
     Remove-SaytPhysicalSessionDirectory -SessionRoot $reserved.SessionRoot -OwnerMarker $reserved.OwnerMarker -SessionId $reserved.SessionId -ParentDirectory $sessionParent
     Assert-Equal (Test-Path -LiteralPath $reserved.SessionRoot) $false 'The owner may clean up its partial session directory.'
 
@@ -178,7 +234,7 @@ resolver = "2"
     Assert-Equal $cleanupRefused $true 'Cleanup must refuse a mismatched ownership marker.'
     Assert-Equal (Test-Path -LiteralPath $foreignReservation.SessionRoot -PathType Container) $true 'Mismatched ownership directory must remain intact.'
 
-    Write-Output 'PASS: application-source hashing, dirty input attribution, atomic session collision retry, and owner-scoped cleanup.'
+    Write-Output 'PASS: source and artifact hashing, dirty input attribution, exclusive directory and package-build reservation, atomic session collision retry, and owner-scoped cleanup.'
 }
 finally {
     if (Test-Path -LiteralPath $temporaryRoot -PathType Container) {
