@@ -50,6 +50,51 @@ function Get-SaytSha256 {
     }
 }
 
+function ConvertTo-SaytComparableAbsolutePath {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Path
+    )
+
+    $extendedUncPrefix = '\\?\UNC\'
+    $extendedPathPrefix = '\\?\'
+    $normalizedPath = $Path
+    if ($normalizedPath.StartsWith($extendedUncPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $normalizedPath = '\\' + $normalizedPath.Substring($extendedUncPrefix.Length)
+    }
+    elseif ($normalizedPath.StartsWith($extendedPathPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $normalizedPath = $normalizedPath.Substring($extendedPathPrefix.Length)
+    }
+
+    $normalizedPath = [System.IO.Path]::GetFullPath($normalizedPath)
+    if ($normalizedPath.StartsWith($extendedUncPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $normalizedPath = '\\' + $normalizedPath.Substring($extendedUncPrefix.Length)
+    }
+    elseif ($normalizedPath.StartsWith($extendedPathPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $normalizedPath = $normalizedPath.Substring($extendedPathPrefix.Length)
+    }
+    return $normalizedPath.TrimEnd('\')
+}
+
+function Get-SaytRepositoryRelativePath {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$RepositoryRoot,
+        [Parameter(Mandatory = $true)]
+        [string]$Path
+    )
+
+    $normalizedRoot = ConvertTo-SaytComparableAbsolutePath -Path $RepositoryRoot
+    $normalizedPath = ConvertTo-SaytComparableAbsolutePath -Path $Path
+    $rootPrefix = $normalizedRoot + '\'
+    if (-not $normalizedPath.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw [System.IO.InvalidDataException]::new("Workspace member is outside repository: $Path")
+    }
+    return $normalizedPath.Substring($rootPrefix.Length)
+}
+
 function Get-SaytBuildRootRelativePaths {
     [CmdletBinding()]
     param(
@@ -57,7 +102,7 @@ function Get-SaytBuildRootRelativePaths {
         [string]$RepositoryRoot
     )
 
-    $resolvedRoot = (Resolve-Path -LiteralPath $RepositoryRoot).Path.TrimEnd('\')
+    $resolvedRoot = ConvertTo-SaytComparableAbsolutePath -Path (Resolve-Path -LiteralPath $RepositoryRoot).Path
     $manifestPath = Join-Path $resolvedRoot 'Cargo.toml'
     if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
         throw "Cargo workspace manifest not found: $manifestPath"
@@ -76,12 +121,9 @@ function Get-SaytBuildRootRelativePaths {
 
     $rootPaths = New-Object 'System.Collections.Generic.List[string]'
     foreach ($workspacePackage in $workspacePackages) {
-        $packageRoot = Split-Path -Parent $workspacePackage.manifest_path
-        $packageRoot = [System.IO.Path]::GetFullPath($packageRoot)
-        $rootPrefix = $resolvedRoot + '\'
-        if (-not $packageRoot.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
-            throw "Workspace member is outside the repository: $packageRoot"
-        }
+        $relativeManifestPath = Get-SaytRepositoryRelativePath -RepositoryRoot $resolvedRoot -Path $workspacePackage.manifest_path
+        $relativePackageRoot = Split-Path -Parent $relativeManifestPath
+        $packageRoot = [System.IO.Path]::GetFullPath((Join-Path $resolvedRoot $relativePackageRoot))
         $rootPaths.Add($packageRoot)
     }
 

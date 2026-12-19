@@ -71,6 +71,20 @@ resolver = "2"
     if ($LASTEXITCODE -ne 0) { throw 'Could not commit temporary Git repository.' }
 
     $baselineHash = Get-SaytApplicationSourceTreeHash -RepositoryRoot $testRepository
+    $normalizedTestRepository = ConvertTo-SaytComparableAbsolutePath -Path $testRepository
+    $extendedTestRepository = '\\?\' + $testRepository
+    Assert-Equal (ConvertTo-SaytComparableAbsolutePath -Path $extendedTestRepository) $normalizedTestRepository 'Extended-length Windows paths must normalize to the same repository path.'
+    $extendedMemberManifest = '\\?\' + (Join-Path $testRepository 'apps\desktop\src-tauri\Cargo.toml')
+    Assert-Equal (Get-SaytRepositoryRelativePath -RepositoryRoot $testRepository -Path $extendedMemberManifest) 'apps\desktop\src-tauri\Cargo.toml' 'Extended-length workspace members inside the repository must remain attributable.'
+    Write-TestFile $temporaryRoot 'outside-repository/Cargo.toml' '[package]'
+    $outsideWorkspaceMemberRejected = $false
+    try {
+        Get-SaytRepositoryRelativePath -RepositoryRoot $testRepository -Path (Join-Path $temporaryRoot 'outside-repository\Cargo.toml') | Out-Null
+    }
+    catch [System.IO.InvalidDataException] {
+        $outsideWorkspaceMemberRejected = $true
+    }
+    Assert-Equal $outsideWorkspaceMemberRejected $true 'A workspace member outside the repository must be rejected after path normalization.'
     $frontendDist = Join-Path $testRepository 'apps\desktop\dist'
     Write-TestFile $testRepository 'apps/desktop/dist/index.html' '<main>first</main>'
     Write-TestFile $testRepository 'apps/desktop/dist/assets/app.js' 'export const app = 1;'
@@ -172,10 +186,11 @@ resolver = "2"
     if (-not $ownsPackageMutex) { throw 'Could not reserve the package-build mutex for its collision test.' }
     try {
         $packageScript = Join-Path $testRepositoryRoot 'tools\audio-validation\package_windows_alpha.ps1'
+        $packageOutputRoot = Join-Path $temporaryRoot 'package-output'
         $previousErrorActionPreference = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
         try {
-            $packageAttemptOutput = & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $packageScript 2>&1
+            $packageAttemptOutput = & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $packageScript -OutputRoot $packageOutputRoot 2>&1
             $packageAttemptExitCode = $LASTEXITCODE
         }
         finally {
