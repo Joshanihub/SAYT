@@ -3,7 +3,7 @@
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-19<br>
-**Version:** 0.4.74
+**Version:** 0.4.75
 
 ## Current delivery state — private Windows alpha
 
@@ -12,7 +12,7 @@
 - **Implemented in source:** native local file/folder selection, the local catalog, WAV deck loading, independent two-deck transport, per-deck gain and three-band EQ, master gain/crossfader/metering, hot cues and bounded manual loops, output-device selection/status, local preparation annotations, and the honest Studio shell connected to real M1 master state. Professional multitrack routing, projects/arrangement engine, controller support, streaming, cloud/accounts, recording, plugins, and mobile remain unavailable.
 - **Evidence boundary:** automated checks establish software behavior. A Windows executable launch and stopped-deck catalog/load walk-through will be reported only after this exact alpha binary is exercised. Physical audibility, mixer sound, device-loss recovery, gig reliability, exact viewport acceptance, macOS/Linux hardware playback, M1 acceptance, and production readiness remain open until the named evidence exists.
 - **Findings remediation:** stale status reconciliation; atomic collision-safe physical-session creation; full application-source/build-input and frontend-artifact provenance; and a current-launcher `-PrepareOnly` run with independently re-hashed manifest are implemented on PR #5. The rows below preserve earlier check-point records as historical context; where their branch/HEAD wording conflicts with this dated section, this section describes the current release baseline.
-- PR #5 is open as a draft at `8389e6f`; exact-head push run [#108](https://github.com/Joshanihub/SAYT/actions/runs/50504959641) and PR run [#109](https://github.com/Joshanihub/SAYT/actions/runs/50504963980) both failed the Windows provenance assertion while Ubuntu and macOS passed. The diagnostics show Git sees the modified crate file but the build-root filter truncates repository roots on Windows. A fix that normalizes provider paths and derives contained relative paths now passes the local provenance suite; it is not yet committed or pushed. No merge, executable launch, physical playback, or M1 acceptance is claimed.
+- PR #5 remains a draft. Commit `1967742339c96e20ec47a125327eefb43e100dc4` contains the Windows provenance path fix and extended-length regression coverage. Exact-head push run [#110](https://github.com/Joshanihub/SAYT/actions/runs/50506852077) and exact-head PR run [#111](https://github.com/Joshanihub/SAYT/actions/runs/50506856867) both passed on Windows, macOS, and Ubuntu. No merge, executable launch, physical playback, or M1 acceptance is claimed.
 
 ## Private Windows alpha package — 2026-12-19
 
