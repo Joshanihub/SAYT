@@ -2,10 +2,34 @@
 
 **Status:** ACTIVE; M1 acceptance incomplete<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-17<br>
-**Version:** 0.3.51
+**Date:** 2026-12-19<br>
+**Version:** 0.3.55
 
 This file records reproduced evidence separately from historical agent reports. Remote `main` is `d6780168511f4bbc90106fafad125de6b56693d1`, the normal merge commit for PR #3. The consolidated branch head `1c95f695b8a1849656e5a50bbca9dc0c1333f814` passed exact-head push run [CI #88](https://github.com/Joshanihub/SAYT/actions/runs/49937968519) on Windows, macOS, and Ubuntu; duplicate PR-event run [CI #89](https://github.com/Joshanihub/SAYT/actions/runs/49937979008) also passed. PR #1 and PR #2 are closed as superseded and unmerged, with their branches and history preserved. Earlier M1 and DJ branch results below remain historical evidence; they do not replace current consolidated-head verification.
+
+## Private Windows alpha package and exact-head CI — 2026-12-19
+
+The portable package below was built from clean source commit `546bb75d887c496518fae250c8c3d248aa12c9ce`. Exact-head push run [CI #106](https://github.com/Joshanihub/SAYT/actions/runs/50503173396) and PR run [CI #107](https://github.com/Joshanihub/SAYT/actions/runs/50503180035) failed the Windows build-provenance assertion; Ubuntu and macOS passed. Changing the fixture from `{ 2 }` to `{ 200 }` did not resolve the failure. At draft PR head `8389e6f`, push run [CI #108](https://github.com/Joshanihub/SAYT/actions/runs/50504959641) and PR run [CI #109](https://github.com/Joshanihub/SAYT/actions/runs/50504963980) also failed on Windows, with Ubuntu and macOS passing. Their annotations show Git reporting `crates/sayt-dsp/src/lib.rs` as modified, while build roots were shortened to paths such as `ory/crates/sayt-dsp`; the filter therefore reported no dirty build inputs. Commit `1967742339c96e20ec47a125327eefb43e100dc4` normalizes the resolved Windows provider path and derives build-root-relative paths through a containment check instead of a string-length slice. The updated Windows provenance suite passes locally, including extended-length root coverage. Exact-head push run [CI #110](https://github.com/Joshanihub/SAYT/actions/runs/50506852077) and exact-head PR run [CI #111](https://github.com/Joshanihub/SAYT/actions/runs/50506856867) both passed on Windows, macOS, and Ubuntu. PR #5 remains unmerged.
+
+An independent read-only review of head `5886a8f` found that `launch_physical_session.ps1` recorded a nonzero SAYT process exit but still returned success. The local correction calls `Assert-SaytProcessExitCode` only after writing `processExitCode` and `finishedAtUtc` to the session record. A nonzero exit now raises a terminating error, which preserves the launcher failure log and makes the `.cmd` wrapper return failure. The Windows regression starts `cmd.exe /d /c exit 7`, confirms exit code 7, and verifies that the shared guard rejects it. The Windows PowerShell provenance suite passed. Local checks also passed: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo check --workspace --all-targets --locked`, `corepack pnpm format:check`, `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test` (118 tests), `corepack pnpm build`, and `py -3 -m unittest discover -s tools/audio-validation/tests -v` (53 tests; two symlink-permission skips). This correction and its documentation are not yet committed or pushed; a fresh independent review and exact-head push/PR CI remain pending.
+
+The isolated portable Windows x64 package was built from that clean source head with:
+
+```powershell
+powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools/audio-validation/package_windows_alpha.ps1
+```
+
+The build completed TypeScript checking, the Vite production build, and an optimized x64 MSVC Tauri build. Its package manifest and fixture checks passed. `BUILD-INFO.json` records `gitHeadSha` `546bb75d887c496518fae250c8c3d248aa12c9ce`, `workingTreeDirty` false, no dirty build inputs, identifier `org.sayt.desktop.alpha`, target `x86_64-pc-windows-msvc`, and `fixturesVerified` `ALL CHECKS PASSED`. The source-tree hash is `df094cd2964e6258af9439f04f0f669266c15bb3856cf00edac930a3ef1d9b16`; the fixture manifest SHA-256 is `1fa8f84e47c17f6fc017f99d5023ac8ce4c683b400be788be98c5e6e586a4701`.
+
+The Windows provenance regression suite passed with:
+
+```powershell
+powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tools/audio-validation/tests/test_build_provenance.ps1
+```
+
+An independent Python 3.14 verifier confirmed all 16 package-manifest file hashes, the ZIP CRC and entry set, the executable hash, clean-head metadata, successful fixtures, and the archive SHA-256. The ZIP is `%LOCALAPPDATA%\SAYT\releases\SAYT-Windows-Alpha-0.1.0-546bb75d887c.zip`; its SHA-256 is `b6a8ff010cc52b209c8023230c3228d6b510b51f526fae244ff476fd79da1711`. `SAYT.exe` SHA-256 is `1ee64297b908cef3931a8945882e09173e3a0bbff12177494afc5d31fdbed00e`.
+
+The package has not been launched or walked through in this evidence record. These build and archive checks do not establish physical playback, device-loss recovery, founder acceptance, or production readiness.
 
 ## Consolidated branch exact-head CI and PR merge — 2026-12-17
 

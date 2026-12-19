@@ -75,6 +75,14 @@ jobs:
           python3 -m unittest discover -s tools/font-assets/tests -v
           python3 tools/font-assets/verify_assets.py
 
+      - name: Run Windows audio-validation unit tests
+        if: runner.os == 'Windows'
+        run: py -3 -m unittest discover -s tools/audio-validation/tests -v
+
+      - name: Run Windows build provenance tests
+        if: runner.os == 'Windows'
+        run: powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tools/audio-validation/tests/test_build_provenance.ps1
+
       - name: Audit Rust dependency policy and advisories
         run: |
           cargo deny check --hide-inclusion-graph bans licenses sources

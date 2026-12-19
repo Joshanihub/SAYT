@@ -1,8 +1,8 @@
 # SAYT
 
-SAYT is an open, local-first music workstation. The first product target is a reliable desktop DJ application, with library migration and playlist bridging as the initial differentiator.
+SAYT is a local-first music workstation in development. The first product target is a reliable desktop DJ application, with library migration and playlist bridging as the initial differentiator.
 
-**Project status:** Milestone 1 is in progress. The source implements local PCM WAV loading, two transport decks, gain and three-band controls, crossfader mixing, metering, device enumeration, and an OS audio-output path. The owner reports that the core Windows playback and control checks passed; failure-path details and independent hardware reproduction remain open. Build and automated-check results are in [`docs/M1_REPORT.md`](docs/M1_REPORT.md); current scope and gates are in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+**Project status:** M1 remains in progress. A private Windows x64 alpha is being delivered from the implementation on `main` for founder evaluation; it does not establish physical playback, M1 acceptance, or production readiness. Current alpha features, limits, and first-run steps are in [`docs/alpha/WINDOWS_ALPHA.md`](docs/alpha/WINDOWS_ALPHA.md). Build and acceptance evidence is in [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md), [`docs/M1_REPORT.md`](docs/M1_REPORT.md), and [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Principles
 

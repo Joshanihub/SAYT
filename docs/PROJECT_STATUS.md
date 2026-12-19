@@ -2,17 +2,33 @@
 
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-17<br>
-**Version:** 0.4.66
+**Date:** 2026-12-19<br>
+**Version:** 0.4.76
 
-## Phase A exact-head CI checkpoint
+## Current delivery state — private Windows alpha
+
+- The current release baseline is the fetched `origin/main` tree at `b7a485ee07b2b3de5ac7abaf179a3c42b32e67d1`. The alpha worktree is `C:\Users\amani\.codex\worktrees\sayt-first-alpha\SAYT` on `codex/sayt-first-alpha`; the canonical checkout `C:\Dev\SAYT` remains on `codex/sayt-consolidated`, and its pre-existing owner edits are preserved in place and separately snapshotted. The integration branch contains no production application changes absent from `main`; its only unique application-path change is an additional frontend regression test.
+- The delivery target is a private Windows x64 build of the existing local two-deck application. It uses the isolated Tauri identifier `org.sayt.desktop.alpha`, so its catalog and WebView data cannot collide with a normal SAYT profile. It is not M1 acceptance or a production release. The configured Tauri bundle is disabled, so delivery is a portable package with build provenance and generated synthetic WAVs, not an MSI/NSIS installer. A package was built from clean source commit `546bb75d887c496518fae250c8c3d248aa12c9ce`; package integrity evidence is recorded below and in [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md). Executable launch and stopped-deck catalog/load walkthrough remain pending.
+- **Implemented in source:** native local file/folder selection, the local catalog, WAV deck loading, independent two-deck transport, per-deck gain and three-band EQ, master gain/crossfader/metering, hot cues and bounded manual loops, output-device selection/status, local preparation annotations, and the honest Studio shell connected to real M1 master state. Professional multitrack routing, projects/arrangement engine, controller support, streaming, cloud/accounts, recording, plugins, and mobile remain unavailable.
+- **Evidence boundary:** automated checks establish software behavior. A Windows executable launch and stopped-deck catalog/load walk-through will be reported only after this exact alpha binary is exercised. Physical audibility, mixer sound, device-loss recovery, gig reliability, exact viewport acceptance, macOS/Linux hardware playback, M1 acceptance, and production readiness remain open until the named evidence exists.
+- **Findings remediation:** stale status reconciliation; atomic collision-safe physical-session creation; full application-source/build-input and frontend-artifact provenance; and a current-launcher `-PrepareOnly` run with independently re-hashed manifest are implemented on PR #5. The rows below preserve earlier check-point records as historical context; where their branch/HEAD wording conflicts with this dated section, this section describes the current release baseline.
+- PR #5 remains a draft. Commit `1967742339c96e20ec47a125327eefb43e100dc4` passed exact-head push run [#110](https://github.com/Joshanihub/SAYT/actions/runs/50506852077) and PR run [#111](https://github.com/Joshanihub/SAYT/actions/runs/50506856867) on all three platforms. An independent read-only review found that the physical-session launcher marked a nonzero SAYT exit successful. The local fix now rejects nonzero child exits after recording the exit code, retains failure diagnostics, and has a Windows regression that runs a child exiting with code 7. Local verification passed; this fix is not yet committed or on the remote PR head. No merge, executable launch, physical playback, or M1 acceptance is claimed.
+
+## Private Windows alpha package — 2026-12-19
+
+- PR [#5](https://github.com/Joshanihub/SAYT/pull/5) contains the isolated Windows alpha packaging and provenance work. The package source was clean commit `546bb75d887c496518fae250c8c3d248aa12c9ce`; push run [#106](https://github.com/Joshanihub/SAYT/actions/runs/50503173396) and PR run [#107](https://github.com/Joshanihub/SAYT/actions/runs/50503180035) failed the Windows provenance assertion, while Ubuntu and macOS passed. The branch later advanced for test diagnostics; its current remote head is recorded above.
+- The portable x64 ZIP was built from that exact clean source head. `BUILD-INFO.json` records the isolated identifier `org.sayt.desktop.alpha`, x64 MSVC target, clean working tree, and successful generated-fixture checks. The ZIP SHA-256 is `b6a8ff010cc52b209c8023230c3228d6b510b51f526fae244ff476fd79da1711`; `SAYT.exe` SHA-256 is `1ee64297b908cef3931a8945882e09173e3a0bbff12177494afc5d31fdbed00e`.
+- Local checks: `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tools/audio-validation/tests/test_build_provenance.ps1` passed; `powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools/audio-validation/package_windows_alpha.ps1` passed; an independent Python 3.14 verification passed for all 16 manifest file hashes, ZIP CRC and entry set, executable hash, clean-head metadata, fixtures, and archive SHA-256.
+- The archive is at `%LOCALAPPDATA%\SAYT\releases\SAYT-Windows-Alpha-0.1.0-546bb75d887c.zip`. It has not been launched or walked through in this checkpoint. Physical audio behavior, user-device recovery, M1 acceptance, and production readiness remain unverified.
+
+## Historical Phase A exact-head CI checkpoint — 2026-12-17
 
 - The canonical checkout is clean on `codex/sayt-consolidated` at `1c95f695b8a1849656e5a50bbca9dc0c1333f814`; `origin/codex/sayt-consolidated` matches, and `origin/main` is the normal merge commit `d6780168511f4bbc90106fafad125de6b56693d1`.
 - GitHub Actions [CI #88](https://github.com/Joshanihub/SAYT/actions/runs/49937968519) completed successfully for the exact consolidated head; Ubuntu, Windows, and macOS matrix jobs all passed. Duplicate PR-event run [CI #89](https://github.com/Joshanihub/SAYT/actions/runs/49937979008) also completed successfully.
 - PR [#3](https://github.com/Joshanihub/SAYT/pull/3) was merged with a normal merge commit, preserving the consolidated history. Legacy PRs [#1](https://github.com/Joshanihub/SAYT/pull/1) and [#2](https://github.com/Joshanihub/SAYT/pull/2) are closed as superseded and unmerged; their remote branches and history remain preserved.
 - The two redundant paths remain absent and the canonical repository has one registered Git worktree. No M1 hardware or physical-playback claim is changed by this CI result.
 
-## Current verified position — M1 closeout and professional performance controls
+## Historical M1 status details — 2026-12-17
 
 - **Repository consolidation:** The active checkout is `C:\Dev\SAYT` on `codex/sayt-consolidated` at `1c95f695b8a1849656e5a50bbca9dc0c1333f814`; Stitch, DJ, and AudioValidation branch tips are in its history or archive refs, including merge `789dc2f`. Exact-head GitHub Actions [CI #88](https://github.com/Joshanihub/SAYT/actions/runs/49937968519) passed on Windows, macOS, and Ubuntu. Remote `main` contains the normal PR #3 merge commit `d6780168511f4bbc90106fafad125de6b56693d1`; PR #1 and PR #2 are closed as superseded and unmerged. The canonical repository has one registered worktree and both redundant paths are absent. See [`REPOSITORY_CONSOLIDATION.md`](REPOSITORY_CONSOLIDATION.md).
 - **Studio professional workspace foundation:** The implemented Studio route now connects the Stitch-aligned control-room shell to the real M1 Deck A, Deck B, master peak, master level, and crossfader state. The route labels multitrack routing, inserts, per-channel meters, and automation as unavailable; no simulated signal or track data is presented. Frontend checks pass with 118 tests and a production build. This is a workspace foundation, not professional mixing acceptance.
@@ -41,11 +57,11 @@
 - **Other open decisions:** SAYT's project license remains undecided; logo/artwork provenance and BlueOak/GLib advisory review remain open. The locked `rtrb 0.4.1` is outside the affected range in the reviewed RustSec advisory; details are in the dependency inventory. These are not claims that the app is release-ready.
 - Detailed commands, outputs, screenshots boundary, and CI evidence are in [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md); milestone states remain in [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md).
 
-## Current milestone
+## Historical current-milestone snapshot — 2026-12-17
 
 **Screen 02 synthetic-catalog integration and Screen 04 preparation are in progress; M1 owner and hardware acceptance remains open. Clear-state, saved-correction handoff, waveform/grid restore, Reset Grid, and phrase-section add/reject/remove/restart have isolated current-source Windows runtime evidence. The phrase editor was exercised in both the Library inspector and dedicated Preparation route. Narrow captures at 801×632 and 482×832 were outer-window bounds; client dimensions were not measured. A current-source R2 release build launched with a 1440×900 Tauri window configuration and exposed an accessible engine snapshot. During the resumed capture attempt the target window was minimized, screenshot capture showed another foreground window, and a CUA click was rejected before input. The owner asked that the desktop remain untouched, so exact Preparation viewports remain NOT RUN. Owner music and physical playback remain open. The R1 catalog note records an unrelated Downloads phrase entry that was immediately removed; its separate root registration remains. R2 used a distinct app identity and no fixture folder was imported. Exact-head CI #88 passed the consolidated implementation on Windows, macOS, and Ubuntu. The master goal v2.1.0 names `SAYT_MOCHY_INSPIRED_UI_UX_DESIGN_DIRECTION.md` as a required design companion, but that file is absent from this checkout and the supplied attachment set. UI fidelity work remains deferred behind the Screen 04 runtime gate and that missing reference. The consolidated implementation is now present on `main` via merged PR #3; acceptance remains incomplete.**
 
-## Verified baseline before this change
+## Historical verified baseline before the recorded feature work
 
 - Started from `main` at `1d0323799d0a833a40b20cd58b1c79e43a11044b`; the worktree was clean.
 - Created `feat/stitch-m1-dj-workspace`.
@@ -56,7 +72,7 @@
 
 The original Stitch export and extracted references are in `design/reference/`. SHA-256: `E97F43E20EDE4BC3993CFB8E4177BB53C3AF6296C58AEE11E0E1DAA347A4B2F1`. See `docs/DESIGN_IMPLEMENTATION_MAP.md` for per-screen states.
 
-## M1 implementation state
+## Historical M1 implementation state — 2026-12-17
 
 - Existing Rust decoder, CPAL output, two-deck transport, gain/EQ, crossfader, master gain/meter, native asynchronous WAV picker, and output-device commands: retained in source; physical behavior remains unverified here. Device switching now attempts replacement after a pause error and reports previous-stream resume failure. Tauri commands reach the engine through a bounded control-thread actor to satisfy CoreAudio's non-`Send` stream ownership.
 - Shared shell and DJ / Library / Preparation / Settings navigation: Preparation exposes the catalog-backed BPM/waveform slice; Bridge, Studio, and FX/Sampler remain disabled. The current frontend suite has 87 passing tests.
@@ -68,7 +84,7 @@ The original Stitch export and extracted references are in `design/reference/`. 
 - Screen 04 Preparation: partial route implemented with the real catalog, BPM analysis/corrections, saved waveform, Tap BPM, manual 4/4 anchor, and user-authored phrase-section editor. Isolated Windows runtime through both the Library inspector and Preparation route verified adjacent Add/Remove, overlap and duration feedback, waveform/card state, track isolation, and restart restore. A 482×832 outer-window capture showed phrase controls within the visible width; client dimensions were not measured. The R2 current-source release build launched with a 1440×900 Tauri window configuration and accessible empty-deck state, but File Explorer obscured the screenshot. Exact 1440×900, 1280×800, 800×700, and 480×700 phrase-route captures remain NOT RUN. Automatic analysis and representative-music accuracy remain unavailable.
 - Other future screens: Bridge, Studio, and FX/Sampler navigation remains disabled.
 
-## Outstanding exit gates
+## M1 exit gates recorded on 2026-12-17
 
 1. Confirm the latest branch-head cross-platform CI run before M1 acceptance; earlier feature head `3ce4452` passed run #54, while the source fix is covered by the current workflow entry.
 2. Record physical no-device and failed-switch recovery outcomes; automated policy tests cover software paths and the unsupported floating-point WAV was exercised through the Windows native picker, but this does not verify physical output recovery.
@@ -76,6 +92,6 @@ The original Stitch export and extracted references are in `design/reference/`. 
 4. Before a consequential release decision, assess reachability/impact of the six unmaintained Rust crate warnings and `glib` unsoundness notice, review the two BlueOak npm license terms, and complete an SBOM/legal review. Fresh local scan results are recorded in `docs/DEPENDENCIES_AND_LICENSES.md`.
 5. SAYT's project license remains undecided; no license grant is added.
 
-## Next milestone
+## Historical next-step proposal — 2026-12-17
 
 Next: resume the R2 preview when the desktop is available, import only the R2 synthetic-fixture folder through the native picker, and capture the Preparation route at exact 1440×900, 1280×800, 800×700, and 480×700 client sizes. Export captures and compare the narrow result against the committed 480×700 responsive reference. Prior 1282×832, 801×632, and 482×832 observations were outer-window bounds. After this responsive phrase-map slice, continue remaining Screen 04, owner, device, and audio acceptance. Do not infer playback quality, phrase accuracy, or human alignment from generated fixtures and code tests.
