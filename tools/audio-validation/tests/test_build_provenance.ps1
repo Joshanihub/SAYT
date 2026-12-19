@@ -130,7 +130,14 @@ resolver = "2"
     Write-TestFile $testRepository 'crates/sayt-dsp/src/lib.rs' 'pub fn build_input() -> u8 { 200 }'
     $dirtyProvenance = Get-SaytApplicationProvenance -RepositoryRoot $testRepository
     Assert-Equal $dirtyProvenance.workingTreeDirty $true 'Tracked application source edit must mark the working tree dirty.'
-    Assert-Contains @($dirtyProvenance.dirtyBuildInputPaths) 'crates/sayt-dsp/src/lib.rs' 'Tracked crate change must appear in dirty build inputs.'
+    $diagnosticRepositoryRoot = (Resolve-Path -LiteralPath $testRepository).Path.TrimEnd('\')
+    $diagnosticBuildRoots = @(Get-SaytBuildRootRelativePaths -RepositoryRoot $testRepository | ForEach-Object {
+        $_.Substring($diagnosticRepositoryRoot.Length).TrimStart('\').Replace('\', '/')
+    })
+    $diagnosticGitDiffPaths = @(& git -C $testRepository -c core.quotePath=false diff --name-only --no-renames HEAD --)
+    $diagnosticGitStatus = @(& git -C $testRepository status --porcelain=v1 --untracked-files=all)
+    $diagnosticDetails = "Build roots=[$($diagnosticBuildRoots -join ', ')]; Git diff=[$($diagnosticGitDiffPaths -join ', ')]; Git status=[$($diagnosticGitStatus -join ', ')]; reported inputs=[$(@($dirtyProvenance.dirtyBuildInputPaths) -join ', ')]"
+    Assert-Contains @($dirtyProvenance.dirtyBuildInputPaths) 'crates/sayt-dsp/src/lib.rs' "Tracked crate change must appear in dirty build inputs. $diagnosticDetails"
 
     Write-TestFile $testRepository 'apps/desktop/src/new-untracked.tsx' 'export const newInput = true;'
     $untrackedProvenance = Get-SaytApplicationProvenance -RepositoryRoot $testRepository
