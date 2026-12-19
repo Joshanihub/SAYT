@@ -102,7 +102,7 @@ function Get-SaytBuildRootRelativePaths {
         [string]$RepositoryRoot
     )
 
-    $resolvedRoot = ConvertTo-SaytComparableAbsolutePath -Path (Resolve-Path -LiteralPath $RepositoryRoot).Path
+    $resolvedRoot = ConvertTo-SaytComparableAbsolutePath -Path (Resolve-Path -LiteralPath $RepositoryRoot).ProviderPath
     $manifestPath = Join-Path $resolvedRoot 'Cargo.toml'
     if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
         throw "Cargo workspace manifest not found: $manifestPath"
@@ -167,7 +167,7 @@ function Get-SaytBuildInputFiles {
         [string]$RepositoryRoot
     )
 
-    $resolvedRoot = (Resolve-Path -LiteralPath $RepositoryRoot).Path.TrimEnd('\')
+    $resolvedRoot = ConvertTo-SaytComparableAbsolutePath -Path (Resolve-Path -LiteralPath $RepositoryRoot).ProviderPath
     $excludedDirectoryNames = @('.git', 'target', 'node_modules', 'dist', 'coverage', '.turbo', '.next', '.vite', 'gen')
     $files = New-Object 'System.Collections.Generic.List[string]'
     foreach ($inputRoot in (Get-SaytBuildRootRelativePaths -RepositoryRoot $resolvedRoot)) {
@@ -208,7 +208,7 @@ function Get-SaytApplicationSourceTreeHash {
         [string]$RepositoryRoot
     )
 
-    $resolvedRoot = (Resolve-Path -LiteralPath $RepositoryRoot).Path.TrimEnd('\')
+    $resolvedRoot = ConvertTo-SaytComparableAbsolutePath -Path (Resolve-Path -LiteralPath $RepositoryRoot).ProviderPath
     $files = @(Get-SaytBuildInputFiles -RepositoryRoot $resolvedRoot)
     if ($files.Count -eq 0) {
         throw 'No build input files were discovered; refusing to produce an application source hash.'
@@ -216,7 +216,7 @@ function Get-SaytApplicationSourceTreeHash {
 
     $canonicalEntries = New-Object 'System.Collections.Generic.List[string]'
     foreach ($filePath in $files) {
-        $relativePath = $filePath.Substring($resolvedRoot.Length).TrimStart('\').Replace('\', '/')
+        $relativePath = (Get-SaytRepositoryRelativePath -RepositoryRoot $resolvedRoot -Path $filePath).Replace('\', '/')
         $fileHash = Get-SaytSha256 -Path $filePath
         $fileLength = (Get-Item -LiteralPath $filePath).Length
         $canonicalEntries.Add("$relativePath`0$fileLength`0$fileHash`n")
@@ -329,9 +329,9 @@ function Get-SaytApplicationProvenance {
         [string]$RepositoryRoot
     )
 
-    $resolvedRoot = (Resolve-Path -LiteralPath $RepositoryRoot).Path.TrimEnd('\')
+    $resolvedRoot = ConvertTo-SaytComparableAbsolutePath -Path (Resolve-Path -LiteralPath $RepositoryRoot).ProviderPath
     $buildRoots = @(Get-SaytBuildRootRelativePaths -RepositoryRoot $resolvedRoot | ForEach-Object {
-        $_.Substring($resolvedRoot.Length).TrimStart('\')
+        Get-SaytRepositoryRelativePath -RepositoryRoot $resolvedRoot -Path $_
     })
     $gitHeadSha = (& git -C $resolvedRoot rev-parse HEAD).Trim()
     if ($LASTEXITCODE -ne 0 -or $gitHeadSha -notmatch '^[0-9a-fA-F]{40,64}$') {

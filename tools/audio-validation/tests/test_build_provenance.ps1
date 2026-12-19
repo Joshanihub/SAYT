@@ -74,6 +74,10 @@ resolver = "2"
     $normalizedTestRepository = ConvertTo-SaytComparableAbsolutePath -Path $testRepository
     $extendedTestRepository = '\\?\' + $testRepository
     Assert-Equal (ConvertTo-SaytComparableAbsolutePath -Path $extendedTestRepository) $normalizedTestRepository 'Extended-length Windows paths must normalize to the same repository path.'
+    Assert-Equal (Get-SaytApplicationSourceTreeHash -RepositoryRoot $extendedTestRepository) $baselineHash 'Extended-length repository roots must preserve the application source-tree hash.'
+    $extendedCleanProvenance = Get-SaytApplicationProvenance -RepositoryRoot $extendedTestRepository
+    Assert-Equal $extendedCleanProvenance.workingTreeDirty $false 'Extended-length repository roots must preserve clean working-tree detection.'
+    Assert-Equal @($extendedCleanProvenance.dirtyBuildInputPaths).Count 0 'Extended-length repository roots must not invent dirty build inputs.'
     $extendedMemberManifest = '\\?\' + (Join-Path $testRepository 'apps\desktop\src-tauri\Cargo.toml')
     Assert-Equal (Get-SaytRepositoryRelativePath -RepositoryRoot $testRepository -Path $extendedMemberManifest) 'apps\desktop\src-tauri\Cargo.toml' 'Extended-length workspace members inside the repository must remain attributable.'
     Write-TestFile $temporaryRoot 'outside-repository/Cargo.toml' '[package]'
@@ -128,11 +132,11 @@ resolver = "2"
     Assert-Equal @($cleanProvenance.dirtyBuildInputPaths).Count 0 'Clean repository should have no dirty build inputs.'
 
     Write-TestFile $testRepository 'crates/sayt-dsp/src/lib.rs' 'pub fn build_input() -> u8 { 200 }'
-    $dirtyProvenance = Get-SaytApplicationProvenance -RepositoryRoot $testRepository
+    $dirtyProvenance = Get-SaytApplicationProvenance -RepositoryRoot $extendedTestRepository
     Assert-Equal $dirtyProvenance.workingTreeDirty $true 'Tracked application source edit must mark the working tree dirty.'
     $diagnosticRepositoryRoot = (Resolve-Path -LiteralPath $testRepository).Path.TrimEnd('\')
     $diagnosticBuildRoots = @(Get-SaytBuildRootRelativePaths -RepositoryRoot $testRepository | ForEach-Object {
-        $_.Substring($diagnosticRepositoryRoot.Length).TrimStart('\').Replace('\', '/')
+        (Get-SaytRepositoryRelativePath -RepositoryRoot $diagnosticRepositoryRoot -Path $_).Replace('\', '/')
     })
     $diagnosticGitDiffPaths = @(& git -C $testRepository -c core.quotePath=false diff --name-only --no-renames HEAD --)
     $diagnosticGitStatus = @(& git -C $testRepository status --porcelain=v1 --untracked-files=all)
@@ -140,18 +144,18 @@ resolver = "2"
     Assert-Contains @($dirtyProvenance.dirtyBuildInputPaths) 'crates/sayt-dsp/src/lib.rs' "Tracked crate change must appear in dirty build inputs. $diagnosticDetails"
 
     Write-TestFile $testRepository 'apps/desktop/src/new-untracked.tsx' 'export const newInput = true;'
-    $untrackedProvenance = Get-SaytApplicationProvenance -RepositoryRoot $testRepository
+    $untrackedProvenance = Get-SaytApplicationProvenance -RepositoryRoot $extendedTestRepository
     Assert-Contains @($untrackedProvenance.dirtyBuildInputPaths) 'apps/desktop/src/new-untracked.tsx' 'Untracked frontend source must appear in dirty build inputs.'
 
     Write-TestFile $testRepository 'docs/notes.md' 'updated documentation only'
-    $docsOnlyProvenance = Get-SaytApplicationProvenance -RepositoryRoot $testRepository
+    $docsOnlyProvenance = Get-SaytApplicationProvenance -RepositoryRoot $extendedTestRepository
     Assert-Equal $docsOnlyProvenance.workingTreeDirty $true 'Documentation-only edit must mark the working tree dirty.'
     if (@($docsOnlyProvenance.dirtyBuildInputPaths) -contains 'docs/notes.md') {
         throw 'Documentation-only edit must not be reported as an application build input.'
     }
 
     Write-TestFile $testRepository 'apps/desktop/.env.local' 'VITE_ALPHA_MODE=private'
-    $ignoredInputProvenance = Get-SaytApplicationProvenance -RepositoryRoot $testRepository
+    $ignoredInputProvenance = Get-SaytApplicationProvenance -RepositoryRoot $extendedTestRepository
     Assert-Equal $ignoredInputProvenance.workingTreeDirty $true 'Ignored frontend environment input must mark build provenance dirty.'
     Assert-Contains @($ignoredInputProvenance.dirtyBuildInputPaths) 'apps/desktop/.env.local' 'Ignored frontend environment input must appear in dirty build inputs.'
     $ignoredInputHash = $ignoredInputProvenance.applicationSourceTreeHash
