@@ -236,6 +236,20 @@ resolver = "2"
 
     Write-Output 'PASS: source and artifact hashing, dirty input attribution, exclusive directory and package-build reservation, atomic session collision retry, and owner-scoped cleanup.'
 }
+catch {
+    if ($env:GITHUB_ACTIONS -eq 'true') {
+        $failureLine = $_.InvocationInfo.ScriptLineNumber
+        $failureMessage = "$($_.Exception.GetType().FullName): $($_.Exception.Message)"
+        foreach ($privateRoot in @($testRepositoryRoot, $temporaryRoot, $env:TEMP, $env:USERPROFILE)) {
+            if ($privateRoot) {
+                $failureMessage = $failureMessage.Replace($privateRoot, '<path>')
+            }
+        }
+        $failureMessage = $failureMessage.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A').Replace(':', '%3A').Replace(',', '%2C')
+        Write-Output "::error file=tools/audio-validation/tests/test_build_provenance.ps1,line=$failureLine,title=Windows build provenance test failure::$failureMessage"
+    }
+    throw
+}
 finally {
     if (Test-Path -LiteralPath $temporaryRoot -PathType Container) {
         Remove-Item -LiteralPath $temporaryRoot -Recurse -Force
