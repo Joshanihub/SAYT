@@ -127,7 +127,7 @@ resolver = "2"
     Assert-Equal $cleanProvenance.workingTreeDirty $false 'New Git repository should start clean.'
     Assert-Equal @($cleanProvenance.dirtyBuildInputPaths).Count 0 'Clean repository should have no dirty build inputs.'
 
-    Write-TestFile $testRepository 'crates/sayt-dsp/src/lib.rs' 'pub fn build_input() -> u8 { 2 }'
+    Write-TestFile $testRepository 'crates/sayt-dsp/src/lib.rs' 'pub fn build_input() -> u8 { 200 }'
     $dirtyProvenance = Get-SaytApplicationProvenance -RepositoryRoot $testRepository
     Assert-Equal $dirtyProvenance.workingTreeDirty $true 'Tracked application source edit must mark the working tree dirty.'
     Assert-Contains @($dirtyProvenance.dirtyBuildInputPaths) 'crates/sayt-dsp/src/lib.rs' 'Tracked crate change must appear in dirty build inputs.'
