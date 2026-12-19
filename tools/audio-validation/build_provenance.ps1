@@ -50,6 +50,20 @@ function Get-SaytSha256 {
     }
 }
 
+function Assert-SaytProcessExitCode {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$ProcessName,
+        [Parameter(Mandatory = $true)]
+        [int]$ExitCode
+    )
+
+    if ($ExitCode -ne 0) {
+        throw [System.InvalidOperationException]::new("$ProcessName exited with code $ExitCode.")
+    }
+}
+
 function ConvertTo-SaytComparableAbsolutePath {
     [CmdletBinding()]
     param(

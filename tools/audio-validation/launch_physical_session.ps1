@@ -153,6 +153,7 @@ try {
     $metadata.processExitCode = $process.ExitCode
     $metadata.finishedAtUtc = [DateTime]::UtcNow.ToString('o')
     $metadata | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $metadataPath -Encoding utf8
+    Assert-SaytProcessExitCode -ProcessName 'SAYT' -ExitCode $metadata.processExitCode
     $sessionSucceeded = $true
     Write-Output "Physical acceptance session completed: $sessionRoot"
     Write-Output "Process exit code: $($metadata.processExitCode)"

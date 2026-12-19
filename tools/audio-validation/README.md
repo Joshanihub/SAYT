@@ -97,8 +97,9 @@ to create a fresh session and open the standalone release app. The launcher
 verifies a new fixture set before opening SAYT. Each session gets an
 UTC-timestamp-and-GUID directory reserved with an exclusive file create, so
 parallel launches cannot share fixture or log files. Failed partial sessions
-retain their launcher-error log. Cleanup removes only an empty session directory
-with the matching owner marker; foreign entries are preserved.
+retain their launcher-error log, and a nonzero SAYT exit is returned as a
+launcher failure. Cleanup removes only an empty session directory with the
+matching owner marker; foreign entries are preserved.
 
 The `session.json` file records the current Git head, deterministic hash of
 Cargo workspace and desktop build inputs, overall working-tree dirtiness,

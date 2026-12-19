@@ -61,6 +61,31 @@ resolver = "2"
     Write-TestFile $testRepository 'apps/desktop/node_modules/ignored.js' 'generated dependency tree'
     Write-TestFile $testRepository 'target/ignored.rs' 'generated build output'
 
+    $failedProcessLogs = Join-Path $temporaryRoot 'failed-process-logs'
+    [System.IO.Directory]::CreateDirectory($failedProcessLogs) | Out-Null
+    $commandPrompt = (Get-Command cmd.exe -ErrorAction Stop).Source
+    $failedChildProcess = Start-Process `
+        -FilePath $commandPrompt `
+        -ArgumentList @('/d', '/c', 'exit 7') `
+        -PassThru `
+        -Wait `
+        -NoNewWindow `
+        -RedirectStandardOutput (Join-Path $failedProcessLogs 'stdout.txt') `
+        -RedirectStandardError (Join-Path $failedProcessLogs 'stderr.txt')
+    Assert-Equal $failedChildProcess.ExitCode 7 'The child-process failure fixture must exit nonzero.'
+    $nonzeroProcessRejected = $false
+    try {
+        Assert-SaytProcessExitCode -ProcessName 'SAYT test child' -ExitCode $failedChildProcess.ExitCode
+    }
+    catch [System.InvalidOperationException] {
+        $nonzeroProcessRejected = $true
+        if ($_.Exception.Message -notlike '*SAYT test child exited with code 7*') {
+            throw "Nonzero child-process error was not actionable: $($_.Exception.Message)"
+        }
+    }
+    Assert-Equal $nonzeroProcessRejected $true 'A nonzero child-process exit must be reported as a launcher failure.'
+    Assert-SaytProcessExitCode -ProcessName 'SAYT test child' -ExitCode 0
+
     & git -C $testRepository init --quiet
     if ($LASTEXITCODE -ne 0) { throw 'Could not initialize temporary Git repository.' }
     & git -C $testRepository config user.name 'SAYT Build Provenance Test'
@@ -260,7 +285,7 @@ resolver = "2"
     Assert-Equal $cleanupRefused $true 'Cleanup must refuse a mismatched ownership marker.'
     Assert-Equal (Test-Path -LiteralPath $foreignReservation.SessionRoot -PathType Container) $true 'Mismatched ownership directory must remain intact.'
 
-    Write-Output 'PASS: source and artifact hashing, dirty input attribution, exclusive directory and package-build reservation, atomic session collision retry, and owner-scoped cleanup.'
+    Write-Output 'PASS: source and artifact hashing, dirty input attribution, nonzero child-process rejection, exclusive directory and package-build reservation, atomic session collision retry, and owner-scoped cleanup.'
 }
 catch {
     if ($env:GITHUB_ACTIONS -eq 'true') {
