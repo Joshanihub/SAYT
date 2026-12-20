@@ -3,9 +3,14 @@
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20<br>
-**Version:** 0.4.87
+**Version:** 0.4.88
 
 The controlling execution mandate is [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md`](SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md) (SHA-256 `9ecc53cb9009bb2cba656c7ead95e57635f7b88b01ff3c971d7fa5dc314d1f8b`). Product scope, architecture and design intent remain grounded in the aligned [Master Implementation Guide](SAYT_CODEX_MASTER_IMPLEMENTATION_GUIDE.md) v2.1.4 and [Mochy-Inspired UI/UX Design Direction](SAYT_MOCHY_INSPIRED_UI_UX_DESIGN_DIRECTION.md) v1.0.3.
+
+## Current delivery state — M1 stabilization
+
+- Live `origin/main` is merge commit `99607c628fa457163243f2b12d06b7de56222891` for PR #10. Exact-head push and PR checks #140 and #141 passed on Windows, macOS, and Ubuntu; post-merge main check [#142](https://github.com/Joshanihub/SAYT/actions/runs/50666750104) also passed on all three platforms. PR #10's hardware and founder acceptance gates remain open.
+- The current follow-up makes a selected non-default device ID visibly “not listed” after successful device enumeration, with an actionable refresh/selection message. Loading, enumeration failure, an explicitly selected system default, and engine-reported output errors retain distinct precedence. Full local Rust and frontend checks pass, including 117 Rust and 119 frontend tests; exact-head CI for this follow-up remains pending.
 
 ## Current delivery state — private Windows alpha
 
@@ -16,6 +21,7 @@ The controlling execution mandate is [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATI
 - **Findings remediation:** stale status reconciliation; atomic collision-safe physical-session creation; full application-source/build-input and frontend-artifact provenance; and a current-launcher `-PrepareOnly` run with independently re-hashed manifest are implemented on PR #5. The rows below preserve earlier check-point records as historical context; where their branch/HEAD wording conflicts with this dated section, this section describes the current release baseline.
 - PR [#5](https://github.com/Joshanihub/SAYT/pull/5) was merged normally as `c12111948694ca0b36357901f81f44b3db2bb175`. Exact-head push run [#120](https://github.com/Joshanihub/SAYT/actions/runs/50624564420) passed on Windows, macOS, and Ubuntu. Its final PR-head checks are push run [#118](https://github.com/Joshanihub/SAYT/actions/runs/50622311116) and PR run [#119](https://github.com/Joshanihub/SAYT/actions/runs/50622315590), both green on all three platforms.
 - PR [#6](https://github.com/Joshanihub/SAYT/pull/6) at final head `11dfb0948f022c8eced5f7f804b6438c508f50c0` passed exact-head push run [#124](https://github.com/Joshanihub/SAYT/actions/runs/50629705718) and PR run [#125](https://github.com/Joshanihub/SAYT/actions/runs/50629709264), then merged normally as `77bc74ca82cb2bb92461917e76c669e7a2117daf`. Post-merge main push run [#126](https://github.com/Joshanihub/SAYT/actions/runs/50632005849) passed on Windows, macOS, and Ubuntu. An independent read-only Codex review approved with notes; no GitHub review was submitted. Physical playback and founder M1 acceptance remain open.
+- PR [#10](https://github.com/Joshanihub/SAYT/pull/10) at exact head `d7e851f05dd159d6a879ef1dcb0388596bb0579b` passed push check [#140](https://github.com/Joshanihub/SAYT/actions/runs/50664769940) and PR check [#141](https://github.com/Joshanihub/SAYT/actions/runs/50664834478) on all three platforms, then merged normally as `99607c628fa457163243f2b12d06b7de56222891`. Post-merge main check [#142](https://github.com/Joshanihub/SAYT/actions/runs/50666750104) passed on Windows, macOS, and Ubuntu. The separate UI stale-device follow-up is in progress.
 
 ## M1 stabilization and private alpha refresh — 2026-12-20
 
@@ -25,7 +31,7 @@ The controlling execution mandate is [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATI
 - The alpha packager completed frontend typecheck, Vite production build, optimized x64 MSVC Tauri build, and generated fixture verification from clean merge commit `77bc74ca82cb2bb92461917e76c669e7a2117daf`. `BUILD-INFO.json` records Rust 1.100.0, Node 24.16.0, pnpm 12.23.0, isolated identity `org.sayt.desktop.alpha`, and `ALL CHECKS PASSED` fixtures. Node 24.16.0 satisfies the root package engine range but differs from `.node-version` 24.22.3; this package was not produced with the repository's exact Node version.
 - Archive: `%LOCALAPPDATA%\SAYT\releases\SAYT-Windows-Alpha-0.1.0-77bc74ca82cb.zip`. An independent verifier checked all 16 payload manifest hashes, ZIP CRC, executable hash against build info, clean source identity, fixture result, and adjacent archive checksum. ZIP SHA-256: `413e4a52e31b8092b82d901f0825e017f9af050c9500216f3c4ccdb84268e6b2`; executable SHA-256: `c5eb65b64216d07863c94c5b266ae61dc4d7f5f226b8aca132b4c337ea2e969e`.
 - The package was not launched. No runtime walkthrough, physical playback, device recovery, exact viewport acceptance, or founder M1 acceptance is claimed. The owner-run M1 checklist remains the hardware acceptance gate; Phase 1 software/package/runtime work continues, and M2 remains gated on owner M1 acceptance.
-- **Current M1 source work:** CPAL output selection now uses stable device IDs, numeric PCM output conversion, and a regression for reordered enumeration. Local verification passes 117 Rust workspace tests, strict all-target Clippy, locked all-target check, 118 frontend tests, frontend lint/typecheck/format, and production build; exact-head PR CI and physical endpoint/reconnection checks remain pending. No alpha app was launched.
+- **Current M1 source work:** PR #10 delivered stable CPAL IDs and numeric PCM conversion. The active follow-up adds visible stale selected-ID state after successful enumeration. The focused `App.test.tsx` suite passes 39 tests; full local Rust/frontend checks also pass. Exact-head CI, physical endpoint/reconnection checks, and founder acceptance remain open. No alpha app was launched.
 
 ## Private Windows alpha package — 2026-12-19
 
