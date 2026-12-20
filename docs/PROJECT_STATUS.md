@@ -3,7 +3,9 @@
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20<br>
-**Version:** 0.4.82
+**Version:** 0.4.83
+
+The controlling execution mandate is [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md`](SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md) (SHA-256 `9ecc53cb9009bb2cba656c7ead95e57635f7b88b01ff3c971d7fa5dc314d1f8b`). Product scope, architecture and design intent remain grounded in the amended [Master Implementation Guide](SAYT_CODEX_MASTER_IMPLEMENTATION_GUIDE.md) v2.1.1 and [Mochy-Inspired UI/UX Design Direction](SAYT_MOCHY_INSPIRED_UI_UX_DESIGN_DIRECTION.md) v1.0.1.
 
 ## Current delivery state — private Windows alpha
 
