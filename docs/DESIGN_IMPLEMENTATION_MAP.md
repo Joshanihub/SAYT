@@ -2,21 +2,21 @@
 
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-17<br>
-**Version:** 0.2.24
+**Date:** 2026-12-20<br>
+**Version:** 0.2.25
 
-This maps every screen in the supplied Stitch archive to the current product boundary. The task handoff identifies the designs as founder-approved; that provenance is recorded here without implying that the Stitch prototype or every screen's behavior was independently re-tested. Prototype simulations are reference material, not evidence of working SAYT features. Surface authority follows the master guide §2.1. Hex values below are Stitch references/current implementation facts. Routine token reconciliation is delegated to Codex: sample the original PNGs, record the semantic mapping and runtime evidence, and retain founder final product acceptance. Escalate a material change to accepted SAYT brand meaning.
+This maps every screen in the supplied Stitch archive to the current product boundary. The task handoff identifies the designs as founder-approved; that provenance is recorded here without implying that the Stitch prototype or every screen's behavior was independently re-tested. Prototype simulations are reference material, not evidence of working SAYT features. Surface authority follows the master guide §2.1. Hex values below are Stitch references/current implementation facts. Routine token reconciliation is delegated to Codex: sample the original PNGs, record the semantic mapping and runtime evidence, and retain founder final product acceptance. Escalate a material change to accepted SAYT brand meaning. Clean-room Mochy observations and the local source audit are recorded in [`MOCHY_REFERENCE_RESEARCH.md`](MOCHY_REFERENCE_RESEARCH.md) and [`DESIGN_AUDIT_MOCHY.md`](DESIGN_AUDIT_MOCHY.md).
 
 ## Shared visual system and shell
 
-| Design element                                   | Reference                                                                      | Current implementation                                                                                                                                                                                                                                                            |
-| ------------------------------------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Canvas / primary / secondary / elevated surfaces | `#08090B` / `#111318` / `#191D23` / `#242830`                                  | CSS tokens in `apps/desktop/src/styles.css`.                                                                                                                                                                                                                                      |
-| Deck A / Deck B signals                          | Signal Lime `#C7F36B` / Ice Cyan `#38BDF8`                                     | Used for deck identity, waveform, transport, and crate accents.                                                                                                                                                                                                                   |
-| Text / warning                                   | Neutral text ramp / coral `#F43F5E` / amber `#FB923C` (provisional references) | Current CSS values are applied to text, errors, and actual master-meter presentation; they remain provisional until original-PNG sampling and runtime reconciliation are recorded.                                                                                                |
-| Typography                                       | Space Grotesk, Inter, JetBrains Mono                                           | 16 local variable text-font subsets and the 66-ligature Material Symbols subset are loaded via `fonts.css`; build manifest records sources and hashes. The corrected Windows render showed the roles/icons at a 1280×800 client viewport; matched Stitch comparison remains open. |
-| Application shell                                | Dense desktop header, navigation, engine and device status                     | DJ, Library, Preparation, Studio, and Settings routes work in source. Bridge and FX/Sampler remain disabled with an explanation.                                                                                                                                                  |
-| Responsive layout                                | Desktop 1440×900, compact 1280, narrow stacked layout                          | The current Windows Tauri window rendered at a 1280×800 client viewport. 1440×900 and narrow captures, plus matched Stitch comparisons at all target sizes, remain NOT RUN.                                                                                                       |
+| Design element                                   | Reference                                                                       | Current implementation                                                                                                                                                                                                                                                            |
+| ------------------------------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Canvas / primary / secondary / elevated surfaces | `#08090B` / `#111318` / `#191D23` / `#242830`                                   | CSS tokens in `apps/desktop/src/styles.css`.                                                                                                                                                                                                                                      |
+| Deck A / Deck B signals                          | Signal Lime `#C7F36B` / Ice Cyan `#38BDF8`                                      | Used for deck identity, waveform, transport, and crate accents.                                                                                                                                                                                                                   |
+| Text / warning                                   | Neutral text ramp / coral `#F43F5E` / amber `#FB923C` (provisional references)  | Current CSS values are applied to text, errors, and actual master-meter presentation; they remain provisional until original-PNG sampling and runtime reconciliation are recorded.                                                                                                |
+| Typography                                       | Space Grotesk, Inter, JetBrains Mono                                            | 16 local variable text-font subsets and the 66-ligature Material Symbols subset are loaded via `fonts.css`; build manifest records sources and hashes. The corrected Windows render showed the roles/icons at a 1280×800 client viewport; matched Stitch comparison remains open. |
+| Application shell                                | Persistent workspace navigation, current-page context, engine and device status | A left workspace rail links the implemented DJ, Library, Preparation, Studio, and Settings routes. Bridge and FX/Sampler have no inert navigation controls; their accepted dependencies remain deferred. Searchable Settings exposes only Audio & devices and Keyboard shortcuts. |
+| Responsive layout                                | Desktop 1440×900, compact 1280, narrow stacked layout                           | The current Windows Tauri window rendered at a 1280×800 client viewport. 1440×900 and narrow captures, plus matched Stitch comparisons at all target sizes, remain NOT RUN.                                                                                                       |
 
 ## Screen-by-screen implementation record
 
@@ -27,8 +27,9 @@ This maps every screen in the supplied Stitch archive to the current product bou
 - **Required frontend:** Brand, implemented navigation, engine status, output-device selector, status bar, and responsive layout.
 - **Required backend:** Engine snapshot and device enumeration/selection.
 - **Current source:** `AppShell` in `apps/desktop/src/App.tsx`; CSS in `apps/desktop/src/styles.css`; `AudioService` in `apps/desktop/src-tauri/src/audio_service.rs`.
-- **Verification:** Design complete: yes. Design approved: yes, per supplied handoff. Prototype interaction complete: not verified; prototype specification contains simulated interactions. Implemented in source: yes. Automated: shell/future-navigation render assertion and output-device selector callback in `App.test.tsx` (21 tests passed). Running desktop: DJ workspace rendered at a 1280×800 client viewport. Physical hardware: not applicable to shell.
-- **Manual requirements / limitations:** Exercise navigation and device selection in the running desktop app; verify compact/narrow sizes. Device operations still need physical output-device verification.
+- **Current source:** `AppShell` and `SettingsWorkspace` in `apps/desktop/src/App.tsx`; `settingsSearch.ts`; CSS in `apps/desktop/src/styles.css`; audio commands remain in `AudioService`.
+- **Verification:** The redesigned shell and searchable Settings are implemented in source. Local format, lint, typecheck, 133 frontend tests, and production build pass. The packaged Windows runtime check for this new slice is pending; the earlier 1280×800 observation is historical and does not verify this layout. No matched Stitch visual or accessibility acceptance is claimed.
+- **Manual requirements / limitations:** Exercise all five routes, keyboard navigation, output selection, Settings search/no-results and shortcuts in the packaged app at desktop and narrow client sizes. Device operations still need physical output-device verification.
 
 ### Screen 01 — SAYT DJ Main Performance Workspace
 
@@ -46,10 +47,12 @@ This maps every screen in the supplied Stitch archive to the current product bou
 - **Workspace / target:** Local music library; the empty state has been replaced by a functional, persistent catalog workspace. This advances Screen 02 independently; it does not close M1 physical audio acceptance.
 - **Required frontend:** Preserve the reference's left navigation/collection rail, central searchable table, and right track inspector, with honest empty/loading/error/scan states. Supplied example tracks, counts, analysis values, and artwork are not production data.
 - **Required backend:** Native folder selection, recursive no-symlink scanner, app-local SQLite catalog, metadata and selected-track artwork reads, search/sort/filter/paging, collections, missing-file recovery, backup, and deck routing through the current engine.
-- **Current source:** `apps/desktop/src/MusicLibrary.tsx` and `library.css`; app integration in `App.tsx`; Tauri commands in `apps/desktop/src-tauri/src/lib.rs`; storage/scanning in `crates/sayt-library`. Storage choice is recorded in [ADR-008](DECISIONS/ADR-008-local-music-catalog.md).
+- **Current source:** `apps/desktop/src/MusicLibrary.tsx` and `library.css` provide a new Browse-first table, with real catalog filtering, collection selection, sorting, paging, and deck-load actions. The existing Manager remains available and the Preparation route keeps its focused manager/analysis layout. Tauri commands in `apps/desktop/src-tauri/src/lib.rs` and storage/scanning in `crates/sayt-library` are unchanged. Storage choice is recorded in [ADR-008](DECISIONS/ADR-008-local-music-catalog.md).
 - **Verification:** Automated: 29 catalog tests (including BPM, waveform persistence and malformed-record cases, and the 10,000-row paged-search case), 81 frontend tests, 14 Tauri actor/progress tests, 61 engine tests, Rust format/Clippy/locked check. In the isolated Windows Tauri release app at 1282×832, the synthetic test roots and tracks appeared; Deck A accepted Blue Hour (0:02, 44.1 kHz, 2 ch), Deck B accepted Glass Lines (0:04, 48 kHz, 2 ch), and the app restored both roots and the two-item playlist order (Glass Lines, Blue Hour) after restart. A UI runtime check found and source fixed the Deck A button's global CSS grid-area collision. These checks used synthetic temporary files, not personal music, and did not start playback. Owner-selected folder import, physical audio, 1440×900/narrow layout, and missing/moved/permission failure-path runtime cases remain open. Waveform source commit `c10f145` is pushed; exact-head CI [run #64](https://github.com/Joshanihub/SAYT/actions/runs/46070675592) passed all three matrix jobs.
 - **Manual requirements / limitations:** Owner must choose a genuine music folder in the running app, search a real track, save a crate/playlist, load one accepted WAV into each deck, then restart and confirm catalog/collection restoration. The current deck decoder supports only validated integer PCM WAV; MP3/FLAC/AIFF and other recognized containers are metadata-indexed but not loadable. BPM analysis/correction is also available from the focused Preparation route. Artwork is read from the selected source file on demand and is not copied into the audio or uploaded.
 - **Operator guide:** [`music-library-runbook.md`](music-library-runbook.md) documents local data, format limits, safe scanning, backup, and recovery.
+
+The Browse-first presentation is a new UI slice and has not yet been exercised in the packaged Tauri application. The catalog runtime evidence above applies to the earlier Manager and engine-backed flows, not this new presentation or its responsive layout.
 
 ### Screen 03 — Playlist & Collection Bridge
 
@@ -57,7 +60,7 @@ This maps every screen in the supplied Stitch archive to the current product bou
 - **Workspace / target:** Collection/import bridge; deferred, target milestone not assigned.
 - **Required frontend:** Collection source selection, mapping/preview, progress, conflict and error states.
 - **Required backend:** Provider authorization, import/export, mapping persistence, and conflict handling; none exists in M1.
-- **Current source:** Navigation is disabled and labelled as unavailable in M1; no bridge screen or provider integration.
+- **Current source:** No Bridge route is exposed in the workspace rail. There is no bridge screen or provider integration; accepted dependency and consent decisions remain open.
 - **Verification:** Design complete/approved: yes, per supplied handoff. Prototype interaction complete: not verified. Source implementation: deferred. Automated/runtime/physical verification: N/A. Deferred: yes.
 - **Manual requirements / limitations:** Define supported providers, consent, credentials handling, and conflict policy before implementation. No playlist or account data is accessed.
 
@@ -77,8 +80,8 @@ This maps every screen in the supplied Stitch archive to the current product bou
 - **Workspace / target:** Shared audio settings; M1 limited output controls.
 - **Required frontend:** Device list/selection, discovery loading, empty and enumeration-error states, refresh, output error, retry, and truthful capabilities.
 - **Required backend:** Existing engine device enumeration/selection and output recovery attempt.
-- **Current source:** `AudioSettings`, top-bar selector, and output-error banner in `apps/desktop/src/App.tsx`; `AudioService` forwards device commands to the engine thread. Device discovery is represented as loading, loaded, or error so an empty initial state is not reported as an absent device.
-- **Verification:** Design complete/approved: yes, per supplied handoff. Prototype interaction complete: not verified. Source: limited controls. Automated: component tests cover discovery loading, empty results, enumeration failure, output errors, and refresh/retry handlers. These component tests do not exercise device switching through real Tauri IPC. Running desktop: settings page not inspected. Physical: not verified.
+- **Current source:** `SettingsWorkspace` groups searchable `AudioSettings` and the existing keyboard shortcut editor entry point in `apps/desktop/src/App.tsx`; the header retains the real output-device selector. `AudioService` forwards device commands to the engine thread. Discovery distinguishes loading, loaded, and error states.
+- **Verification:** Existing AudioSettings component coverage still covers discovery loading, empty results, enumeration failure, output errors, and refresh/retry handlers. The new searchable category presentation is source-implemented; the packaged Settings route and real device IPC are not yet runtime-verified. Physical output is not verified.
 - **Manual requirements / limitations:** Test physical-device selection, disconnect/reselect, recovery, and shutdown. Sample-rate, buffer, cue, and latency controls are not exposed and must not be implied.
 
 ### Screen 06 — Appearance & Customisation
@@ -87,7 +90,7 @@ This maps every screen in the supplied Stitch archive to the current product bou
 - **Workspace / target:** Appearance settings; deferred, target milestone not assigned.
 - **Required frontend:** Theme/accent/density preferences, preview, reset, persistence, and accessibility-safe contrast.
 - **Required backend:** Preference persistence and migration; none exists in M1.
-- **Current source:** Navigation is disabled; shared M1 tokens are static.
+- **Current source:** No appearance-settings category or persisted appearance controls exist; shared M1 tokens remain static.
 - **Verification:** Design complete/approved: yes, per supplied handoff. Prototype interaction complete: not verified. Source implementation: deferred. Automated/runtime/physical verification: N/A. Deferred: yes.
 - **Manual requirements / limitations:** Validate contrast, keyboard operation, and persisted settings when scoped. No settings controls or saved preferences currently exist.
 
@@ -97,7 +100,7 @@ This maps every screen in the supplied Stitch archive to the current product bou
 - **Workspace / target:** DJ effects; deferred, target milestone not assigned.
 - **Required frontend:** Effect state, parameter controls, enable/bypass feedback, and safe failure states.
 - **Required backend:** Audio-thread-safe effect graph and bounded parameter commands; none exists in M1.
-- **Current source:** Navigation is disabled; no effects are exposed.
+- **Current source:** No FX route or effect controls are exposed. Effect processing is not implemented.
 - **Verification:** Design complete/approved: yes, per supplied handoff. Prototype interaction complete: not verified. Source implementation: deferred. Automated/runtime/physical verification: N/A. Deferred: yes.
 - **Manual requirements / limitations:** Requires DSP correctness, callback-load/dropout measurements, and physical listening before any effect is called verified.
 
@@ -107,7 +110,7 @@ This maps every screen in the supplied Stitch archive to the current product bou
 - **Workspace / target:** Sampler/remix; deferred, target milestone not assigned.
 - **Required frontend:** Sample slots, trigger/stop state, loading and error feedback.
 - **Required backend:** Bounded sample loading, scheduling, voices and DSP integration; none exists in M1.
-- **Current source:** Navigation is disabled; no sampler behavior is exposed.
+- **Current source:** No Sampler route or controls are exposed. Sampler behavior is not implemented.
 - **Verification:** Design complete/approved: yes, per supplied handoff. Prototype interaction complete: not verified. Source implementation: deferred. Automated/runtime/physical verification: N/A. Deferred: yes.
 - **Manual requirements / limitations:** Requires sample limits, callback safety and latency/dropout evaluation before implementation claims.
 
@@ -117,7 +120,7 @@ This maps every screen in the supplied Stitch archive to the current product bou
 - **Workspace / target:** Studio/DAW; deferred, target milestone not assigned.
 - **Required frontend:** Timeline, clip editing, transport, project loading/saving and empty/error states.
 - **Required backend:** Project model, arrangement persistence, audio rendering and recovery; none exists in M1.
-- **Current source:** Studio navigation is disabled; no DAW implementation.
+- **Current source:** The Studio route is available as an M1 shared-mixer shell; no DAW arrangement implementation exists.
 - **Verification:** Design complete/approved: yes, per supplied handoff. Prototype interaction complete: not verified. Source implementation: deferred. Automated/runtime/physical verification: N/A. Deferred: yes.
 - **Manual requirements / limitations:** Project format, compatibility, undo, and recovery behavior need design before implementation.
 
@@ -137,7 +140,7 @@ This maps every screen in the supplied Stitch archive to the current product bou
 - **Workspace / target:** MIDI editor; deferred, target milestone not assigned.
 - **Required frontend:** Piano roll, note edit/selection, grid/zoom, velocity and MIDI-device state.
 - **Required backend:** MIDI event model, device I/O, timing and project persistence; none exists in M1.
-- **Current source:** Studio navigation is disabled; no MIDI support.
+- **Current source:** The Studio route is available, but no piano-roll or MIDI support exists.
 - **Verification:** Design complete/approved: yes, per supplied handoff. Prototype interaction complete: not verified. Source implementation: deferred. Automated/runtime/physical verification: N/A. Deferred: yes.
 - **Manual requirements / limitations:** Requires MIDI timing/device behavior and physical controller verification before claims of support.
 
@@ -147,7 +150,7 @@ This maps every screen in the supplied Stitch archive to the current product bou
 - **Workspace / target:** Studio clip launcher; deferred, target milestone not assigned.
 - **Required frontend:** Clip/scene state, launch/queued feedback and empty/error states.
 - **Required backend:** Quantized scheduling, clip playback, project persistence and bounded audio-thread commands; none exists in M1.
-- **Current source:** Studio navigation is disabled; no clip launcher.
+- **Current source:** The Studio route is available, but no clip-launcher controls or scheduling exist.
 - **Verification:** Design complete/approved: yes, per supplied handoff. Prototype interaction complete: not verified. Source implementation: deferred. Automated/runtime/physical verification: N/A. Deferred: yes.
 - **Manual requirements / limitations:** Scheduling accuracy and audio callback behavior require measured verification.
 
@@ -157,7 +160,7 @@ This maps every screen in the supplied Stitch archive to the current product bou
 - **Workspace / target:** Studio step sequencer; deferred, target milestone not assigned.
 - **Required frontend:** Step grid, pattern state, playback position and edit feedback.
 - **Required backend:** Pattern model, timing/scheduling and project persistence; none exists in M1.
-- **Current source:** Studio navigation is disabled; no step sequencer.
+- **Current source:** The Studio route is available, but no step-sequencer controls or pattern scheduling exist.
 - **Verification:** Design complete/approved: yes, per supplied handoff. Prototype interaction complete: not verified. Source implementation: deferred. Automated/runtime/physical verification: N/A. Deferred: yes.
 - **Manual requirements / limitations:** Requires timing, persistence, and device/audio verification in its target milestone.
 

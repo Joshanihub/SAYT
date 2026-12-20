@@ -2,8 +2,8 @@
 
 **Status:** PROPOSED; semantic mappings remain provisional pending original-PNG sampling and runtime reconciliation<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-17<br>
-**Version:** 0.1.5
+**Date:** 2026-12-20<br>
+**Version:** 0.1.6
 
 ## Authority and preservation
 
@@ -54,3 +54,5 @@ The shared Stitch spec describes mixer adaptation below 1280 px and crate minimi
 Per-screen references, production components, backend contracts, and limitations are mapped in [`DESIGN_IMPLEMENTATION_MAP.md`](DESIGN_IMPLEMENTATION_MAP.md); acceptance status is in [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md). A screen is not visually accepted until its running Tauri view is compared at a matching viewport and all available states are exercised. New approved Stitch archives are versioned and compared screen by screen without replacing earlier references.
 
 **0.1.5 — 20 December 2026.** Delegated routine original-PNG sampling and semantic token reconciliation to Codex under the autonomous mandate; retained owner decisions for material changes to accepted brand meaning and founder final product acceptance.
+
+**0.1.6 — 20 December 2026.** Recorded the first source-level global-rail, Browse-first Library, and searchable Settings slice. Runtime, matched-reference, narrow-layout, and component contrast acceptance remain pending; see [`DESIGN_AUDIT_MOCHY.md`](DESIGN_AUDIT_MOCHY.md) and [`DESIGN_IMPLEMENTATION_MAP.md`](DESIGN_IMPLEMENTATION_MAP.md).

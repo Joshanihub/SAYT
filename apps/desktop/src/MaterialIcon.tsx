@@ -1,8 +1,14 @@
 export const M1_MATERIAL_ICON_NAMES = [
+  "graphic_eq",
+  "library_music",
+  "tune",
+  "piano",
+  "settings",
+  "search",
+  "error",
   "play_arrow",
   "pause",
   "stop",
-  "library_music",
   "volume_up",
 ] as const;
 

@@ -20,6 +20,13 @@ import {
 } from "./libraryTempo";
 import { validateLibraryWaveform } from "./libraryWaveform";
 import { LibraryWaveformPreview } from "./LibraryWaveformPreview";
+import {
+  createLibraryCatalogQueryState,
+  reduceLibraryCatalogQuery,
+  type LibraryCatalogPage,
+} from "./libraryCatalogQuery";
+import { getLibraryBrowseEmptyState } from "./libraryBrowseState";
+import { MaterialIcon } from "./MaterialIcon";
 import { advanceTempoTapState, initialTempoTapState } from "./tempoTap";
 import {
   formatPhraseTime,
@@ -61,12 +68,7 @@ type TrackRecord = {
   artwork_available: boolean;
 };
 
-type TrackPage = {
-  items: TrackRecord[];
-  total: number;
-  offset: number;
-  limit: number;
-};
+type TrackPage = LibraryCatalogPage<TrackRecord>;
 
 type Folder = {
   id: number;
@@ -126,6 +128,14 @@ type MusicLibraryProps = {
 const PAGE_SIZE = 100;
 const MAX_SEARCH_CHARS = 256;
 const BACKGROUND_STATUS_POLL_MS = 250;
+const LIBRARY_SORT_FIELDS = [
+  ["title", "Title"],
+  ["artist", "Artist"],
+  ["album", "Album"],
+  ["duration", "Duration"],
+  ["bpm", "BPM"],
+  ["format", "Format"],
+] as const;
 
 function formatDuration(seconds: number | null): string {
   if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return "—";
@@ -151,17 +161,370 @@ function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
+export function LibraryBrowseView({
+  tracks,
+  loading,
+  catalogError,
+  search,
+  filter,
+  collections,
+  collectionId,
+  selectedFolderName,
+  hasFolders,
+  sort,
+  descending,
+  loadingDeck,
+  onSelectFilter,
+  onSelectCollection,
+  onInspectTrack,
+  onLoadTrack,
+  onSortField,
+  onToggleSortDirection,
+  onPageChange,
+  onImportFolders,
+  onClearSearch,
+  onClearView,
+  onRetry,
+}: {
+  tracks: TrackPage;
+  loading: boolean;
+  catalogError: string | null;
+  search: string;
+  filter: TrackFilter;
+  collections: Collection[];
+  collectionId: string | null;
+  selectedFolderName: string | null;
+  hasFolders: boolean;
+  sort: string;
+  descending: boolean;
+  loadingDeck: number | null;
+  onSelectFilter: (filter: TrackFilter) => void;
+  onSelectCollection: (collection: Collection) => void;
+  onInspectTrack: (trackId: string) => void;
+  onLoadTrack: MusicLibraryProps["onLoadTrack"];
+  onSortField: (field: string) => void;
+  onToggleSortDirection: () => void;
+  onPageChange: (offset: number) => void;
+  onImportFolders: () => void;
+  onClearSearch: () => void;
+  onClearView: () => void;
+  onRetry: () => void;
+}) {
+  const pageCount = Math.max(1, Math.ceil(tracks.total / PAGE_SIZE));
+  const currentPage = Math.floor(tracks.offset / PAGE_SIZE) + 1;
+  const activeCollection = collections.find(
+    (collection) => collection.id === collectionId,
+  );
+  const emptyState = getLibraryBrowseEmptyState({
+    hasSearch: Boolean(search),
+    filterIsAll: filter === "all",
+    hasActiveCollection: activeCollection !== undefined,
+    hasSelectedFolder: selectedFolderName !== null,
+    hasFolders,
+  });
+  const filters: { id: TrackFilter; label: string }[] = [
+    { id: "all", label: "All music" },
+    { id: "recent", label: "Recently added" },
+    { id: "favorites", label: "Favorites" },
+    { id: "unanalyzed", label: "Needs review" },
+    { id: "missing", label: "Missing files" },
+    { id: "unsupported", label: "Unsupported" },
+  ];
+
+  return (
+    <section className="library-browse" aria-label="Browse local music">
+      <header className="library-browse-heading">
+        <div>
+          <p className="library-eyebrow">YOUR LOCAL COLLECTION</p>
+          <h2>
+            {activeCollection?.name ??
+              selectedFolderName ??
+              filterLabel(filter)}
+          </h2>
+          <p>
+            {loading
+              ? "Loading your local catalog…"
+              : `${tracks.total.toLocaleString()} track${tracks.total === 1 ? "" : "s"} in this view`}
+          </p>
+        </div>
+        <label className="library-sort-control">
+          <span>Sort by</span>
+          <select
+            aria-label="Sort local tracks by"
+            value={sort}
+            onChange={(event) => onSortField(event.target.value)}
+          >
+            {LIBRARY_SORT_FIELDS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="library-sort-direction"
+            aria-label={descending ? "Sort ascending" : "Sort descending"}
+            onClick={onToggleSortDirection}
+          >
+            {descending ? "↓" : "↑"}
+          </button>
+        </label>
+      </header>
+
+      <nav className="library-browse-filters" aria-label="Filter local music">
+        {filters.map(({ id, label }) => (
+          <button
+            key={id}
+            className={
+              filter === id && !activeCollection && selectedFolderName === null
+                ? "active"
+                : ""
+            }
+            type="button"
+            title={
+              id === "unanalyzed"
+                ? "No BPM or key tags are present. Tempo analysis is available for supported WAV files; key detection is not implemented."
+                : undefined
+            }
+            aria-pressed={
+              filter === id && !activeCollection && selectedFolderName === null
+            }
+            onClick={() => onSelectFilter(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {collections.length > 0 && (
+        <nav className="library-collection-strip" aria-label="Your collections">
+          <span>COLLECTIONS</span>
+          {collections.map((collection) => (
+            <button
+              key={collection.id}
+              type="button"
+              className={collectionId === collection.id ? "active" : ""}
+              aria-pressed={collectionId === collection.id}
+              onClick={() => onSelectCollection(collection)}
+            >
+              {collection.name}
+              <small>{collection.item_count}</small>
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {loading ? (
+        <div
+          className="library-browse-loading"
+          role="status"
+          aria-live="polite"
+        >
+          <span className="loading-led" aria-hidden="true" />
+          Loading local tracks…
+        </div>
+      ) : catalogError ? (
+        <div className="library-browse-empty" role="status">
+          <span className="library-empty-mark" aria-hidden="true">
+            <MaterialIcon name="error" />
+          </span>
+          <h3>Could not load this view</h3>
+          <p>
+            SAYT hid the previous results after this catalog query failed. Retry
+            the selected view after resolving the error shown above.
+          </p>
+          <button
+            className="library-button secondary"
+            type="button"
+            onClick={onRetry}
+          >
+            Retry catalog
+          </button>
+        </div>
+      ) : tracks.items.length === 0 ? (
+        <div className="library-browse-empty" role="status">
+          <span className="library-empty-mark" aria-hidden="true">
+            <MaterialIcon name="library_music" />
+          </span>
+          <h3>
+            {emptyState === "search"
+              ? "No matching tracks"
+              : emptyState === "import"
+                ? "Your collection is ready to grow"
+                : "No tracks in this view"}
+          </h3>
+          <p>
+            {emptyState === "search"
+              ? "Try a different title, artist, album, or folder name."
+              : emptyState === "import"
+                ? "Choose a local music folder. SAYT indexes files in place and does not copy or change them."
+                : "No local tracks match the selected filter, folder, or collection. Change the view or clear its selection."}
+          </p>
+          {emptyState === "search" ? (
+            <button
+              className="library-button secondary"
+              type="button"
+              onClick={onClearSearch}
+            >
+              Clear search
+            </button>
+          ) : emptyState === "import" ? (
+            <button
+              className="library-button primary"
+              type="button"
+              onClick={onImportFolders}
+            >
+              Choose music folders
+            </button>
+          ) : emptyState === "selection" ? (
+            <button
+              className="library-button secondary"
+              type="button"
+              onClick={onClearView}
+            >
+              Show all tracks
+            </button>
+          ) : null}
+        </div>
+      ) : (
+        <div className="library-browse-table-wrap">
+          <table className="library-browse-table">
+            <caption className="sr-only">
+              Tracks in the selected local library view
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">TRACK</th>
+                <th scope="col">ALBUM</th>
+                <th scope="col">LENGTH</th>
+                <th scope="col">STATUS</th>
+                <th scope="col">
+                  <span className="sr-only">Load to deck</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {tracks.items.map((track, index) => (
+                <tr key={track.id}>
+                  <td>
+                    <span className="library-browse-track-index">
+                      {String(tracks.offset + index + 1).padStart(2, "0")}
+                    </span>
+                    <button
+                      type="button"
+                      className="library-browse-track-title"
+                      onClick={() => onInspectTrack(track.id)}
+                      aria-label={`Open details for ${track.title}`}
+                    >
+                      <strong title={track.title}>{track.title}</strong>
+                      <span>{track.artist ?? "No artist tag"}</span>
+                    </button>
+                  </td>
+                  <td
+                    className="library-browse-album"
+                    title={track.album ?? "No album tag"}
+                  >
+                    {track.album ?? "—"}
+                  </td>
+                  <td className="library-browse-length">
+                    <span>{formatDuration(track.duration_seconds)}</span>
+                    <small>{track.format}</small>
+                  </td>
+                  <td>
+                    <span
+                      className={`library-browse-state${track.missing ? " missing" : track.load_supported ? " ready" : " unsupported"}`}
+                    >
+                      <span aria-hidden="true" />
+                      {track.missing
+                        ? "Missing file"
+                        : track.load_supported
+                          ? "Ready to load"
+                          : "Metadata only"}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="library-browse-load-actions">
+                      <button
+                        className="library-deck-load library-deck-a"
+                        type="button"
+                        aria-label={`Load ${track.title} to Deck A`}
+                        disabled={
+                          !track.load_supported ||
+                          track.missing ||
+                          loadingDeck !== null
+                        }
+                        onClick={() => void onLoadTrack(track.id, 0)}
+                      >
+                        {loadingDeck === 0 ? "Loading…" : "A"}
+                      </button>
+                      <button
+                        className="library-deck-load library-deck-b"
+                        type="button"
+                        aria-label={`Load ${track.title} to Deck B`}
+                        disabled={
+                          !track.load_supported ||
+                          track.missing ||
+                          loadingDeck !== null
+                        }
+                        onClick={() => void onLoadTrack(track.id, 1)}
+                      >
+                        {loadingDeck === 1 ? "Loading…" : "B"}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {tracks.total > tracks.limit && (
+        <footer className="library-browse-pagination">
+          <span>
+            {tracks.offset + 1}–
+            {Math.min(tracks.offset + tracks.items.length, tracks.total)} of{" "}
+            {tracks.total.toLocaleString()}
+          </span>
+          <div>
+            <button
+              className="library-button secondary compact"
+              type="button"
+              disabled={currentPage <= 1 || loading}
+              onClick={() =>
+                onPageChange(Math.max(0, tracks.offset - PAGE_SIZE))
+              }
+            >
+              Previous
+            </button>
+            <span>
+              Page {currentPage} of {pageCount}
+            </span>
+            <button
+              className="library-button secondary compact"
+              type="button"
+              disabled={currentPage >= pageCount || loading}
+              onClick={() => onPageChange(tracks.offset + PAGE_SIZE)}
+            >
+              Next
+            </button>
+          </div>
+        </footer>
+      )}
+    </section>
+  );
+}
+
 export function MusicLibrary({
   loadingDeck,
   onLoadTrack,
   workspace = "library",
 }: MusicLibraryProps) {
-  const [tracks, setTracks] = useState<TrackPage>({
-    items: [],
-    total: 0,
-    offset: 0,
-    limit: PAGE_SIZE,
-  });
+  const [catalogQuery, dispatchCatalogQuery] = useReducer(
+    reduceLibraryCatalogQuery<TrackRecord>,
+    createLibraryCatalogQueryState<TrackRecord>(PAGE_SIZE),
+  );
+  const { page: tracks, loading, error: catalogError } = catalogQuery;
   const [folders, setFolders] = useState<Folder[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [filter, setFilter] = useState<TrackFilter>("all");
@@ -174,12 +537,14 @@ export function MusicLibrary({
     collectionSelection;
   const [searchDraft, setSearchDraft] = useState("");
   const [search, setSearch] = useState("");
+  const [libraryViewMode, setLibraryViewMode] = useState<"browse" | "manage">(
+    "browse",
+  );
   const [sort, setSort] = useState("title");
   const [descending, setDescending] = useState(false);
   const [offset, setOffset] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [artworkDataUrl, setArtworkDataUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState<ScanProgress | null>(null);
   const [error, setError] = useState("");
@@ -236,6 +601,12 @@ export function MusicLibrary({
   const activeCollection = collections.find(
     (collection) => collection.id === collectionId,
   );
+  const selectedFolderName =
+    folders
+      .find((folder) => folder.id === folderId)
+      ?.path.split(/[\\/]/)
+      .filter(Boolean)
+      .at(-1) ?? null;
   const addTargetCollection = collections.find(
     (collection) => collection.id === addTargetCollectionId,
   );
@@ -416,7 +787,7 @@ export function MusicLibrary({
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    dispatchCatalogQuery({ type: "started", offset, limit: PAGE_SIZE });
     setError("");
     const query = {
       search,
@@ -435,15 +806,15 @@ export function MusicLibrary({
     ])
       .then(([nextTracks, nextFolders, nextCollections]) => {
         if (!active) return;
-        setTracks(nextTracks);
+        dispatchCatalogQuery({ type: "loaded", page: nextTracks });
         setFolders(nextFolders);
         setCollections(nextCollections);
       })
       .catch((cause: unknown) => {
-        if (active) setError(errorMessage(cause));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+        if (!active) return;
+        const message = errorMessage(cause);
+        dispatchCatalogQuery({ type: "failed", message });
+        setError(message);
       });
     return () => {
       active = false;
@@ -1295,8 +1666,31 @@ export function MusicLibrary({
             onChange={(event) => setSearchDraft(event.target.value)}
             placeholder="Search title, artist, album, or folder…"
           />
-          <kbd>Ctrl K</kbd>
         </label>
+        {workspace === "library" && (
+          <div
+            className="library-view-switch"
+            role="group"
+            aria-label="Library layout"
+          >
+            <button
+              type="button"
+              aria-pressed={libraryViewMode === "browse"}
+              className={libraryViewMode === "browse" ? "active" : ""}
+              onClick={() => setLibraryViewMode("browse")}
+            >
+              Browse
+            </button>
+            <button
+              type="button"
+              aria-pressed={libraryViewMode === "manage"}
+              className={libraryViewMode === "manage" ? "active" : ""}
+              onClick={() => setLibraryViewMode("manage")}
+            >
+              Manage
+            </button>
+          </div>
+        )}
         <div className="library-toolbar-actions">
           <button
             className="library-button secondary"
@@ -1356,1083 +1750,1149 @@ export function MusicLibrary({
         </div>
       )}
 
-      <div className="library-layout">
-        <aside className="library-sidebar" aria-label="Library navigation">
-          <section className="library-nav-group">
-            <h2>QUICK ACCESS</h2>
-            {(
-              [
-                ["All Tracks", "all"],
-                ["Recently Added", "recent"],
-                ["Missing Files", "missing"],
-                ["Unanalyzed", "unanalyzed"],
-                ["Favorites", "favorites"],
-                ["Unsupported", "unsupported"],
-              ] as const
-            ).map(([label, value]) => (
-              <button
-                className={`library-side-item ${filter === value && !collectionId && folderId === null ? "selected" : ""}`}
-                key={value}
-                title={
-                  value === "unanalyzed"
-                    ? "No BPM or key tags are present. Analyze a supported WAV for tempo; key detection is not implemented."
-                    : undefined
-                }
-                type="button"
-                aria-current={
-                  filter === value && !collectionId && folderId === null
-                    ? "page"
-                    : undefined
-                }
-                onClick={() => selectView(value)}
-              >
-                <span className="library-side-item-name">{label}</span>
-                {value === "all" && (
-                  <span className="library-side-count">{tracks.total}</span>
-                )}
-              </button>
-            ))}
-          </section>
-
-          <section className="library-nav-group">
-            <div className="library-sidebar-heading">
-              <h2>CRATES</h2>
-              <span>{collectionGroups.crates.length}</span>
-            </div>
-            {renderCollectionList(collectionGroups.crates)}
-            {collectionGroups.crates.length === 0 && (
-              <p className="library-side-empty">No crates yet</p>
-            )}
-          </section>
-
-          <section className="library-nav-group">
-            <div className="library-sidebar-heading">
-              <h2>PLAYLISTS</h2>
-              <span>{collectionGroups.playlists.length}</span>
-            </div>
-            {renderCollectionList(collectionGroups.playlists)}
-            {collectionGroups.playlists.length === 0 && (
-              <p className="library-side-empty">No playlists yet</p>
-            )}
-          </section>
-
-          <section className="library-nav-group library-folders">
-            <div className="library-sidebar-heading">
-              <h2>FOLDERS</h2>
-              <button
-                type="button"
-                aria-label="Add music folder"
-                onClick={importFolders}
-              >
-                +
-              </button>
-            </div>
-            {folders.map((folder) => (
-              <button
-                className={`library-side-item folder-item ${folderId === folder.id ? "selected" : ""}`}
-                key={folder.id}
-                type="button"
-                title={folder.path}
-                aria-current={folderId === folder.id ? "page" : undefined}
-                onClick={() => {
-                  setFolderId(folder.id);
-                  dispatchCollectionSelection({
-                    type: "browse",
-                    collectionId: null,
-                  });
-                  setFilter("all");
-                  setOffset(0);
-                }}
-              >
-                <span className="folder-dot" aria-hidden="true" />
-                <span className="library-side-item-name">
-                  {folder.path.split(/[\\/]/).filter(Boolean).at(-1) ??
-                    folder.path}
-                </span>
-                <span className="library-side-count">{folder.track_count}</span>
-              </button>
-            ))}
-            {folders.length === 0 && (
-              <p className="library-side-empty">Import a folder to begin</p>
-            )}
-          </section>
-
-          <section className="library-storage-note">
-            <span className="library-storage-led" aria-hidden="true" />
-            <div>
-              <strong>LOCAL CATALOG</strong>
-              <span>Source files stay in place</span>
-            </div>
-          </section>
-        </aside>
-
-        <section className="library-track-browser" aria-label="Track list">
-          <header className="library-browser-heading">
-            <div>
-              <p className="library-eyebrow">
-                {activeCollection
-                  ? activeCollection.kind.toUpperCase()
-                  : folderId !== null
-                    ? "FOLDER"
-                    : "LOCAL LIBRARY"}
-              </p>
-              <h2>
-                {activeCollection?.name ??
-                  (folderId !== null
-                    ? folders
-                        .find((folder) => folder.id === folderId)
-                        ?.path.split(/[\\/]/)
-                        .filter(Boolean)
-                        .at(-1)
-                    : null) ??
-                  filterLabel(filter)}
-              </h2>
-              <span>
-                {loading
-                  ? "Loading tracks…"
-                  : `${tracks.total.toLocaleString()} track${tracks.total === 1 ? "" : "s"}`}
-              </span>
-            </div>
-            {activeCollection && (
-              <div className="library-collection-actions">
+      {workspace === "library" && libraryViewMode === "browse" ? (
+        <LibraryBrowseView
+          tracks={tracks}
+          loading={loading}
+          catalogError={catalogError}
+          search={search}
+          filter={filter}
+          collections={collections}
+          collectionId={collectionId}
+          selectedFolderName={selectedFolderName}
+          hasFolders={folders.length > 0}
+          sort={sort}
+          descending={descending}
+          loadingDeck={loadingDeck}
+          onSelectFilter={selectView}
+          onSelectCollection={chooseCollection}
+          onInspectTrack={(trackId) => {
+            selectTrack(trackId);
+            setLibraryViewMode("manage");
+          }}
+          onLoadTrack={onLoadTrack}
+          onSortField={(field) => {
+            if (sort !== field) setDescending(false);
+            setSort(field);
+            setOffset(0);
+          }}
+          onToggleSortDirection={() => {
+            setDescending((value) => !value);
+            setOffset(0);
+          }}
+          onPageChange={setOffset}
+          onImportFolders={importFolders}
+          onRetry={refresh}
+          onClearView={() => {
+            setSearchDraft("");
+            setSearch("");
+            selectView("all");
+          }}
+          onClearSearch={() => {
+            setSearchDraft("");
+            setSearch("");
+            setOffset(0);
+          }}
+        />
+      ) : (
+        <div className="library-layout">
+          <aside className="library-sidebar" aria-label="Library navigation">
+            <section className="library-nav-group">
+              <h2>QUICK ACCESS</h2>
+              {(
+                [
+                  ["All Tracks", "all"],
+                  ["Recently Added", "recent"],
+                  ["Missing Files", "missing"],
+                  ["Unanalyzed", "unanalyzed"],
+                  ["Favorites", "favorites"],
+                  ["Unsupported", "unsupported"],
+                ] as const
+              ).map(([label, value]) => (
                 <button
-                  className="library-button secondary compact"
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => setRenameDraft(activeCollection.name)}
-                >
-                  Rename
-                </button>
-                <button
-                  className="library-button secondary compact danger"
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => void deleteCollection()}
-                >
-                  Delete
-                </button>
-              </div>
-            )}
-          </header>
-
-          {renameDraft && activeCollection && (
-            <form
-              className="library-inline-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void renameCollection();
-              }}
-            >
-              <label>
-                Rename {activeCollection.kind}
-                <input
-                  value={renameDraft}
-                  maxLength={64}
-                  onChange={(event) => setRenameDraft(event.target.value)}
-                />
-              </label>
-              <button
-                className="library-button primary compact"
-                type="submit"
-                disabled={actionBusy}
-              >
-                Save name
-              </button>
-              <button
-                className="library-button secondary compact"
-                type="button"
-                onClick={() => setRenameDraft("")}
-              >
-                Cancel
-              </button>
-            </form>
-          )}
-
-          <form
-            className="library-create-row"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void createCollection();
-            }}
-          >
-            <label className="sr-only" htmlFor="library-collection-name">
-              New crate or playlist name
-            </label>
-            <input
-              id="library-collection-name"
-              value={collectionName}
-              maxLength={64}
-              onChange={(event) => setCollectionName(event.target.value)}
-              placeholder="Name a crate or playlist…"
-            />
-            <select
-              aria-label="New collection type"
-              value={collectionKind}
-              onChange={(event) =>
-                setCollectionKind(event.target.value as "crate" | "playlist")
-              }
-            >
-              <option value="crate">Crate</option>
-              <option value="playlist">Playlist</option>
-            </select>
-            <button
-              className="library-button secondary compact"
-              type="submit"
-              disabled={actionBusy || !collectionName.trim()}
-            >
-              Create
-            </button>
-            {selectedTrack && collections.length > 0 && (
-              <>
-                <select
-                  aria-label="Choose collection for selected track"
-                  value={addTargetCollectionId ?? ""}
-                  onChange={(event) =>
-                    dispatchCollectionSelection({
-                      type: "choose-add-target",
-                      collectionId: event.target.value || null,
-                    })
+                  className={`library-side-item ${filter === value && !collectionId && folderId === null ? "selected" : ""}`}
+                  key={value}
+                  title={
+                    value === "unanalyzed"
+                      ? "No BPM or key tags are present. Analyze a supported WAV for tempo; key detection is not implemented."
+                      : undefined
                   }
-                >
-                  <option value="">Choose collection</option>
-                  {collections.map((collection) => (
-                    <option value={collection.id} key={collection.id}>
-                      {collection.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  className="library-button secondary compact"
                   type="button"
-                  disabled={actionBusy || !addTargetCollectionId}
-                  onClick={() => void addSelectedToCollection()}
+                  aria-current={
+                    filter === value && !collectionId && folderId === null
+                      ? "page"
+                      : undefined
+                  }
+                  onClick={() => selectView(value)}
                 >
-                  Add selected
+                  <span className="library-side-item-name">{label}</span>
+                  {value === "all" && (
+                    <span className="library-side-count">{tracks.total}</span>
+                  )}
                 </button>
-              </>
-            )}
-          </form>
+              ))}
+            </section>
 
-          <div className="library-table-scroll">
-            <table className="library-table">
-              <thead>
-                <tr>
-                  <th className="library-index-column">#</th>
-                  <th>
-                    <button type="button" onClick={() => changeSort("title")}>
-                      TITLE{sort === "title" ? (descending ? " ↓" : " ↑") : ""}
-                    </button>
-                  </th>
-                  <th>
-                    <button type="button" onClick={() => changeSort("artist")}>
-                      ARTIST
-                      {sort === "artist" ? (descending ? " ↓" : " ↑") : ""}
-                    </button>
-                  </th>
-                  <th>
-                    <button type="button" onClick={() => changeSort("album")}>
-                      ALBUM{sort === "album" ? (descending ? " ↓" : " ↑") : ""}
-                    </button>
-                  </th>
-                  <th>
-                    <button
-                      type="button"
-                      onClick={() => changeSort("duration")}
-                    >
-                      TIME
-                      {sort === "duration" ? (descending ? " ↓" : " ↑") : ""}
-                    </button>
-                  </th>
-                  <th>
-                    <button type="button" onClick={() => changeSort("bpm")}>
-                      BPM{sort === "bpm" ? (descending ? " ↓" : " ↑") : ""}
-                    </button>
-                  </th>
-                  <th>KEY</th>
-                  <th>
-                    <button type="button" onClick={() => changeSort("format")}>
-                      FORMAT
-                      {sort === "format" ? (descending ? " ↓" : " ↑") : ""}
-                    </button>
-                  </th>
-                  {activeCollection?.kind === "playlist" && <th>ORDER</th>}
-                  {activeCollection && <th>COLLECTION</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {tracks.items.map((track, index) => (
-                  <tr
-                    className={selectedId === track.id ? "selected" : ""}
-                    key={track.id}
-                  >
-                    <td className="library-index-column">
-                      {offset + index + 1}
-                    </td>
-                    <td className="library-title-cell">
-                      <button
-                        type="button"
-                        className="library-track-select"
-                        aria-pressed={selectedId === track.id}
-                        onClick={() => selectTrack(track.id)}
-                      >
-                        <span
-                          className="track-status-led"
-                          data-state={
-                            track.missing
-                              ? "missing"
-                              : track.load_supported
-                                ? "ready"
-                                : "unsupported"
-                          }
-                          aria-hidden="true"
-                        />
-                        <span className="track-title-copy">
-                          <strong title={track.title}>{track.title}</strong>
-                          <small>
-                            {track.missing
-                              ? "MISSING FILE"
-                              : track.load_supported
-                                ? "PCM WAV CANDIDATE"
-                                : track.import_state === "unreadable"
-                                  ? "METADATA UNREADABLE"
-                                  : "METADATA ONLY"}
-                          </small>
-                        </span>
-                      </button>
-                    </td>
-                    <td title={track.artist ?? "No artist tag"}>
-                      {track.artist ?? "—"}
-                    </td>
-                    <td title={track.album ?? "No album tag"}>
-                      {track.album ?? "—"}
-                    </td>
-                    <td className="library-time-cell">
-                      {formatDuration(track.duration_seconds)}
-                    </td>
-                    <td className="library-mono-cell">
-                      {effectiveBpm(track)?.toFixed(1) ?? "—"}
-                    </td>
-                    <td className="library-mono-cell">
-                      {track.musical_key ?? "—"}
-                    </td>
-                    <td>
-                      <span className="library-format-pill">
-                        {track.format}
-                      </span>
-                    </td>
-                    {activeCollection?.kind === "playlist" && (
-                      <td className="playlist-order-cell">
-                        <button
-                          type="button"
-                          aria-label={`Move ${track.title} up`}
-                          disabled={index === 0}
-                          onClick={() => void movePlaylistTrack(track.id, -1)}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Move ${track.title} down`}
-                          disabled={
-                            index === tracks.items.length - 1 &&
-                            offset + index === tracks.total - 1
-                          }
-                          onClick={() => void movePlaylistTrack(track.id, 1)}
-                        >
-                          ↓
-                        </button>
-                      </td>
-                    )}
-                    {activeCollection && (
-                      <td>
-                        <button
-                          className="library-remove-item"
-                          type="button"
-                          onClick={() => void removeFromCollection(track.id)}
-                        >
-                          Remove
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!loading && tracks.items.length === 0 && (
-              <div className="library-empty-state">
-                <div className="library-empty-mark" aria-hidden="true">
-                  ♫
-                </div>
-                <h3>
-                  {search
-                    ? "No matching tracks"
-                    : folders.length === 0
-                      ? "Your library is empty"
-                      : "No tracks in this view"}
-                </h3>
-                <p>
-                  {search
-                    ? "Try a shorter search or clear the filter."
-                    : folders.length === 0
-                      ? "Select a local music folder to build your catalog. SAYT indexes your files in place."
-                      : "Choose another library view or import another folder."}
-                </p>
-                {folders.length === 0 && (
-                  <button
-                    className="library-button primary"
-                    type="button"
-                    onClick={importFolders}
-                  >
-                    Choose music folders
-                  </button>
-                )}
+            <section className="library-nav-group">
+              <div className="library-sidebar-heading">
+                <h2>CRATES</h2>
+                <span>{collectionGroups.crates.length}</span>
               </div>
-            )}
-            {loading && (
-              <div className="library-loading-state" role="status">
-                Loading your local catalog…
-              </div>
-            )}
-          </div>
-
-          <footer className="library-pagination">
-            <span>
-              {tracks.total === 0
-                ? "0 tracks"
-                : `${offset + 1}–${Math.min(offset + tracks.items.length, tracks.total)} of ${tracks.total.toLocaleString()}`}
-            </span>
-            <div>
-              <button
-                className="library-button secondary compact"
-                type="button"
-                disabled={currentPage <= 1 || loading}
-                onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-              >
-                Previous
-              </button>
-              <span>
-                Page {currentPage} of {pageCount}
-              </span>
-              <button
-                className="library-button secondary compact"
-                type="button"
-                disabled={currentPage >= pageCount || loading}
-                onClick={() => setOffset(offset + PAGE_SIZE)}
-              >
-                Next
-              </button>
-            </div>
-          </footer>
-        </section>
-
-        <aside
-          className="library-inspector"
-          aria-label="Selected track details"
-        >
-          {selectedTrack ? (
-            <>
-              <header className="library-inspector-heading">
-                <p className="library-eyebrow">TRACK INSPECTOR</p>
-                <button
-                  className={`library-favorite ${selectedTrack.favorite ? "active" : ""}`}
-                  type="button"
-                  aria-pressed={selectedTrack.favorite}
-                  onClick={() => void toggleFavorite()}
-                >
-                  {selectedTrack.favorite ? "★" : "☆"}
-                  <span className="sr-only">
-                    {selectedTrack.favorite
-                      ? "Remove favorite"
-                      : "Add favorite"}
-                  </span>
-                </button>
-              </header>
-              {artworkDataUrl ? (
-                <img
-                  className="library-artwork"
-                  src={artworkDataUrl}
-                  alt={`Embedded artwork for ${selectedTrack.album ?? selectedTrack.title}`}
-                />
-              ) : (
-                <div
-                  className="library-artwork-placeholder"
-                  aria-label="No supported embedded artwork"
-                >
-                  <span>
-                    {selectedTrack.album?.trim().slice(0, 1).toUpperCase() ||
-                      selectedTrack.title.slice(0, 1).toUpperCase() ||
-                      "♫"}
-                  </span>
-                  <small>NO ARTWORK PREVIEW</small>
-                </div>
+              {renderCollectionList(collectionGroups.crates)}
+              {collectionGroups.crates.length === 0 && (
+                <p className="library-side-empty">No crates yet</p>
               )}
+            </section>
 
-              <div className="library-inspector-title">
-                {editingMetadata ? (
-                  <div className="library-metadata-form">
-                    <label>
-                      Title
-                      <input
-                        value={metadataDraft.title}
-                        maxLength={200}
-                        onChange={(event) =>
-                          setMetadataDraft({
-                            ...metadataDraft,
-                            title: event.target.value,
-                          })
-                        }
-                      />
-                    </label>
-                    <label>
-                      Artist
-                      <input
-                        value={metadataDraft.artist}
-                        maxLength={200}
-                        onChange={(event) =>
-                          setMetadataDraft({
-                            ...metadataDraft,
-                            artist: event.target.value,
-                          })
-                        }
-                      />
-                    </label>
-                    <label>
-                      Album
-                      <input
-                        value={metadataDraft.album}
-                        maxLength={200}
-                        onChange={(event) =>
-                          setMetadataDraft({
-                            ...metadataDraft,
-                            album: event.target.value,
-                          })
-                        }
-                      />
-                    </label>
-                    <div className="library-inspector-actions">
-                      <button
-                        className="library-button primary compact"
-                        type="button"
-                        onClick={() => void saveMetadata()}
-                      >
-                        Save details
-                      </button>
-                      <button
-                        className="library-button secondary compact"
-                        type="button"
-                        onClick={() => setEditingMetadata(false)}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <h3 title={selectedTrack.title}>{selectedTrack.title}</h3>
-                    <p>{selectedTrack.artist ?? "Unknown artist"}</p>
-                    <span>{selectedTrack.album ?? "No album tag"}</span>
-                    <button
-                      className="library-text-button"
-                      type="button"
-                      onClick={() => setEditingMetadata(true)}
-                    >
-                      Edit SAYT details
-                    </button>
-                  </>
-                )}
+            <section className="library-nav-group">
+              <div className="library-sidebar-heading">
+                <h2>PLAYLISTS</h2>
+                <span>{collectionGroups.playlists.length}</span>
               </div>
+              {renderCollectionList(collectionGroups.playlists)}
+              {collectionGroups.playlists.length === 0 && (
+                <p className="library-side-empty">No playlists yet</p>
+              )}
+            </section>
 
-              <dl className="library-metadata-grid">
-                <div>
-                  <dt>DURATION</dt>
-                  <dd>{formatDuration(selectedTrack.duration_seconds)}</dd>
-                </div>
-                <div>
-                  <dt>FORMAT</dt>
-                  <dd>{selectedTrack.format}</dd>
-                </div>
-                <div>
-                  <dt>BPM TAG</dt>
-                  <dd>{selectedTrack.bpm?.toFixed(1) ?? "Not tagged"}</dd>
-                </div>
-                <div>
-                  <dt>BPM IN USE</dt>
-                  <dd>
-                    {effectiveBpm(selectedTrack)?.toFixed(1) ?? "Not set"}
-                  </dd>
-                </div>
-                <div>
-                  <dt>KEY TAG</dt>
-                  <dd>{selectedTrack.musical_key ?? "Not tagged"}</dd>
-                </div>
-                <div>
-                  <dt>FILE SIZE</dt>
-                  <dd>{formatFileSize(selectedTrack.file_size)}</dd>
-                </div>
-                <div>
-                  <dt>DUPLICATE COPIES</dt>
-                  <dd>
-                    {selectedTrack.duplicate_locations > 1
-                      ? selectedTrack.duplicate_locations
-                      : "None"}
-                  </dd>
-                </div>
-                <div className="metadata-full-width">
-                  <dt>FILE LOCATION</dt>
-                  <dd title={selectedTrack.path}>{selectedTrack.path}</dd>
-                </div>
-              </dl>
+            <section className="library-nav-group library-folders">
+              <div className="library-sidebar-heading">
+                <h2>FOLDERS</h2>
+                <button
+                  type="button"
+                  aria-label="Add music folder"
+                  onClick={importFolders}
+                >
+                  +
+                </button>
+              </div>
+              {folders.map((folder) => (
+                <button
+                  className={`library-side-item folder-item ${folderId === folder.id ? "selected" : ""}`}
+                  key={folder.id}
+                  type="button"
+                  title={folder.path}
+                  aria-current={folderId === folder.id ? "page" : undefined}
+                  onClick={() => {
+                    setFolderId(folder.id);
+                    dispatchCollectionSelection({
+                      type: "browse",
+                      collectionId: null,
+                    });
+                    setFilter("all");
+                    setOffset(0);
+                  }}
+                >
+                  <span className="folder-dot" aria-hidden="true" />
+                  <span className="library-side-item-name">
+                    {folder.path.split(/[\\/]/).filter(Boolean).at(-1) ??
+                      folder.path}
+                  </span>
+                  <span className="library-side-count">
+                    {folder.track_count}
+                  </span>
+                </button>
+              ))}
+              {folders.length === 0 && (
+                <p className="library-side-empty">Import a folder to begin</p>
+              )}
+            </section>
 
-              <section
-                className="library-analysis-panel"
-                aria-label="Track BPM analysis"
-              >
-                <div className="library-analysis-heading">
-                  <p className="library-eyebrow">LOCAL BPM ANALYSIS</p>
-                  {selectedAnalysisProgress?.state === "preparing" ||
-                  selectedAnalysisProgress?.state === "analyzing" ? (
-                    <span>Working</span>
-                  ) : null}
-                </div>
-                <p className="library-analysis-result" aria-live="polite">
-                  {selectedAnalysisProgress?.state === "preparing" ||
-                  selectedAnalysisProgress?.state === "analyzing"
-                    ? selectedAnalysisProgress.message
-                    : selectedTrack.bpm_analysis_status === "estimated"
-                      ? `Estimated ${selectedTrack.bpm_analysis_candidate?.toFixed(1)} BPM · ${(100 * (selectedTrack.bpm_analysis_confidence ?? 0)).toFixed(0)}% periodicity score (heuristic)`
-                      : selectedTrack.bpm_analysis_status === "uncertain"
-                        ? selectedTrack.bpm_analysis_candidate === null
-                          ? "Uncertain · no stable tempo candidate found"
-                          : `Uncertain · ${selectedTrack.bpm_analysis_candidate.toFixed(1)} BPM candidate · ${(100 * (selectedTrack.bpm_analysis_confidence ?? 0)).toFixed(0)}% periodicity score (heuristic)`
-                        : selectedTrack.bpm
-                          ? `File tag: ${selectedTrack.bpm.toFixed(1)} BPM · not analyzed`
-                          : "Not analyzed · results come from local integer PCM WAV audio"}
+            <section className="library-storage-note">
+              <span className="library-storage-led" aria-hidden="true" />
+              <div>
+                <strong>LOCAL CATALOG</strong>
+                <span>Source files stay in place</span>
+              </div>
+            </section>
+          </aside>
+
+          <section className="library-track-browser" aria-label="Track list">
+            <header className="library-browser-heading">
+              <div>
+                <p className="library-eyebrow">
+                  {activeCollection
+                    ? activeCollection.kind.toUpperCase()
+                    : folderId !== null
+                      ? "FOLDER"
+                      : "LOCAL LIBRARY"}
                 </p>
-                <LibraryWaveformPreview
-                  trackTitle={selectedTrack.title}
-                  durationSeconds={selectedTrack.duration_seconds}
-                  beatgrid={beatgridPreview}
-                  phraseSections={phraseSections}
-                  loading={
-                    trackWaveform === null ||
-                    trackWaveform.trackId !== selectedTrack.id ||
-                    trackWaveform.loading
-                  }
-                  peaks={
-                    trackWaveform?.trackId === selectedTrack.id
-                      ? trackWaveform.peaks
-                      : null
-                  }
-                />
-                {selectedAnalysisProgress?.state === "analyzing" &&
-                selectedAnalysisProgress.totalFrames !== null &&
-                selectedAnalysisProgress.totalFrames > 0 ? (
-                  <progress
-                    className="library-analysis-progress"
-                    aria-label="BPM analysis progress"
-                    max={selectedAnalysisProgress.totalFrames}
-                    value={Math.min(
-                      selectedAnalysisProgress.processedFrames,
-                      selectedAnalysisProgress.totalFrames,
-                    )}
-                  />
-                ) : null}
-                <div className="library-analysis-actions">
+                <h2>
+                  {activeCollection?.name ??
+                    (folderId !== null
+                      ? folders
+                          .find((folder) => folder.id === folderId)
+                          ?.path.split(/[\\/]/)
+                          .filter(Boolean)
+                          .at(-1)
+                      : null) ??
+                    filterLabel(filter)}
+                </h2>
+                <span>
+                  {loading
+                    ? "Loading tracks…"
+                    : `${tracks.total.toLocaleString()} track${tracks.total === 1 ? "" : "s"}`}
+                </span>
+              </div>
+              {activeCollection && (
+                <div className="library-collection-actions">
                   <button
                     className="library-button secondary compact"
                     type="button"
-                    disabled={
-                      bpmAnalysisBusy ||
-                      !selectedTrack.load_supported ||
-                      selectedTrack.missing
-                    }
-                    onClick={() => void analyzeSelectedBpm()}
+                    disabled={actionBusy}
+                    onClick={() => setRenameDraft(activeCollection.name)}
                   >
-                    Analyze local WAV
+                    Rename
                   </button>
-                  {bpmAnalysisBusy ? (
+                  <button
+                    className="library-button secondary compact danger"
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={() => void deleteCollection()}
+                  >
+                    Delete
+                  </button>
+                </div>
+              )}
+            </header>
+
+            {renameDraft && activeCollection && (
+              <form
+                className="library-inline-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void renameCollection();
+                }}
+              >
+                <label>
+                  Rename {activeCollection.kind}
+                  <input
+                    value={renameDraft}
+                    maxLength={64}
+                    onChange={(event) => setRenameDraft(event.target.value)}
+                  />
+                </label>
+                <button
+                  className="library-button primary compact"
+                  type="submit"
+                  disabled={actionBusy}
+                >
+                  Save name
+                </button>
+                <button
+                  className="library-button secondary compact"
+                  type="button"
+                  onClick={() => setRenameDraft("")}
+                >
+                  Cancel
+                </button>
+              </form>
+            )}
+
+            <form
+              className="library-create-row"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void createCollection();
+              }}
+            >
+              <label className="sr-only" htmlFor="library-collection-name">
+                New crate or playlist name
+              </label>
+              <input
+                id="library-collection-name"
+                value={collectionName}
+                maxLength={64}
+                onChange={(event) => setCollectionName(event.target.value)}
+                placeholder="Name a crate or playlist…"
+              />
+              <select
+                aria-label="New collection type"
+                value={collectionKind}
+                onChange={(event) =>
+                  setCollectionKind(event.target.value as "crate" | "playlist")
+                }
+              >
+                <option value="crate">Crate</option>
+                <option value="playlist">Playlist</option>
+              </select>
+              <button
+                className="library-button secondary compact"
+                type="submit"
+                disabled={actionBusy || !collectionName.trim()}
+              >
+                Create
+              </button>
+              {selectedTrack && collections.length > 0 && (
+                <>
+                  <select
+                    aria-label="Choose collection for selected track"
+                    value={addTargetCollectionId ?? ""}
+                    onChange={(event) =>
+                      dispatchCollectionSelection({
+                        type: "choose-add-target",
+                        collectionId: event.target.value || null,
+                      })
+                    }
+                  >
+                    <option value="">Choose collection</option>
+                    {collections.map((collection) => (
+                      <option value={collection.id} key={collection.id}>
+                        {collection.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="library-button secondary compact"
+                    type="button"
+                    disabled={actionBusy || !addTargetCollectionId}
+                    onClick={() => void addSelectedToCollection()}
+                  >
+                    Add selected
+                  </button>
+                </>
+              )}
+            </form>
+
+            <div className="library-table-scroll">
+              <table className="library-table">
+                <thead>
+                  <tr>
+                    <th className="library-index-column">#</th>
+                    <th>
+                      <button type="button" onClick={() => changeSort("title")}>
+                        TITLE
+                        {sort === "title" ? (descending ? " ↓" : " ↑") : ""}
+                      </button>
+                    </th>
+                    <th>
+                      <button
+                        type="button"
+                        onClick={() => changeSort("artist")}
+                      >
+                        ARTIST
+                        {sort === "artist" ? (descending ? " ↓" : " ↑") : ""}
+                      </button>
+                    </th>
+                    <th>
+                      <button type="button" onClick={() => changeSort("album")}>
+                        ALBUM
+                        {sort === "album" ? (descending ? " ↓" : " ↑") : ""}
+                      </button>
+                    </th>
+                    <th>
+                      <button
+                        type="button"
+                        onClick={() => changeSort("duration")}
+                      >
+                        TIME
+                        {sort === "duration" ? (descending ? " ↓" : " ↑") : ""}
+                      </button>
+                    </th>
+                    <th>
+                      <button type="button" onClick={() => changeSort("bpm")}>
+                        BPM{sort === "bpm" ? (descending ? " ↓" : " ↑") : ""}
+                      </button>
+                    </th>
+                    <th>KEY</th>
+                    <th>
+                      <button
+                        type="button"
+                        onClick={() => changeSort("format")}
+                      >
+                        FORMAT
+                        {sort === "format" ? (descending ? " ↓" : " ↑") : ""}
+                      </button>
+                    </th>
+                    {activeCollection?.kind === "playlist" && <th>ORDER</th>}
+                    {activeCollection && <th>COLLECTION</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {tracks.items.map((track, index) => (
+                    <tr
+                      className={selectedId === track.id ? "selected" : ""}
+                      key={track.id}
+                    >
+                      <td className="library-index-column">
+                        {offset + index + 1}
+                      </td>
+                      <td className="library-title-cell">
+                        <button
+                          type="button"
+                          className="library-track-select"
+                          aria-pressed={selectedId === track.id}
+                          onClick={() => selectTrack(track.id)}
+                        >
+                          <span
+                            className="track-status-led"
+                            data-state={
+                              track.missing
+                                ? "missing"
+                                : track.load_supported
+                                  ? "ready"
+                                  : "unsupported"
+                            }
+                            aria-hidden="true"
+                          />
+                          <span className="track-title-copy">
+                            <strong title={track.title}>{track.title}</strong>
+                            <small>
+                              {track.missing
+                                ? "MISSING FILE"
+                                : track.load_supported
+                                  ? "PCM WAV CANDIDATE"
+                                  : track.import_state === "unreadable"
+                                    ? "METADATA UNREADABLE"
+                                    : "METADATA ONLY"}
+                            </small>
+                          </span>
+                        </button>
+                      </td>
+                      <td title={track.artist ?? "No artist tag"}>
+                        {track.artist ?? "—"}
+                      </td>
+                      <td title={track.album ?? "No album tag"}>
+                        {track.album ?? "—"}
+                      </td>
+                      <td className="library-time-cell">
+                        {formatDuration(track.duration_seconds)}
+                      </td>
+                      <td className="library-mono-cell">
+                        {effectiveBpm(track)?.toFixed(1) ?? "—"}
+                      </td>
+                      <td className="library-mono-cell">
+                        {track.musical_key ?? "—"}
+                      </td>
+                      <td>
+                        <span className="library-format-pill">
+                          {track.format}
+                        </span>
+                      </td>
+                      {activeCollection?.kind === "playlist" && (
+                        <td className="playlist-order-cell">
+                          <button
+                            type="button"
+                            aria-label={`Move ${track.title} up`}
+                            disabled={index === 0}
+                            onClick={() => void movePlaylistTrack(track.id, -1)}
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Move ${track.title} down`}
+                            disabled={
+                              index === tracks.items.length - 1 &&
+                              offset + index === tracks.total - 1
+                            }
+                            onClick={() => void movePlaylistTrack(track.id, 1)}
+                          >
+                            ↓
+                          </button>
+                        </td>
+                      )}
+                      {activeCollection && (
+                        <td>
+                          <button
+                            className="library-remove-item"
+                            type="button"
+                            onClick={() => void removeFromCollection(track.id)}
+                          >
+                            Remove
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!loading && tracks.items.length === 0 && (
+                <div className="library-empty-state">
+                  <div className="library-empty-mark" aria-hidden="true">
+                    ♫
+                  </div>
+                  <h3>
+                    {search
+                      ? "No matching tracks"
+                      : folders.length === 0
+                        ? "Your library is empty"
+                        : "No tracks in this view"}
+                  </h3>
+                  <p>
+                    {search
+                      ? "Try a shorter search or clear the filter."
+                      : folders.length === 0
+                        ? "Select a local music folder to build your catalog. SAYT indexes your files in place."
+                        : "Choose another library view or import another folder."}
+                  </p>
+                  {folders.length === 0 && (
+                    <button
+                      className="library-button primary"
+                      type="button"
+                      onClick={importFolders}
+                    >
+                      Choose music folders
+                    </button>
+                  )}
+                </div>
+              )}
+              {loading && (
+                <div className="library-loading-state" role="status">
+                  Loading your local catalog…
+                </div>
+              )}
+            </div>
+
+            <footer className="library-pagination">
+              <span>
+                {tracks.total === 0
+                  ? "0 tracks"
+                  : `${offset + 1}–${Math.min(offset + tracks.items.length, tracks.total)} of ${tracks.total.toLocaleString()}`}
+              </span>
+              <div>
+                <button
+                  className="library-button secondary compact"
+                  type="button"
+                  disabled={currentPage <= 1 || loading}
+                  onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+                >
+                  Previous
+                </button>
+                <span>
+                  Page {currentPage} of {pageCount}
+                </span>
+                <button
+                  className="library-button secondary compact"
+                  type="button"
+                  disabled={currentPage >= pageCount || loading}
+                  onClick={() => setOffset(offset + PAGE_SIZE)}
+                >
+                  Next
+                </button>
+              </div>
+            </footer>
+          </section>
+
+          <aside
+            className="library-inspector"
+            aria-label="Selected track details"
+          >
+            {selectedTrack ? (
+              <>
+                <header className="library-inspector-heading">
+                  <p className="library-eyebrow">TRACK INSPECTOR</p>
+                  <button
+                    className={`library-favorite ${selectedTrack.favorite ? "active" : ""}`}
+                    type="button"
+                    aria-pressed={selectedTrack.favorite}
+                    onClick={() => void toggleFavorite()}
+                  >
+                    {selectedTrack.favorite ? "★" : "☆"}
+                    <span className="sr-only">
+                      {selectedTrack.favorite
+                        ? "Remove favorite"
+                        : "Add favorite"}
+                    </span>
+                  </button>
+                </header>
+                {artworkDataUrl ? (
+                  <img
+                    className="library-artwork"
+                    src={artworkDataUrl}
+                    alt={`Embedded artwork for ${selectedTrack.album ?? selectedTrack.title}`}
+                  />
+                ) : (
+                  <div
+                    className="library-artwork-placeholder"
+                    aria-label="No supported embedded artwork"
+                  >
+                    <span>
+                      {selectedTrack.album?.trim().slice(0, 1).toUpperCase() ||
+                        selectedTrack.title.slice(0, 1).toUpperCase() ||
+                        "♫"}
+                    </span>
+                    <small>NO ARTWORK PREVIEW</small>
+                  </div>
+                )}
+
+                <div className="library-inspector-title">
+                  {editingMetadata ? (
+                    <div className="library-metadata-form">
+                      <label>
+                        Title
+                        <input
+                          value={metadataDraft.title}
+                          maxLength={200}
+                          onChange={(event) =>
+                            setMetadataDraft({
+                              ...metadataDraft,
+                              title: event.target.value,
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Artist
+                        <input
+                          value={metadataDraft.artist}
+                          maxLength={200}
+                          onChange={(event) =>
+                            setMetadataDraft({
+                              ...metadataDraft,
+                              artist: event.target.value,
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Album
+                        <input
+                          value={metadataDraft.album}
+                          maxLength={200}
+                          onChange={(event) =>
+                            setMetadataDraft({
+                              ...metadataDraft,
+                              album: event.target.value,
+                            })
+                          }
+                        />
+                      </label>
+                      <div className="library-inspector-actions">
+                        <button
+                          className="library-button primary compact"
+                          type="button"
+                          onClick={() => void saveMetadata()}
+                        >
+                          Save details
+                        </button>
+                        <button
+                          className="library-button secondary compact"
+                          type="button"
+                          onClick={() => setEditingMetadata(false)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <h3 title={selectedTrack.title}>{selectedTrack.title}</h3>
+                      <p>{selectedTrack.artist ?? "Unknown artist"}</p>
+                      <span>{selectedTrack.album ?? "No album tag"}</span>
+                      <button
+                        className="library-text-button"
+                        type="button"
+                        onClick={() => setEditingMetadata(true)}
+                      >
+                        Edit SAYT details
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                <dl className="library-metadata-grid">
+                  <div>
+                    <dt>DURATION</dt>
+                    <dd>{formatDuration(selectedTrack.duration_seconds)}</dd>
+                  </div>
+                  <div>
+                    <dt>FORMAT</dt>
+                    <dd>{selectedTrack.format}</dd>
+                  </div>
+                  <div>
+                    <dt>BPM TAG</dt>
+                    <dd>{selectedTrack.bpm?.toFixed(1) ?? "Not tagged"}</dd>
+                  </div>
+                  <div>
+                    <dt>BPM IN USE</dt>
+                    <dd>
+                      {effectiveBpm(selectedTrack)?.toFixed(1) ?? "Not set"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>KEY TAG</dt>
+                    <dd>{selectedTrack.musical_key ?? "Not tagged"}</dd>
+                  </div>
+                  <div>
+                    <dt>FILE SIZE</dt>
+                    <dd>{formatFileSize(selectedTrack.file_size)}</dd>
+                  </div>
+                  <div>
+                    <dt>DUPLICATE COPIES</dt>
+                    <dd>
+                      {selectedTrack.duplicate_locations > 1
+                        ? selectedTrack.duplicate_locations
+                        : "None"}
+                    </dd>
+                  </div>
+                  <div className="metadata-full-width">
+                    <dt>FILE LOCATION</dt>
+                    <dd title={selectedTrack.path}>{selectedTrack.path}</dd>
+                  </div>
+                </dl>
+
+                <section
+                  className="library-analysis-panel"
+                  aria-label="Track BPM analysis"
+                >
+                  <div className="library-analysis-heading">
+                    <p className="library-eyebrow">LOCAL BPM ANALYSIS</p>
+                    {selectedAnalysisProgress?.state === "preparing" ||
+                    selectedAnalysisProgress?.state === "analyzing" ? (
+                      <span>Working</span>
+                    ) : null}
+                  </div>
+                  <p className="library-analysis-result" aria-live="polite">
+                    {selectedAnalysisProgress?.state === "preparing" ||
+                    selectedAnalysisProgress?.state === "analyzing"
+                      ? selectedAnalysisProgress.message
+                      : selectedTrack.bpm_analysis_status === "estimated"
+                        ? `Estimated ${selectedTrack.bpm_analysis_candidate?.toFixed(1)} BPM · ${(100 * (selectedTrack.bpm_analysis_confidence ?? 0)).toFixed(0)}% periodicity score (heuristic)`
+                        : selectedTrack.bpm_analysis_status === "uncertain"
+                          ? selectedTrack.bpm_analysis_candidate === null
+                            ? "Uncertain · no stable tempo candidate found"
+                            : `Uncertain · ${selectedTrack.bpm_analysis_candidate.toFixed(1)} BPM candidate · ${(100 * (selectedTrack.bpm_analysis_confidence ?? 0)).toFixed(0)}% periodicity score (heuristic)`
+                          : selectedTrack.bpm
+                            ? `File tag: ${selectedTrack.bpm.toFixed(1)} BPM · not analyzed`
+                            : "Not analyzed · results come from local integer PCM WAV audio"}
+                  </p>
+                  <LibraryWaveformPreview
+                    trackTitle={selectedTrack.title}
+                    durationSeconds={selectedTrack.duration_seconds}
+                    beatgrid={beatgridPreview}
+                    phraseSections={phraseSections}
+                    loading={
+                      trackWaveform === null ||
+                      trackWaveform.trackId !== selectedTrack.id ||
+                      trackWaveform.loading
+                    }
+                    peaks={
+                      trackWaveform?.trackId === selectedTrack.id
+                        ? trackWaveform.peaks
+                        : null
+                    }
+                  />
+                  {selectedAnalysisProgress?.state === "analyzing" &&
+                  selectedAnalysisProgress.totalFrames !== null &&
+                  selectedAnalysisProgress.totalFrames > 0 ? (
+                    <progress
+                      className="library-analysis-progress"
+                      aria-label="BPM analysis progress"
+                      max={selectedAnalysisProgress.totalFrames}
+                      value={Math.min(
+                        selectedAnalysisProgress.processedFrames,
+                        selectedAnalysisProgress.totalFrames,
+                      )}
+                    />
+                  ) : null}
+                  <div className="library-analysis-actions">
                     <button
                       className="library-button secondary compact"
                       type="button"
-                      onClick={() => void cancelBpmAnalysis()}
+                      disabled={
+                        bpmAnalysisBusy ||
+                        !selectedTrack.load_supported ||
+                        selectedTrack.missing
+                      }
+                      onClick={() => void analyzeSelectedBpm()}
                     >
-                      Cancel
+                      Analyze local WAV
                     </button>
-                  ) : null}
-                </div>
-                <label className="library-bpm-correction">
-                  Manual BPM correction
-                  <input
-                    type="number"
-                    min={BPM_CORRECTION_MIN}
-                    max={BPM_CORRECTION_MAX}
-                    step={0.1}
-                    value={bpmCorrectionDraft}
-                    onChange={(event) => {
-                      setTempoTapState(initialTempoTapState());
-                      setBpmCorrectionDraft(event.target.value);
-                    }}
-                    aria-label="Manual BPM correction"
-                  />
-                </label>
-                <div
-                  className="library-tempo-presets"
-                  aria-label="Tempo correction presets"
-                >
-                  <button
-                    className="library-button secondary compact"
-                    type="button"
-                    aria-label="Tap tempo to stage a BPM correction"
-                    onClick={tapBpm}
-                  >
-                    TAP BPM
-                  </button>
-                  <button
-                    className="library-button secondary compact"
-                    type="button"
-                    aria-label="Set correction to half the current BPM"
-                    disabled={bpmCorrectionBusy || halfTempoCorrection === null}
-                    onClick={() => {
-                      if (halfTempoCorrection !== null) {
+                    {bpmAnalysisBusy ? (
+                      <button
+                        className="library-button secondary compact"
+                        type="button"
+                        onClick={() => void cancelBpmAnalysis()}
+                      >
+                        Cancel
+                      </button>
+                    ) : null}
+                  </div>
+                  <label className="library-bpm-correction">
+                    Manual BPM correction
+                    <input
+                      type="number"
+                      min={BPM_CORRECTION_MIN}
+                      max={BPM_CORRECTION_MAX}
+                      step={0.1}
+                      value={bpmCorrectionDraft}
+                      onChange={(event) => {
                         setTempoTapState(initialTempoTapState());
-                        setBpmCorrectionDraft(halfTempoCorrection.toFixed(1));
+                        setBpmCorrectionDraft(event.target.value);
+                      }}
+                      aria-label="Manual BPM correction"
+                    />
+                  </label>
+                  <div
+                    className="library-tempo-presets"
+                    aria-label="Tempo correction presets"
+                  >
+                    <button
+                      className="library-button secondary compact"
+                      type="button"
+                      aria-label="Tap tempo to stage a BPM correction"
+                      onClick={tapBpm}
+                    >
+                      TAP BPM
+                    </button>
+                    <button
+                      className="library-button secondary compact"
+                      type="button"
+                      aria-label="Set correction to half the current BPM"
+                      disabled={
+                        bpmCorrectionBusy || halfTempoCorrection === null
                       }
-                    }}
-                  >
-                    BPM /2
-                  </button>
-                  <button
-                    className="library-button secondary compact"
-                    type="button"
-                    aria-label="Set correction to double the current BPM"
-                    disabled={
-                      bpmCorrectionBusy || doubleTempoCorrection === null
-                    }
-                    onClick={() => {
-                      if (doubleTempoCorrection !== null) {
-                        setTempoTapState(initialTempoTapState());
-                        setBpmCorrectionDraft(doubleTempoCorrection.toFixed(1));
+                      onClick={() => {
+                        if (halfTempoCorrection !== null) {
+                          setTempoTapState(initialTempoTapState());
+                          setBpmCorrectionDraft(halfTempoCorrection.toFixed(1));
+                        }
+                      }}
+                    >
+                      BPM /2
+                    </button>
+                    <button
+                      className="library-button secondary compact"
+                      type="button"
+                      aria-label="Set correction to double the current BPM"
+                      disabled={
+                        bpmCorrectionBusy || doubleTempoCorrection === null
                       }
-                    }}
+                      onClick={() => {
+                        if (doubleTempoCorrection !== null) {
+                          setTempoTapState(initialTempoTapState());
+                          setBpmCorrectionDraft(
+                            doubleTempoCorrection.toFixed(1),
+                          );
+                        }
+                      }}
+                    >
+                      BPM ×2
+                    </button>
+                    <span aria-live="polite" aria-atomic="true">
+                      {tempoTapState.message} Preset values need Save
+                      correction.
+                    </span>
+                  </div>
+                  <div className="library-analysis-actions">
+                    <button
+                      className="library-button primary compact"
+                      type="button"
+                      disabled={bpmCorrectionBusy || !bpmCorrectionValid}
+                      onClick={() => {
+                        void saveBpmCorrection(parsedBpmCorrection);
+                      }}
+                    >
+                      Save correction
+                    </button>
+                    <button
+                      className="library-button secondary compact"
+                      type="button"
+                      disabled={bpmCorrectionBusy}
+                      onClick={clearBpmCorrectionDraft}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                  <small>
+                    Corrections are stored in SAYT and never written into the
+                    audio file. Analysis is cached by track identity and
+                    algorithm version.
+                  </small>
+                  <fieldset
+                    className="library-beatgrid-controls"
+                    aria-label="Manual 4/4 beatgrid controls"
                   >
-                    BPM ×2
-                  </button>
-                  <span aria-live="polite" aria-atomic="true">
-                    {tempoTapState.message} Preset values need Save correction.
-                  </span>
-                </div>
-                <div className="library-analysis-actions">
-                  <button
-                    className="library-button primary compact"
-                    type="button"
-                    disabled={bpmCorrectionBusy || !bpmCorrectionValid}
-                    onClick={() => {
-                      void saveBpmCorrection(parsedBpmCorrection);
-                    }}
-                  >
-                    Save correction
-                  </button>
-                  <button
-                    className="library-button secondary compact"
-                    type="button"
-                    disabled={bpmCorrectionBusy}
-                    onClick={clearBpmCorrectionDraft}
-                  >
-                    Clear
-                  </button>
-                </div>
-                <small>
-                  Corrections are stored in SAYT and never written into the
-                  audio file. Analysis is cached by track identity and algorithm
-                  version.
-                </small>
-                <fieldset
-                  className="library-beatgrid-controls"
-                  aria-label="Manual 4/4 beatgrid controls"
-                >
-                  <legend>MANUAL 4/4 BEATGRID</legend>
-                  <p className="library-beatgrid-tempo">
-                    Grid BPM: {beatgridBpm?.toFixed(1) ?? "Set a valid tempo"} ·
-                    uses the saved correction, confident estimate, or file tag
-                  </p>
-                  <div className="library-beatgrid-row">
-                    <label className="library-beatgrid-offset">
-                      First downbeat (seconds)
-                      <input
-                        type="number"
-                        min={0}
-                        max={beatgridDurationSeconds ?? undefined}
-                        step={0.001}
-                        value={beatgridDraftSeconds}
+                    <legend>MANUAL 4/4 BEATGRID</legend>
+                    <p className="library-beatgrid-tempo">
+                      Grid BPM: {beatgridBpm?.toFixed(1) ?? "Set a valid tempo"}{" "}
+                      · uses the saved correction, confident estimate, or file
+                      tag
+                    </p>
+                    <div className="library-beatgrid-row">
+                      <label className="library-beatgrid-offset">
+                        First downbeat (seconds)
+                        <input
+                          type="number"
+                          min={0}
+                          max={beatgridDurationSeconds ?? undefined}
+                          step={0.001}
+                          value={beatgridDraftSeconds}
+                          disabled={
+                            beatgridLoading ||
+                            beatgridBusy ||
+                            beatgridBpm === null ||
+                            beatgridDurationSeconds === null
+                          }
+                          onChange={(event) =>
+                            setBeatgridDraftSeconds(event.target.value)
+                          }
+                          aria-label="First beat one downbeat position in seconds"
+                        />
+                      </label>
+                      <button
+                        className="library-button secondary compact"
+                        type="button"
+                        aria-label="Move the first downbeat one millisecond earlier"
                         disabled={
                           beatgridLoading ||
                           beatgridBusy ||
                           beatgridBpm === null ||
                           beatgridDurationSeconds === null
                         }
-                        onChange={(event) =>
-                          setBeatgridDraftSeconds(event.target.value)
-                        }
-                        aria-label="First beat one downbeat position in seconds"
-                      />
-                    </label>
-                    <button
-                      className="library-button secondary compact"
-                      type="button"
-                      aria-label="Move the first downbeat one millisecond earlier"
-                      disabled={
-                        beatgridLoading ||
-                        beatgridBusy ||
-                        beatgridBpm === null ||
-                        beatgridDurationSeconds === null
-                      }
-                      onClick={() => adjustDownbeatDraft(-1)}
-                    >
-                      −1 ms
-                    </button>
-                    <button
-                      className="library-button secondary compact"
-                      type="button"
-                      aria-label="Move the first downbeat one millisecond later"
-                      disabled={
-                        beatgridLoading ||
-                        beatgridBusy ||
-                        beatgridBpm === null ||
-                        beatgridDurationSeconds === null
-                      }
-                      onClick={() => adjustDownbeatDraft(1)}
-                    >
-                      +1 ms
-                    </button>
-                    <button
-                      className="library-button primary compact"
-                      type="button"
-                      aria-label="Set and save the first downbeat"
-                      disabled={
-                        beatgridBusy ||
-                        beatgridLoading ||
-                        !beatgridDraftValid ||
-                        !beatgridDraftChanged
-                      }
-                      onClick={() => void saveBeatgridAnchor()}
-                    >
-                      SET DOWNBEAT
-                    </button>
-                    <button
-                      className="library-button secondary compact"
-                      type="button"
-                      aria-label="Reset the saved manual beatgrid"
-                      disabled={
-                        beatgridBusy ||
-                        beatgridLoading ||
-                        savedDownbeatMs === null
-                      }
-                      onClick={() => void resetBeatgrid()}
-                    >
-                      RESET GRID
-                    </button>
-                  </div>
-                  <p className="library-beatgrid-status" aria-live="polite">
-                    {beatgridMessage}
-                    {beatgridDraftChanged && beatgridDraftValid
-                      ? " The dashed markers are an unsaved preview."
-                      : ""}{" "}
-                    The existing waveform is a 160-bin summary; markers are a
-                    manual grid preview, not a claim of beat detection.
-                  </p>
-                </fieldset>
-                <section
-                  className="library-phrase-map"
-                  aria-label="Manual phrase map"
-                >
-                  <div className="library-analysis-heading">
-                    <p className="library-eyebrow">
-                      MUSICAL STRUCTURE · MANUAL
-                    </p>
-                    <span>
-                      {phraseSections.length}/{PHRASE_SECTION_LIMIT}
-                    </span>
-                  </div>
-                  <p className="library-phrase-status" aria-live="polite">
-                    {phraseSectionsLoading
-                      ? "Loading saved manual phrase sections…"
-                      : phraseMessage}
-                  </p>
-                  {phraseSections.length > 0 ? (
-                    <ol className="library-phrase-list">
-                      {phraseSections.map((section, index) => (
-                        <li
-                          className="library-phrase-card"
-                          data-kind={section.kind}
-                          key={section.id}
-                        >
-                          <span className="library-phrase-index">
-                            {String(index + 1).padStart(2, "0")}
-                          </span>
-                          <strong>{PHRASE_SECTION_LABELS[section.kind]}</strong>
-                          <time>
-                            {formatPhraseTime(section.startMs)} –{" "}
-                            {formatPhraseTime(section.endMs)}
-                          </time>
-                          <button
-                            className="library-button secondary compact"
-                            type="button"
-                            aria-label={`Remove ${PHRASE_SECTION_LABELS[section.kind]} section at ${formatPhraseTime(section.startMs)}`}
-                            disabled={phraseBusy || phraseSectionsLoading}
-                            onClick={() => void removePhraseSection(section.id)}
-                          >
-                            REMOVE
-                          </button>
-                        </li>
-                      ))}
-                    </ol>
-                  ) : null}
-                  <div className="library-phrase-editor">
-                    <label>
-                      Section
-                      <select
-                        value={phraseKind}
-                        disabled={phraseBusy || phraseSectionsLoading}
-                        onChange={(event) => {
-                          setPhraseKind(
-                            event.target.value as PhraseSectionKind,
-                          );
-                          setPhraseMessage("");
-                        }}
+                        onClick={() => adjustDownbeatDraft(-1)}
                       >
-                        {PHRASE_SECTION_KINDS.map((kind) => (
-                          <option key={kind} value={kind}>
-                            {PHRASE_SECTION_LABELS[kind]}
-                          </option>
+                        −1 ms
+                      </button>
+                      <button
+                        className="library-button secondary compact"
+                        type="button"
+                        aria-label="Move the first downbeat one millisecond later"
+                        disabled={
+                          beatgridLoading ||
+                          beatgridBusy ||
+                          beatgridBpm === null ||
+                          beatgridDurationSeconds === null
+                        }
+                        onClick={() => adjustDownbeatDraft(1)}
+                      >
+                        +1 ms
+                      </button>
+                      <button
+                        className="library-button primary compact"
+                        type="button"
+                        aria-label="Set and save the first downbeat"
+                        disabled={
+                          beatgridBusy ||
+                          beatgridLoading ||
+                          !beatgridDraftValid ||
+                          !beatgridDraftChanged
+                        }
+                        onClick={() => void saveBeatgridAnchor()}
+                      >
+                        SET DOWNBEAT
+                      </button>
+                      <button
+                        className="library-button secondary compact"
+                        type="button"
+                        aria-label="Reset the saved manual beatgrid"
+                        disabled={
+                          beatgridBusy ||
+                          beatgridLoading ||
+                          savedDownbeatMs === null
+                        }
+                        onClick={() => void resetBeatgrid()}
+                      >
+                        RESET GRID
+                      </button>
+                    </div>
+                    <p className="library-beatgrid-status" aria-live="polite">
+                      {beatgridMessage}
+                      {beatgridDraftChanged && beatgridDraftValid
+                        ? " The dashed markers are an unsaved preview."
+                        : ""}{" "}
+                      The existing waveform is a 160-bin summary; markers are a
+                      manual grid preview, not a claim of beat detection.
+                    </p>
+                  </fieldset>
+                  <section
+                    className="library-phrase-map"
+                    aria-label="Manual phrase map"
+                  >
+                    <div className="library-analysis-heading">
+                      <p className="library-eyebrow">
+                        MUSICAL STRUCTURE · MANUAL
+                      </p>
+                      <span>
+                        {phraseSections.length}/{PHRASE_SECTION_LIMIT}
+                      </span>
+                    </div>
+                    <p className="library-phrase-status" aria-live="polite">
+                      {phraseSectionsLoading
+                        ? "Loading saved manual phrase sections…"
+                        : phraseMessage}
+                    </p>
+                    {phraseSections.length > 0 ? (
+                      <ol className="library-phrase-list">
+                        {phraseSections.map((section, index) => (
+                          <li
+                            className="library-phrase-card"
+                            data-kind={section.kind}
+                            key={section.id}
+                          >
+                            <span className="library-phrase-index">
+                              {String(index + 1).padStart(2, "0")}
+                            </span>
+                            <strong>
+                              {PHRASE_SECTION_LABELS[section.kind]}
+                            </strong>
+                            <time>
+                              {formatPhraseTime(section.startMs)} –{" "}
+                              {formatPhraseTime(section.endMs)}
+                            </time>
+                            <button
+                              className="library-button secondary compact"
+                              type="button"
+                              aria-label={`Remove ${PHRASE_SECTION_LABELS[section.kind]} section at ${formatPhraseTime(section.startMs)}`}
+                              disabled={phraseBusy || phraseSectionsLoading}
+                              onClick={() =>
+                                void removePhraseSection(section.id)
+                              }
+                            >
+                              REMOVE
+                            </button>
+                          </li>
                         ))}
-                      </select>
-                    </label>
-                    <label>
-                      Start time (seconds)
-                      <input
-                        type="number"
-                        min={0}
-                        max={selectedTrack?.duration_seconds ?? undefined}
-                        step={0.001}
-                        value={phraseStartDraft}
+                      </ol>
+                    ) : null}
+                    <div className="library-phrase-editor">
+                      <label>
+                        Section
+                        <select
+                          value={phraseKind}
+                          disabled={phraseBusy || phraseSectionsLoading}
+                          onChange={(event) => {
+                            setPhraseKind(
+                              event.target.value as PhraseSectionKind,
+                            );
+                            setPhraseMessage("");
+                          }}
+                        >
+                          {PHRASE_SECTION_KINDS.map((kind) => (
+                            <option key={kind} value={kind}>
+                              {PHRASE_SECTION_LABELS[kind]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Start time (seconds)
+                        <input
+                          type="number"
+                          min={0}
+                          max={selectedTrack?.duration_seconds ?? undefined}
+                          step={0.001}
+                          value={phraseStartDraft}
+                          disabled={
+                            phraseBusy ||
+                            phraseSectionsLoading ||
+                            selectedTrack?.duration_seconds === null
+                          }
+                          onChange={(event) => {
+                            setPhraseStartDraft(event.target.value);
+                            setPhraseMessage("");
+                          }}
+                          aria-label="Phrase section start time in seconds"
+                        />
+                      </label>
+                      <label>
+                        End time (seconds)
+                        <input
+                          type="number"
+                          min={0}
+                          max={selectedTrack?.duration_seconds ?? undefined}
+                          step={0.001}
+                          value={phraseEndDraft}
+                          disabled={
+                            phraseBusy ||
+                            phraseSectionsLoading ||
+                            selectedTrack?.duration_seconds === null
+                          }
+                          onChange={(event) => {
+                            setPhraseEndDraft(event.target.value);
+                            setPhraseMessage("");
+                          }}
+                          aria-label="Phrase section end time in seconds"
+                        />
+                      </label>
+                      <button
+                        className="library-button primary compact"
+                        type="button"
                         disabled={
                           phraseBusy ||
                           phraseSectionsLoading ||
-                          selectedTrack?.duration_seconds === null
+                          phraseSections.length >= PHRASE_SECTION_LIMIT ||
+                          !phraseDraftValid
                         }
-                        onChange={(event) => {
-                          setPhraseStartDraft(event.target.value);
-                          setPhraseMessage("");
-                        }}
-                        aria-label="Phrase section start time in seconds"
-                      />
-                    </label>
-                    <label>
-                      End time (seconds)
-                      <input
-                        type="number"
-                        min={0}
-                        max={selectedTrack?.duration_seconds ?? undefined}
-                        step={0.001}
-                        value={phraseEndDraft}
-                        disabled={
-                          phraseBusy ||
-                          phraseSectionsLoading ||
-                          selectedTrack?.duration_seconds === null
-                        }
-                        onChange={(event) => {
-                          setPhraseEndDraft(event.target.value);
-                          setPhraseMessage("");
-                        }}
-                        aria-label="Phrase section end time in seconds"
-                      />
-                    </label>
+                        onClick={() => void addPhraseSection()}
+                      >
+                        ADD PHRASE SECTION
+                      </button>
+                    </div>
+                    {selectedTrack &&
+                    !phraseSectionsLoading &&
+                    phraseDraftValidationMessage ? (
+                      <p
+                        className="library-phrase-validation"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        {phraseDraftValidationMessage}
+                      </p>
+                    ) : null}
+                    <small>
+                      Time ranges and section names are entered by you. SAYT
+                      does not infer phrase structure from BPM or waveform data.
+                    </small>
+                  </section>
+                </section>
+
+                <div className="library-load-actions">
+                  <p className="library-eyebrow">LOAD TO DECK</p>
+                  <div>
                     <button
-                      className="library-button primary compact"
+                      className="library-deck-load library-deck-a"
                       type="button"
                       disabled={
-                        phraseBusy ||
-                        phraseSectionsLoading ||
-                        phraseSections.length >= PHRASE_SECTION_LIMIT ||
-                        !phraseDraftValid
+                        !selectedTrack.load_supported ||
+                        selectedTrack.missing ||
+                        loadingDeck === 0
                       }
-                      onClick={() => void addPhraseSection()}
+                      onClick={() => void loadSelected(0)}
                     >
-                      ADD PHRASE SECTION
+                      {loadingDeck === 0 ? "Loading A…" : "Deck A"}
+                    </button>
+                    <button
+                      className="library-deck-load library-deck-b"
+                      type="button"
+                      disabled={
+                        !selectedTrack.load_supported ||
+                        selectedTrack.missing ||
+                        loadingDeck === 1
+                      }
+                      onClick={() => void loadSelected(1)}
+                    >
+                      {loadingDeck === 1 ? "Loading B…" : "Deck B"}
                     </button>
                   </div>
-                  {selectedTrack &&
-                  !phraseSectionsLoading &&
-                  phraseDraftValidationMessage ? (
-                    <p
-                      className="library-phrase-validation"
-                      role="status"
-                      aria-live="polite"
-                    >
-                      {phraseDraftValidationMessage}
-                    </p>
-                  ) : null}
-                  <small>
-                    Time ranges and section names are entered by you. SAYT does
-                    not infer phrase structure from BPM or waveform data.
+                  <small
+                    className={
+                      selectedTrack.load_supported && !selectedTrack.missing
+                        ? "load-hint ready"
+                        : "load-hint"
+                    }
+                  >
+                    {selectedTrack.missing
+                      ? "File missing. Re-scan its folder after restoring it."
+                      : selectedTrack.load_status}
                   </small>
-                </section>
-              </section>
-
-              <div className="library-load-actions">
-                <p className="library-eyebrow">LOAD TO DECK</p>
-                <div>
-                  <button
-                    className="library-deck-load library-deck-a"
-                    type="button"
-                    disabled={
-                      !selectedTrack.load_supported ||
-                      selectedTrack.missing ||
-                      loadingDeck === 0
-                    }
-                    onClick={() => void loadSelected(0)}
-                  >
-                    {loadingDeck === 0 ? "Loading A…" : "Deck A"}
-                  </button>
-                  <button
-                    className="library-deck-load library-deck-b"
-                    type="button"
-                    disabled={
-                      !selectedTrack.load_supported ||
-                      selectedTrack.missing ||
-                      loadingDeck === 1
-                    }
-                    onClick={() => void loadSelected(1)}
-                  >
-                    {loadingDeck === 1 ? "Loading B…" : "Deck B"}
-                  </button>
                 </div>
-                <small
-                  className={
-                    selectedTrack.load_supported && !selectedTrack.missing
-                      ? "load-hint ready"
-                      : "load-hint"
-                  }
-                >
-                  {selectedTrack.missing
-                    ? "File missing. Re-scan its folder after restoring it."
-                    : selectedTrack.load_status}
-                </small>
+                <p className="library-source-note">
+                  SAYT stores this track’s catalog data locally. Editing the
+                  details or removing a collection never changes the music file.
+                </p>
+              </>
+            ) : (
+              <div className="library-inspector-empty">
+                <span aria-hidden="true">♫</span>
+                <h3>Select a track</h3>
+                <p>Track tags, file details, and deck actions appear here.</p>
               </div>
-              <p className="library-source-note">
-                SAYT stores this track’s catalog data locally. Editing the
-                details or removing a collection never changes the music file.
-              </p>
-            </>
-          ) : (
-            <div className="library-inspector-empty">
-              <span aria-hidden="true">♫</span>
-              <h3>Select a track</h3>
-              <p>Track tags, file details, and deck actions appear here.</p>
-            </div>
-          )}
-        </aside>
-      </div>
+            )}
+          </aside>
+        </div>
+      )}
     </section>
   );
 }
