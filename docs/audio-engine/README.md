@@ -2,7 +2,7 @@
 
 **Status:** M1 source implementation; physical playback unverified<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-11-25
+**Date:** 2026-12-20
 
 `crates/sayt-engine` contains the CPAL output path, PCM WAV decoder, two deck transports, DSP, mixing, and engine tests. The Tauri shell owns device selection and control commands; the React UI sends controls and polls snapshots. See [`../ARCHITECTURE.md`](../ARCHITECTURE.md) for state ownership and callback boundaries and [`../REQUIREMENTS.md`](../REQUIREMENTS.md) for acceptance tests.
 
