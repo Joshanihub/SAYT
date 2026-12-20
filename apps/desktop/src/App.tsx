@@ -1302,6 +1302,12 @@ export function AudioSettings({
     (device) => device.id === selectedDevice,
   )?.name;
   const isSystemDefault = selectedDevice === "default";
+  const selectedDeviceNotListed =
+    deviceListStatus === "loaded" &&
+    selectedDevice !== null &&
+    !isSystemDefault &&
+    !devices.some((device) => device.id === selectedDevice) &&
+    !outputError;
   const noOutputDevices =
     deviceListStatus === "loaded" &&
     devices.length === 0 &&
@@ -1315,7 +1321,11 @@ export function AudioSettings({
       ? `Could not refresh the audio device list.${devices.length > 0 ? " Listed outputs may be out of date." : ""} Refresh to try again.`
       : outputError
         ? "Audio output stopped. Re-select an output device to retry."
-        : null;
+        : selectedDeviceNotListed
+          ? devices.length === 0
+            ? "The selected output device is not listed. Connect or enable an output, then refresh the device list."
+            : "The selected output device is not listed. Choose an available output or refresh the device list."
+          : null;
   const selectedOutputName =
     deviceListStatus === "loading" && devices.length === 0
       ? "Checking for audio output devices…"
@@ -1323,12 +1333,14 @@ export function AudioSettings({
         ? "No audio output devices found"
         : deviceListFailed && devices.length === 0
           ? "Audio device list unavailable"
-          : selectedName ||
-            (isSystemDefault
-              ? "System default output"
-              : selectedDevice === null
-                ? "No output selected"
-                : "Current output selection");
+          : selectedDeviceNotListed
+            ? "Selected output not listed"
+            : selectedName ||
+              (isSystemDefault
+                ? "System default output"
+                : selectedDevice === null
+                  ? "No output selected"
+                  : "Current output selection");
   const statusLabel =
     outputError && !noOutputDevices
       ? "Output error"
@@ -1338,11 +1350,13 @@ export function AudioSettings({
           ? "List error"
           : noOutputDevices
             ? "No devices"
-            : selectedDevice === null
-              ? "No output selected"
-              : isSystemDefault
-                ? "System default"
-                : "Selected";
+            : selectedDeviceNotListed
+              ? "Not listed"
+              : selectedDevice === null
+                ? "No output selected"
+                : isSystemDefault
+                  ? "System default"
+                  : "Selected";
   return (
     <section className="settings-layout" aria-labelledby="settings-heading">
       <div className="settings-intro">
@@ -1365,7 +1379,7 @@ export function AudioSettings({
             </div>
           </div>
           <span
-            className={`settings-state ${outputError || noOutputDevices || deviceListFailed ? "error" : ""}`}
+            className={`settings-state ${outputError || noOutputDevices || deviceListFailed || selectedDeviceNotListed ? "error" : ""}`}
           >
             <span />
             {statusLabel}

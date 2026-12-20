@@ -512,6 +512,23 @@ describe("M1 desktop workspace", () => {
     expect(markup).not.toContain("Headphone Cue");
   });
 
+  it("marks a selected output not listed after a successful refresh", () => {
+    const markup = renderToStaticMarkup(
+      <AudioSettings
+        devices={[{ id: "system-out-2", name: "USB Output" }]}
+        deviceListStatus="loaded"
+        selectedDevice="removed-system-out"
+        outputError={false}
+        onRefresh={() => undefined}
+        onRetry={() => undefined}
+      />,
+    );
+
+    expect(markup).toContain("Selected output not listed");
+    expect(markup).toContain("The selected output device is not listed");
+    expect(markup).not.toContain(">Selected<");
+  });
+
   it("keeps empty deck transport and seek controls disabled", () => {
     const tree = DeckPanel({
       deck: emptyDeck,

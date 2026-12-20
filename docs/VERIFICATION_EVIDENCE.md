@@ -3,9 +3,15 @@
 **Status:** ACTIVE; M1 acceptance incomplete<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20<br>
-**Version:** 0.3.62
+**Version:** 0.3.64
 
 This file records reproduced evidence separately from historical agent reports. PR #6 at exact head `11dfb0948f022c8eced5f7f804b6438c508f50c0` passed push run [CI #124](https://github.com/Joshanihub/SAYT/actions/runs/50629705718) and PR run [CI #125](https://github.com/Joshanihub/SAYT/actions/runs/50629709264) on Windows, macOS, and Ubuntu, then merged normally as `77bc74ca82cb2bb92461917e76c669e7a2117daf`. Post-merge main push run [CI #126](https://github.com/Joshanihub/SAYT/actions/runs/50632005849) also passed on all three platforms for that merge commit. PR #5 also merged normally as `c12111948694ca0b36357901f81f44b3db2bb175`; its exact-head main push run [CI #120](https://github.com/Joshanihub/SAYT/actions/runs/50624564420) passed on all three platforms. Earlier M1 and DJ branch results below remain historical evidence; they do not replace current branch verification. PR #1 and PR #2 are closed as superseded and unmerged, with their branches and history preserved.
+
+## M1 output selection state — local verification — 2026-12-20
+
+The active UI follow-up adds a regression for a selected non-default CPAL ID missing from a successfully refreshed list while another device remains present. The test reproduced the previous misleading `Selected` state before the implementation and passes after the change; the component marks it `Not listed` and prompts the user to choose an available device or refresh. Loading and enumeration failures do not infer that a device is absent, the explicitly selected system default remains distinct, and engine-reported output errors take precedence. `corepack pnpm --filter @sayt/desktop exec vitest run src/App.test.tsx` passes 39 tests. Full local checks also pass: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`, `cargo test --workspace --locked --offline` (117 tests), `cargo check --workspace --all-targets --locked --offline`, `corepack pnpm format:check`, `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test` (119 tests across 12 files), and `corepack pnpm build`. The implementation commit `1307f660e392cf89a4fd4ad0e531ec7463ee109a` passed exact-head push run [CI #143](https://github.com/Joshanihub/SAYT/actions/runs/50670459594) and PR run [CI #144](https://github.com/Joshanihub/SAYT/actions/runs/50670591744) on Windows, macOS, and Ubuntu. No physical device behavior was exercised. A docs-only evidence update is pending exact-head CI.
+
+PR #10 at exact head `d7e851f05dd159d6a879ef1dcb0388596bb0579b` passed push run [CI #140](https://github.com/Joshanihub/SAYT/actions/runs/50664769940) and PR run [CI #141](https://github.com/Joshanihub/SAYT/actions/runs/50664834478) on Windows, macOS, and Ubuntu. It merged as `99607c628fa457163243f2b12d06b7de56222891`; post-merge main run [CI #142](https://github.com/Joshanihub/SAYT/actions/runs/50666750104) passed on all three platforms.
 
 ## M1 stable output-device IDs — local verification — 2026-12-20
 
