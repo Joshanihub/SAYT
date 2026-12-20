@@ -2,16 +2,16 @@
 
 **Status:** PROPOSED<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-16<br>
-**Version:** 0.2.10
+**Date:** 2026-12-17<br>
+**Version:** 0.2.11
 
 Milestone dependencies and full M0–M10 exit gates are maintained in [`MASTER_IMPLEMENTATION_ROADMAP.md`](MASTER_IMPLEMENTATION_ROADMAP.md). This file remains the concise current-milestone view.
 
 ## Current milestone: M1 — desktop foundation and two-deck audio
 
-**Status:** In progress. The Rust engine, WAV decoder, EQ, two-deck mixer, Tauri commands, React controls, and reviewed audio-validation toolkit are implemented in source. Local Rust and frontend checks passed on the feature branch. Runs #79 and #80 failed the Rust dependency audit on all three OS jobs because the lockfile resolved `serde_json 1.0.154`; the exact pin and lockfile now resolve to `1.0.157`, and local Rust/frontend verification passes. Exact-head run [#81](https://github.com/Joshanihub/SAYT/actions/runs/49008044931) for `208e8c0` passed on Windows, macOS, and Ubuntu. The owner reports PASS for core Windows fixture loading, transport, mixer/EQ, device refresh/retry, and shutdown checks, but per-test details and physical reproduction are incomplete. M1 workspace captures exist at four sizes; exact Screen 04 preparation-route captures remain open because the owner asked that the desktop stay untouched. No-device behavior, failed-switch recovery, unsupported-file interaction, and non-Windows hardware playback remain open.
+**Status:** In progress. The consolidated implementation and Studio workspace foundation are on `main` through PR #3 and PR #4 normal merge commits. Exact-head CI [#88](https://github.com/Joshanihub/SAYT/actions/runs/49937968519) passed for the consolidated source, and [#91](https://github.com/Joshanihub/SAYT/actions/runs/49944662743) passed for Studio source `2edf22cdb2c0eb4e67ca3e9b0f3d49e1dc45d283`; each matrix passed on Windows, macOS, and Ubuntu. The Windows Tauri application launched from that source. Prior synthetic-fixture runtime evidence covers preparation phrase edits, overlap/duration rejection, track isolation, and restart persistence. The exact native Preparation client captures at 1440×900, 1280×800, 800×700, and 480×700 remain NOT RUN; a capture attempt ended when desktop input switched to the Mochy window. The owner previously reported core Windows fixture and control checks, but physical playback, device recovery, and detailed per-test reproduction remain open. Unsupported floating-point WAV rejection and preservation of the loaded track have prior Windows runtime evidence. M1 remains open.
 
-An owner-approved DJ expansion slice is active locally on `codex/sayt-consolidated`, created from `feat/dj-command-system` at `3b447a0`. The remote source branch remains unchanged. Hot Cues and Manual Loops use the existing Rust engine, Tauri actor and shared command dispatcher. Exact local source HEAD `9b6ea68` passed clean-target Rust format, Clippy, all 110 workspace tests, locked all-target check, frontend format/lint/typecheck, all 116 frontend tests, and production Vite build on Windows with Rust/Cargo `1.100.0`, Node `v24.16.0`, and pnpm `12.23.0`. Afterward, documentation-only commit `8c4d23c` recorded those results; the generated Rust target was removed with `cargo clean` on 2026-12-16, recovering `4,678,852,608` bytes by immediate volume readings. Exact-head remote CI for the local consolidation branch has not run. BPM, beatgrid, and phrase action feedback is guarded against selection changes. Windows fixture runtime has verified cue persistence and selected loop behavior, while physical loop listening and sustained Loop Roll input remain open. M1 remains open.
+The consolidated line already contains substantial M3 library/preparation and M5 DJ performance work; preserve and stabilize those implementations rather than rebuilding or deleting them. Studio currently has an honest M7 workspace shell and real M1 master controls; the M6 project/arrangement engine and professional multitrack graph remain future dependency gates. Preparation async actions are guarded against stale selected-track completions. The exact source CI and Studio merge do not establish M1 physical playback or exact responsive acceptance.
 
 ### M1 exit gate
 
@@ -25,11 +25,10 @@ An owner-approved DJ expansion slice is active locally on `codex/sayt-consolidat
 
 ## Next milestones
 
-1. **Current acceptance slice:** finish the exact Screen 04 phrase-map viewport captures at 1440×900, 1280×800, 800×700, and 480×700 when desktop use is available. The current R2 preview was found minimized; its screenshot capture did not show SAYT and an attempted UI action was rejected before input. The owner asked that the desktop remain untouched, so those checks are paused. Do not start another Screen 04 feature until this slice is closed.
-2. **M1 closeout:** record detailed Windows picker/Tauri outcomes and complete the no-device, unsupported-WAV, and failed-switch checks. Add macOS/Linux hardware evidence before claiming cross-platform playback.
-3. **M2 — reliability:** measure callback load and dropouts; implement device loss/recovery and a tested shutdown path; use a deterministic offline renderer and failure controls before longer soak runs.
-4. **M3 — library and preparation:** add local metadata persistence and migration once the owner approves the schema and data-retention behavior; keep the first library import local and reversible.
-5. **Later scope:** playlist bridging, controllers, recording, plugins, video, mobile, accounts, and cloud remain gated by the founding charter and are not part of M1.
+1. **Close M1 software/runtime evidence:** capture the actual Tauri Preparation route at exact client sizes 1440×900, 1280×800, 800×700, and 480×700; record focus reachability, clipping/overflow, and environment. Do not use a Vite preview as native evidence. Desktop input belonged to the foreground Mochy window during the latest attempt, so native UI automation is paused until the desktop is available.
+2. **Prepare owner physical acceptance:** the concise test sheet and verified generated fixtures are prepared in [`audio-validation/FOUNDER_PHYSICAL_TEST_SESSION.md`](audio-validation/FOUNDER_PHYSICAL_TEST_SESSION.md). Keep hardware status NOT RUN until the owner returns observed results. The unsupported-WAV error path already has Windows runtime evidence; no-device and failed-switch recovery still need explicit evidence.
+3. **M1 gate:** keep M2 behind founder M1 acceptance. Do not claim macOS/Linux hardware playback without physical evidence on those systems.
+4. **Next dependency order:** stabilize existing M3 library/preparation and M5 performance work, then follow [`MASTER_IMPLEMENTATION_ROADMAP.md`](MASTER_IMPLEMENTATION_ROADMAP.md) into M2, M3/M4/M5 remaining gates, M6 Studio engine, M7 professional workspaces, and the Mochy-inspired global experience when the software/runtime gate permits. Preserve already shipped early slices.
 
 ## Re-plan triggers
 

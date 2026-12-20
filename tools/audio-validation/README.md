@@ -92,6 +92,14 @@ All files: 48 kHz, stereo, 16-bit PCM, ≈ −18 dBFS peak, 10 ms fade-in/out.
 
 ## Physical testing
 
+On Windows, the owner can start the prepared session by double-clicking
+[`launch_physical_session.cmd`](launch_physical_session.cmd). It generates and
+verifies a fresh isolated fixture set, records environment and executable
+hashes, captures the Tauri application's stdout/stderr locally, and opens the
+standalone release executable. It does not scan or change music folders and
+does not send logs anywhere. The concise physical checklist and result fields
+are in [`FOUNDER_PHYSICAL_TEST_SESSION.md`](../../docs/audio-validation/FOUNDER_PHYSICAL_TEST_SESSION.md).
+
 See [`docs/audio-validation/PHYSICAL_DEVICE_TEST_GUIDE.md`](../../docs/audio-validation/PHYSICAL_DEVICE_TEST_GUIDE.md)
 for the step-by-step manual test procedure.
 

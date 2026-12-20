@@ -2,8 +2,8 @@
 
 **Status:** PROPOSED milestone sequence; M1 is active<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-11-27<br>
-**Version:** 1.0.2
+**Date:** 2026-12-17<br>
+**Version:** 1.0.3
 
 This is the milestone-order source. It defines dependency and exit gates, not delivery dates. [`ROADMAP.md`](ROADMAP.md) remains a short entry point; [`REQUIREMENTS.md`](REQUIREMENTS.md) and [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md) carry detailed acceptance.
 
@@ -25,7 +25,7 @@ This is the milestone-order source. It defines dependency and exit gates, not de
 
 ## Current execution gate
 
-M1 is still IN PROGRESS. The PR #2 audio-validation contribution is integrated on the PR #1 branch as commit `853e51477e56593471c7126378d290524be391af`; its Windows/macOS/Ubuntu push and PR CI passed, including 52 toolkit tests and 77/77 fixture checks in the Linux PR job. The owner later reported PASS for Windows fixture loading, independent transport, low-volume mixer/EQ, device refresh/retry, and shutdown; per-check observations, device and viewport details were not supplied, so this remains attributed owner evidence. Runtime captures at 1440×900, 1280×800, 800×700, and 480×700 are recorded, while Screen 01 is still only partially implemented. The current device settings distinguish discovery loading, an empty device list, and enumeration failure in automated UI tests. Unsupported floating-point WAV interaction through the native picker is now Windows-runtime verified, including preservation of the previously loaded track and correct decoder-only error UI. Real no-device behavior, failed-switch recovery, and macOS/Linux hardware playback still need evidence. The latest UI code fix is pushed as `80253e0`; check the live [branch CI workflow](https://github.com/Joshanihub/SAYT/actions/workflows/ci.yml?query=branch%3Afeat%2Fdj-command-system) for exact-head status. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md), [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md), and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md).
+M1 remains IN PROGRESS. Consolidated implementation source `1c95f695b8a1849656e5a50bbca9dc0c1333f814` passed exact-head CI #88 on Windows, macOS, and Ubuntu and merged through PR #3. Studio source `2edf22cdb2c0eb4e67ca3e9b0f3d49e1dc45d283` passed exact-head CI #91 on the same matrix and merged through PR #4 as `b7a485ee07b2b3de5ac7abaf179a3c42b32e67d1`. The previous owner-reported Windows fixture/control results remain owner-attributed because they lack per-check device and viewport details. Automated Rust/frontend checks and current-source Windows launch are evidenced; prior isolated synthetic-fixture runtime checks cover Preparation phrase Add/Remove, overlap and duration rejection, track isolation, and restart persistence. Exact Tauri client captures at 1440×900, 1280×800, 800×700, and 480×700 remain NOT RUN. The latest capture attempt ended when desktop input moved to the foreground Mochy window; no viewport result is claimed. The unsupported floating-point WAV picker path has prior Windows runtime evidence. Real no-device behavior, failed-switch recovery, physical audio, and macOS/Linux hardware playback remain open. This roadmap preserves the dependency order: M2 waits for founder M1 acceptance; early M3/M5 code already in the consolidated implementation must be audited and stabilized, not removed; the Studio shell is not the M6 project engine. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md), [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md), and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md).
 
 ## Re-plan triggers
 
