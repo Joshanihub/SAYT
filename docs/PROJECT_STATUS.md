@@ -3,7 +3,7 @@
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-19<br>
-**Version:** 0.4.76
+**Version:** 0.4.77
 
 ## Current delivery state — private Windows alpha
 
@@ -12,7 +12,7 @@
 - **Implemented in source:** native local file/folder selection, the local catalog, WAV deck loading, independent two-deck transport, per-deck gain and three-band EQ, master gain/crossfader/metering, hot cues and bounded manual loops, output-device selection/status, local preparation annotations, and the honest Studio shell connected to real M1 master state. Professional multitrack routing, projects/arrangement engine, controller support, streaming, cloud/accounts, recording, plugins, and mobile remain unavailable.
 - **Evidence boundary:** automated checks establish software behavior. A Windows executable launch and stopped-deck catalog/load walk-through will be reported only after this exact alpha binary is exercised. Physical audibility, mixer sound, device-loss recovery, gig reliability, exact viewport acceptance, macOS/Linux hardware playback, M1 acceptance, and production readiness remain open until the named evidence exists.
 - **Findings remediation:** stale status reconciliation; atomic collision-safe physical-session creation; full application-source/build-input and frontend-artifact provenance; and a current-launcher `-PrepareOnly` run with independently re-hashed manifest are implemented on PR #5. The rows below preserve earlier check-point records as historical context; where their branch/HEAD wording conflicts with this dated section, this section describes the current release baseline.
-- PR #5 remains a draft. Commit `1967742339c96e20ec47a125327eefb43e100dc4` passed exact-head push run [#110](https://github.com/Joshanihub/SAYT/actions/runs/50506852077) and PR run [#111](https://github.com/Joshanihub/SAYT/actions/runs/50506856867) on all three platforms. An independent read-only review found that the physical-session launcher marked a nonzero SAYT exit successful. The local fix now rejects nonzero child exits after recording the exit code, retains failure diagnostics, and has a Windows regression that runs a child exiting with code 7. Local verification passed; this fix is not yet committed or on the remote PR head. No merge, executable launch, physical playback, or M1 acceptance is claimed.
+- PR #5 remains open and in draft. The nonzero SAYT process-exit fix is committed and pushed at `b9f6408e68dbfb4ad5edda475b12a08e48668eb2`; exact-head push run [#114](https://github.com/Joshanihub/SAYT/actions/runs/50514620746) and PR run [#115](https://github.com/Joshanihub/SAYT/actions/runs/50514624367) both passed on Windows, macOS, and Ubuntu. An independent read-only Codex review approved the fix with non-blocking notes about extended-path coverage, complete package-build coverage in CI, partial-finalization recovery, and the launcher-level integration assertion. No GitHub review has been submitted. The PR has not been merged; executable launch, physical playback, and M1 acceptance are not claimed.
 
 ## Private Windows alpha package — 2026-12-19
 
