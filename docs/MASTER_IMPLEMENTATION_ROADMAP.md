@@ -3,11 +3,13 @@
 **Status:** PROPOSED milestone sequence; M1 is active<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20<br>
-**Version:** 1.0.5
+**Version:** 1.0.6
 
 This is the milestone-order source. It defines dependency and exit gates, not delivery dates. [`ROADMAP.md`](ROADMAP.md) remains a short entry point; [`REQUIREMENTS.md`](REQUIREMENTS.md) and [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md) carry detailed acceptance.
 
 The 20 December autonomous mandate controls execution autonomy and phase prioritisation. It does not remove this roadmap's explicit M1 acceptance prerequisite for M2. Codex continues safe Phase 1 implementation, packaging and runtime checks while owner-only physical evidence is pending; a PR merge or software check does not mark M1 accepted.
+
+**Phase transition gate:** completion of mandate Phase 1 work does not automatically authorize Phase 2/M2. Start M2 only after the founder records M1 acceptance against the required acceptance evidence. Until then, continue independent Phase 1 and other safe, dependency-eligible work; do not claim physical playback or owner acceptance from package integrity, UI inspection, software tests or CI.
 
 ## Dependency order
 
@@ -36,3 +38,5 @@ M1 remains IN PROGRESS. Live `main` is `2d53539cbafc04ef1ec1b9a14b8136cecf945e42
 - Dependency or asset terms remain unclear: replace or re-scope before shipping dependent capabilities.
 - User observation does not support the local two-deck workflow: revisit the target pain before expanding the workstation.
 - A new approved Stitch archive changes existing screens: version it, compare every affected screen, update the design map and matrix, and preserve working features.
+
+**1.0.6 — 20 December 2026.** Made the Phase 1-to-M2 owner acceptance checkpoint explicit and aligned routine Phase 9 colour-token reconciliation with the autonomous mandate.

@@ -3,7 +3,7 @@
 **Document type:** Persistent Codex Goal / Product Engineering Master Specification  
 **Product:** SAYT — Open Music Creation & Performance Platform  
 **Owner:** SAYT project owner  
-**Specification version:** 2.1.2 (v1.1 foundation plus v2 continuation, governance amendment, and autonomous execution alignment)
+**Specification version:** 2.1.3 (v1.1 foundation plus v2 continuation, governance amendment, autonomous execution alignment, and review corrections)
 **Foundation baseline:** 26 November 2026; **v2 continuation:** 12 December 2026  
 **Execution model:** One long-running Codex-owned implementation goal, milestone-gated and sequential. Codex is the sole active implementation owner; prior Gemini/Antigravity work is historical input to audit and integrate, not a parallel workstream. This is not a request to produce one enormous unreviewed commit.
 
@@ -2309,4 +2309,10 @@ Applied the founder-approved Governance Amendment v2.1.1 to the authority hierar
 
 **Version 2.1.2 — 20 December 2026**
 
-The founder's later [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md`](SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md), prepared and adopted on 20 December 2026, controls execution autonomy, prioritisation, routine pull requests, merges, testing and packaging. It supersedes historical Package 1/2 release gates and approval requirements for ordinary design and engineering decisions. The earlier guides and accepted requirements remain authoritative for product scope, architecture, design intent, technical constraints and dependency order. Accordingly, owner M1 acceptance remains a prerequisite for M2; physical evidence is owner-only, so continue independent Phase 1 work without claiming M1 acceptance. Source-code repositories remain outside the clean-room boundary; the mandate's official GitHub Releases reference is permitted for public release metadata only, with no source, commit, issue or repository-tree inspection. The founder retains final product and acceptance authority. Device power/session safety, data preservation, legal/licensing boundaries, audio-thread invariants, exact-head CI and independent review remain binding.
+The founder's later [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md`](SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md), prepared and adopted on 20 December 2026, controls execution autonomy, prioritisation, routine pull requests, merges, testing and packaging. It supersedes historical Package 1/2 release gates and approval requirements for ordinary design and engineering decisions. The earlier guides and accepted requirements remain authoritative for product scope, architecture, design intent, technical constraints and dependency order. Accordingly, owner M1 acceptance remains a prerequisite for M2; completion of Phase 1 tasks does not itself unlock Phase 2. Physical evidence is owner-only, so continue independent Phase 1 work without claiming M1 acceptance. Source-code repositories remain outside the clean-room boundary; use the direct [official Mochy Android Releases page](https://github.com/realidkroo/Mochy-Music/releases) for public release metadata only. Do not follow the mandate's repository-root reference or inspect source, commits, issues, repository trees or source assets. The founder retains final product and acceptance authority. Device power/session safety, data preservation, legal/licensing boundaries, audio-thread invariants, exact-head CI and independent review remain binding.
+
+## 39. V2.1.3 review corrections
+
+**Version 2.1.3 — 20 December 2026**
+
+Made the retained owner M1 acceptance prerequisite explicit at the autonomous Phase 1-to-Phase 2 handoff. Restricted permitted Mochy GitHub research to the direct Releases page and release metadata. Confirmed that original-PNG sampling and semantic token reconciliation are routine delegated Phase 9 work, with escalation reserved for material changes to accepted brand meaning. The adopted mandate source remains preserved unchanged.

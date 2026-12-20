@@ -3,9 +3,9 @@
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20<br>
-**Version:** 0.4.84
+**Version:** 0.4.85
 
-The controlling execution mandate is [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md`](SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md) (SHA-256 `9ecc53cb9009bb2cba656c7ead95e57635f7b88b01ff3c971d7fa5dc314d1f8b`). Product scope, architecture and design intent remain grounded in the aligned [Master Implementation Guide](SAYT_CODEX_MASTER_IMPLEMENTATION_GUIDE.md) v2.1.2 and [Mochy-Inspired UI/UX Design Direction](SAYT_MOCHY_INSPIRED_UI_UX_DESIGN_DIRECTION.md) v1.0.2.
+The controlling execution mandate is [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md`](SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md) (SHA-256 `9ecc53cb9009bb2cba656c7ead95e57635f7b88b01ff3c971d7fa5dc314d1f8b`). Product scope, architecture and design intent remain grounded in the aligned [Master Implementation Guide](SAYT_CODEX_MASTER_IMPLEMENTATION_GUIDE.md) v2.1.3 and [Mochy-Inspired UI/UX Design Direction](SAYT_MOCHY_INSPIRED_UI_UX_DESIGN_DIRECTION.md) v1.0.3.
 
 ## Current delivery state — private Windows alpha
 
@@ -18,6 +18,8 @@ The controlling execution mandate is [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATI
 - PR [#6](https://github.com/Joshanihub/SAYT/pull/6) at final head `11dfb0948f022c8eced5f7f804b6438c508f50c0` passed exact-head push run [#124](https://github.com/Joshanihub/SAYT/actions/runs/50629705718) and PR run [#125](https://github.com/Joshanihub/SAYT/actions/runs/50629709264), then merged normally as `77bc74ca82cb2bb92461917e76c669e7a2117daf`. Post-merge main push run [#126](https://github.com/Joshanihub/SAYT/actions/runs/50632005849) passed on Windows, macOS, and Ubuntu. An independent read-only Codex review approved with notes; no GitHub review was submitted. Physical playback and founder M1 acceptance remain open.
 
 ## M1 stabilization and private alpha refresh — 2026-12-20
+
+- The private alpha executable and archive were re-hashed against the recorded build metadata: executable `c5eb65b64216d07863c94c5b266ae61dc4d7f5f226b8aca132b4c337ea2e969e`, archive `413e4a52e31b8092b82d901f0825e017f9af050c9500216f3c4ccdb84268e6b2`, fixture manifest `1fa8f84e47c17f6fc017f99d5023ac8ce4c683b400be788be98c5e6e586a4701`. Its isolated profile was absent at inspection. Runtime launch and stopped-fixture walk-through remain NOT RUN because the required Windows Computer Use Node session failed during initialization (`failed to write kernel assets: The system cannot find the path specified`); no app was launched. This is a tool/runtime evidence blocker, not a product pass.
 
 - Local exact-head checks on PR head `11dfb0948f022c8eced5f7f804b6438c508f50c0` passed: Rust format, Clippy with warnings denied, 114 Rust workspace tests, locked all-target check, frontend format, lint, typecheck, 118 frontend tests, and production build. Push run #124 and PR run #125 passed on Windows, macOS, and Ubuntu.
 - The alpha packager completed frontend typecheck, Vite production build, optimized x64 MSVC Tauri build, and generated fixture verification from clean merge commit `77bc74ca82cb2bb92461917e76c669e7a2117daf`. `BUILD-INFO.json` records Rust 1.100.0, Node 24.16.0, pnpm 12.23.0, isolated identity `org.sayt.desktop.alpha`, and `ALL CHECKS PASSED` fixtures. Node 24.16.0 satisfies the root package engine range but differs from `.node-version` 24.22.3; this package was not produced with the repository's exact Node version.

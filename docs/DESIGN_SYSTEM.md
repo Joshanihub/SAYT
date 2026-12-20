@@ -1,9 +1,9 @@
 # SAYT design system
 
-**Status:** PROPOSED; reference values are provisional pending original-PNG sampling and founder approval<br>
+**Status:** PROPOSED; semantic mappings remain provisional pending original-PNG sampling and runtime reconciliation<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-17<br>
-**Version:** 0.1.4
+**Version:** 0.1.5
 
 ## Authority and preservation
 
@@ -13,21 +13,21 @@ The immutable design reference is [`design/reference/exports/SAYT-Stitch-v1.zip`
 
 Precision dark-mode music hardware: dense and tactile, readable in low light, with high-contrast active signals, hairline dividers, recessed controls, and restrained glow. Keep visual telemetry subordinate to real engine state.
 
-| Semantic role            | Stitch reference value (provisional) | Current CSS token / use                             |
-| ------------------------ | ------------------------------------ | --------------------------------------------------- |
-| Canvas                   | `#08090B`                            | `--canvas`; window/workspace surround               |
-| Surface                  | `#111318`                            | `--surface`; base containers                        |
-| Secondary surface        | `#191D23`                            | `--surface-2`; strips and panels                    |
-| Recessed / elevated well | `#242830`                            | `--well`; controls and wells                        |
-| Main text                | `#F5F6F2`                            | `--text`                                            |
-| Secondary text           | `#A7ADB5`                            | `--muted`                                           |
-| Subtle / inactive text   | `#747C86`                            | `--subtle`                                          |
-| Primary lime             | `#C7F36B`                            | `--lime`; active transport and Deck A identity      |
-| Electric cyan            | `#38BDF8`                            | `--cyan`; Deck B identity and secondary signal      |
-| Coral                    | `#F43F5E`                            | `--coral`; warning/hot-cue semantics where approved |
-| Amber                    | `#FB923C`                            | `--amber`; warning/cue semantics where approved     |
+| Semantic role            | Stitch reference value (provisional) | Current CSS token / use                              |
+| ------------------------ | ------------------------------------ | ---------------------------------------------------- |
+| Canvas                   | `#08090B`                            | `--canvas`; window/workspace surround                |
+| Surface                  | `#111318`                            | `--surface`; base containers                         |
+| Secondary surface        | `#191D23`                            | `--surface-2`; strips and panels                     |
+| Recessed / elevated well | `#242830`                            | `--well`; controls and wells                         |
+| Main text                | `#F5F6F2`                            | `--text`                                             |
+| Secondary text           | `#A7ADB5`                            | `--muted`                                            |
+| Subtle / inactive text   | `#747C86`                            | `--subtle`                                           |
+| Primary lime             | `#C7F36B`                            | `--lime`; active transport and Deck A identity       |
+| Electric cyan            | `#38BDF8`                            | `--cyan`; Deck B identity and secondary signal       |
+| Coral                    | `#F43F5E`                            | `--coral`; warning/hot-cue semantics where specified |
+| Amber                    | `#FB923C`                            | `--amber`; warning/cue semantics where specified     |
 
-The CSS values are current implementation facts, not approved canonical tokens. Sample the original Stitch PNGs, reconcile the reference sources and obtain founder approval before adopting canonical semantic values; no hex value in this table is approved by this document. Keep Deck A and Deck B identity roles fixed as the working default. The source specification states WCAG AA intent; actual text/control contrast still needs measurement by component and state before accessibility acceptance.
+The CSS values are current implementation facts and provisional Stitch references. Under the autonomous mandate, Codex may sample the original Stitch PNGs, reconcile references with runtime usage, and adopt a documented semantic mapping as routine Phase 9 work. Escalate only if the evidence requires a material change to accepted SAYT brand meaning or another retained owner decision; founder product acceptance remains final. Keep Deck A and Deck B identity roles fixed as the working default. The source specification states WCAG AA intent; actual text/control contrast still needs measurement by component and state before accessibility acceptance.
 
 ## Typography
 
@@ -52,3 +52,5 @@ The shared Stitch spec describes mixer adaptation below 1280 px and crate minimi
 ## Screen-level fidelity
 
 Per-screen references, production components, backend contracts, and limitations are mapped in [`DESIGN_IMPLEMENTATION_MAP.md`](DESIGN_IMPLEMENTATION_MAP.md); acceptance status is in [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md). A screen is not visually accepted until its running Tauri view is compared at a matching viewport and all available states are exercised. New approved Stitch archives are versioned and compared screen by screen without replacing earlier references.
+
+**0.1.5 — 20 December 2026.** Delegated routine original-PNG sampling and semantic token reconciliation to Codex under the autonomous mandate; retained owner decisions for material changes to accepted brand meaning and founder final product acceptance.

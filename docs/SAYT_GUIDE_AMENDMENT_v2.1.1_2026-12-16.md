@@ -4,7 +4,9 @@
 **Amendment version:** 2.1.1
 **Date:** 16 December 2026
 **Prepared by:** Claude (independent co-architect/reviewer). Not an implementation. Codex integrates it; the founder approves it.
-**Status:** Founder-approved working direction (six defaults, plus sequencing). **No visual findings are asserted in this document.** No Stitch PNGs, Tauri captures or repository access were available when it was written.
+**Status:** Founder-approved historical working direction (six defaults, plus sequencing). **No visual findings are asserted in this document.** No Stitch PNGs, Tauri captures or repository access were available when it was written.
+
+> **Supersession note — 20 December 2026:** The adopted autonomous mandate and Master Implementation Guide §39 supersede this amendment's repository-consolidation priority, dated execution sequence and routine founder-approval gates. Physical directory consolidation is complete and is not reopened. The amendment remains historical reference for non-conflicting product and design decisions. In particular, original-PNG sampling and routine colour-token reconciliation are delegated Phase 9 work; founder approval remains for material changes to accepted brand meaning and final product acceptance.
 
 ---
 
@@ -22,21 +24,21 @@ v2.1.0 appended the Mochy direction (§35) but left earlier sections that contra
 
 ## 1. Status ledger — approved vs implemented vs verified
 
-| Item                                                                    | Approved                | Implemented         | Verified                | Notes                                                      |
-| ----------------------------------------------------------------------- | ----------------------- | ------------------- | ----------------------- | ---------------------------------------------------------- |
-| Mochy is the primary UX reference for the global product experience     | Yes (founder, 12 Dec)   | No                  | n/a                     | Direction document only                                    |
-| Stitch leads specialist DJ/Studio workspaces                            | Yes                     | Partly (reported)   | No (fidelity unaudited) | Founder reports translation is unsatisfactory              |
-| Authority table (§3.A)                                                  | Yes (working direction) | No                  | n/a                     |                                                            |
-| IA mapping (§3.B)                                                       | Yes (working direction) | No                  | n/a                     |                                                            |
-| Global player hidden in DJ/Studio until audio-routing ADR               | Yes                     | No                  | n/a                     | ADR not yet written                                        |
-| First slice: shell, nav, Library browse, Settings shell, empty states   | Yes                     | No                  | n/a                     |                                                            |
-| Clean-room protocol (§3.E)                                              | Yes                     | n/a                 | n/a                     |                                                            |
-| Native Windows window chrome                                            | Working default         | Unknown             | Unknown                 | Not a final decision                                       |
-| Fixed semantic Deck A/B colours                                         | Working default         | Unknown             | Unknown                 | Canonical hex values still unreconciled against PNG pixels |
-| Canonical colour tokens                                                 | **No**                  | —                   | —                       | Needs PNG sampling + founder approval                      |
-| First-release wedge (Windows local two-deck DJ)                         | **Proposal only**       | —                   | —                       | Owner has not accepted it                                  |
-| Repository consolidation                                                | Founder priority        | In progress/unknown | Unknown                 | Codex reports state; this doc does not                     |
-| Package 0 gates (Prettier, exact-head CI, Screen 04 runtime acceptance) | Yes                     | Unknown             | Unknown                 | Must be reported before Mochy UI work                      |
+| Item                                                                    | Approved                | Implemented         | Verified                | Notes                                                                                                                                                                      |
+| ----------------------------------------------------------------------- | ----------------------- | ------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mochy is the primary UX reference for the global product experience     | Yes (founder, 12 Dec)   | No                  | n/a                     | Direction document only                                                                                                                                                    |
+| Stitch leads specialist DJ/Studio workspaces                            | Yes                     | Partly (reported)   | No (fidelity unaudited) | Founder reports translation is unsatisfactory                                                                                                                              |
+| Authority table (§3.A)                                                  | Yes (working direction) | No                  | n/a                     |                                                                                                                                                                            |
+| IA mapping (§3.B)                                                       | Yes (working direction) | No                  | n/a                     |                                                                                                                                                                            |
+| Global player hidden in DJ/Studio until audio-routing ADR               | Yes                     | No                  | n/a                     | ADR not yet written                                                                                                                                                        |
+| First slice: shell, nav, Library browse, Settings shell, empty states   | Yes                     | No                  | n/a                     |                                                                                                                                                                            |
+| Clean-room protocol (§3.E)                                              | Yes                     | n/a                 | n/a                     |                                                                                                                                                                            |
+| Native Windows window chrome                                            | Working default         | Unknown             | Unknown                 | Not a final decision                                                                                                                                                       |
+| Fixed semantic Deck A/B colours                                         | Working default         | Unknown             | Unknown                 | Canonical hex values still unreconciled against PNG pixels                                                                                                                 |
+| Canonical colour tokens                                                 | **No**                  | —                   | —                       | Historical status; routine approval gate superseded by the 20 December mandate. Codex samples PNGs and records the mapping; material brand changes remain owner decisions. |
+| First-release wedge (Windows local two-deck DJ)                         | **Proposal only**       | —                   | —                       | Owner has not accepted it                                                                                                                                                  |
+| Repository consolidation                                                | Founder priority        | In progress/unknown | Unknown                 | Codex reports state; this doc does not                                                                                                                                     |
+| Package 0 gates (Prettier, exact-head CI, Screen 04 runtime acceptance) | Yes                     | Unknown             | Unknown                 | Must be reported before Mochy UI work                                                                                                                                      |
 
 ## 2. Governing sequencing change
 
@@ -170,7 +172,7 @@ Replace the "Required design workflow" paragraph of §35.3 with the above. In th
 
 ## 4. Open items (not decided here)
 
-1. Canonical colour tokens (needs PNG pixel sampling and founder approval).
+1. Canonical colour tokens (historical open item; routine founder approval is superseded by the 20 December mandate. Codex samples PNGs and records the mapping; material brand changes remain owner decisions).
 2. Omit-versus-disabled rule for unimplemented destinations (default above, needs confirmation).
 3. Timing of Home and Search/Discover slices.
 4. Audio-routing/preview-bus ADR (author, contents and timing).

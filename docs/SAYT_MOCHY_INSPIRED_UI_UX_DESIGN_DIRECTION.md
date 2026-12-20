@@ -1,7 +1,7 @@
 # SAYT — Mochy-Inspired UI/UX Design Direction
 
 **Document type:** Founder-approved design direction and implementation reference  
-**Version:** 1.0.2<br>
+**Version:** 1.0.3<br>
 **Prepared:** 12 December 2026<br>
 **Amended:** 20 December 2026<br>
 **Applies to:** SAYT desktop shell, Home, Search/Discover, Library, Music Hub, Bridge, global listening player, settings/customisation, and the visual/interaction finish across DJ and Studio workspaces.  
@@ -580,13 +580,15 @@ A SAYT release candidate meets this design direction only when:
 - Flagship player image: <https://mochy.fun/assets/img/app-flagship.webp>.
 - Turntable player image: <https://mochy.fun/assets/img/app-turntable.webp>.
 
-The Android and Desktop source-code repository URLs above are retained for historical provenance; do not inspect source code, repository trees, commits or issues. The newer founder mandate permits the official Android GitHub Releases page solely for public release metadata. That narrow exception does not permit source browsing or downloading source/assets; see the master guide §35.6.
+The Android and Desktop source-code repository URLs above are retained for historical provenance; do not open or inspect source code, repository trees, commits or issues. The only permitted GitHub route is the direct [official Android Releases page](https://github.com/realidkroo/Mochy-Music/releases), for public release metadata only. Do not navigate through the repository root, browse source or download source/assets; see the master guide §35.6.
 
 **Research notes (12 December 2026):** the official site described Mochy Desktop as alpha; the official wiki described primary navigation, Home shelves, Search, Library filters, mini/full player, styles, lyrics and settings. The historical desktop-source observations are preserved as provenance only and do not authorise current source access. These are not assertions that Mochy is production-ready or that its implementations should be reused.
 
 **1.0.1 — 17 December 2026.** Applied Governance Amendment v2.1.1. Added the information-architecture map and first-slice gates; marked Home, Search, player, lyrics and ambient treatments deferred; retained Library Manager as “Manage”; excluded Videos; assigned scoring to Claude and factual evidence to Codex; formalised clean-room limits and native Windows chrome as a working default. The v1.0.0 baseline remains preserved in Git history. No long-range product scope was removed.
 
 **1.0.2 — 20 December 2026.** Aligned execution with the founder's autonomous product mandate. Removed the routine Package 1/2 founder-release and intermediate-acceptance gates while preserving the full product direction, focused-slice workflow, independent review, founder final product acceptance, specialist Stitch composition, and global-player/deck safety gate. Clarified that public GitHub Releases metadata is permitted while source-code inspection remains prohibited. The v1.0.0 baseline remains preserved in Git history.
+
+**1.0.3 — 20 December 2026.** Restricted permitted Mochy GitHub research to the direct official Android Releases page and release metadata only. Aligned colour-token reconciliation with delegated routine Phase 9 work while retaining owner escalation for material changes to accepted brand meaning. Preserved the v1.0.0 baseline and full product direction.
 
 ---
 
