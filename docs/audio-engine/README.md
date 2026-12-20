@@ -2,7 +2,7 @@
 
 **Status:** M1 source implementation; physical playback unverified<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-11-25
+**Date:** 2026-12-20
 
 `crates/sayt-engine` contains the CPAL output path, PCM WAV decoder, two deck transports, DSP, mixing, and engine tests. The Tauri shell owns device selection and control commands; the React UI sends controls and polls snapshots. See [`../ARCHITECTURE.md`](../ARCHITECTURE.md) for state ownership and callback boundaries and [`../REQUIREMENTS.md`](../REQUIREMENTS.md) for acceptance tests.
 
@@ -14,6 +14,7 @@
 - Return replaced tracks through a bounded queue so their final destruction stays off the callback. A full return queue defers replacement.
 - Keep CPAL error reporting callback-safe: the callback sets an atomic error signal; the control side logs and displays it.
 - Compute EQ coefficients on the control side and run fixed-size biquad state in the callback.
+- Deterministic callback tests exercise Engine-enqueued independent transport, play-command rejection when the bounded queue is full, gain and both crossfader endpoints, plus all three EQ bands against known tones. They test software rendering only, not a physical output device.
 - Beat Jump, manual Loop and Loop Roll controls share the Rust callback and the existing bounded command queue. Loop Roll advances a stored natural position while wrapping the audible deck position, and restores that natural position on release. Tempo is manually entered per loaded deck and is reset on track replacement.
 - Device replacement is attempted even if pausing the current stream fails. If the new stream cannot be opened, the control side attempts to resume and retains the previous stream; resume failure is exposed through the output-error snapshot. Unit tests cover this transition policy, not OS or hardware recovery.
 

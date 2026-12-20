@@ -934,7 +934,8 @@ impl Engine {
     }
 
     fn ensure_output_selected(&self) -> Result<(), String> {
-        if self.stream.is_some() {
+        // The command channel is installed only when a replacement output stream opens.
+        if self.command_sender.is_some() {
             Ok(())
         } else {
             Err("Select an audio output device before using the decks".to_string())
@@ -1753,6 +1754,226 @@ mod tests {
         assert!(output
             .iter()
             .all(|sample| (*sample - soft_limit(0.25)).abs() < 1e-5));
+    }
+
+    #[test]
+    fn transport_commands_reach_the_callback_and_keep_decks_independent() {
+        let (mut engine, mut commands) = engine_with_command_queue(8, [true, true], [false; 2]);
+        let mut playback = PlaybackState::new(&engine.settings, 48_000);
+        let (mut retired_tracks, _retired_consumer) = RingBuffer::new(4);
+        let mut output = [0.0_f32; 8];
+
+        engine.set_playing(0, true).unwrap();
+        render(
+            &mut output,
+            2,
+            &mut playback,
+            &mut commands,
+            &mut retired_tracks,
+            &engine.telemetry,
+        );
+        assert!(output.iter().all(|sample| *sample > 0.0));
+        assert!((playback.decks[0].position_frames - 4.0).abs() < f64::EPSILON);
+        assert_eq!(playback.decks[1].position_frames, 0.0);
+        let playing_snapshot = engine.snapshot();
+        assert!(playing_snapshot.deck_a.playing);
+        assert!((playing_snapshot.deck_a.position_seconds - 4.0 / 48_000.0).abs() < 1e-12);
+        assert!(!playing_snapshot.deck_b.playing);
+
+        engine.set_playing(0, false).unwrap();
+        engine.set_playing(1, true).unwrap();
+        render(
+            &mut output,
+            2,
+            &mut playback,
+            &mut commands,
+            &mut retired_tracks,
+            &engine.telemetry,
+        );
+        assert!((playback.decks[0].position_frames - 4.0).abs() < f64::EPSILON);
+        assert!((playback.decks[1].position_frames - 4.0).abs() < f64::EPSILON);
+
+        engine.seek(1, 0.25).unwrap();
+        render(
+            &mut output,
+            2,
+            &mut playback,
+            &mut commands,
+            &mut retired_tracks,
+            &engine.telemetry,
+        );
+        assert!((playback.decks[1].position_frames - 12_004.0).abs() < f64::EPSILON);
+        assert!((playback.decks[0].position_frames - 4.0).abs() < f64::EPSILON);
+        let seek_snapshot = engine.snapshot();
+        assert!((seek_snapshot.deck_b.position_seconds - 12_004.0 / 48_000.0).abs() < 1e-12);
+
+        engine.stop(1).unwrap();
+        render(
+            &mut output,
+            2,
+            &mut playback,
+            &mut commands,
+            &mut retired_tracks,
+            &engine.telemetry,
+        );
+        assert_eq!(playback.decks[1].position_frames, 0.0);
+        assert!(!playback.decks[1].playing);
+        assert!(!playback.decks[0].playing);
+        let stopped_snapshot = engine.snapshot();
+        assert_eq!(stopped_snapshot.deck_b.position_seconds, 0.0);
+        assert!(!stopped_snapshot.deck_b.playing);
+    }
+
+    #[test]
+    fn full_audio_queue_rejects_transport_without_mutating_the_other_deck() {
+        let (mut engine, mut commands) = engine_with_command_queue(1, [true, true], [false; 2]);
+        let mut playback = PlaybackState::new(&engine.settings, 48_000);
+        let (mut retired_tracks, _retired_consumer) = RingBuffer::new(2);
+        let mut output = [0.0_f32; 4];
+
+        engine.set_playing(0, true).unwrap();
+        let error = engine
+            .set_playing(1, true)
+            .expect_err("a full command queue must reject the unapplied play command");
+        assert!(error.contains("queue is full"));
+        assert!(!engine.settings.decks[1].playing);
+        assert!(!engine.telemetry.playing[1].load(Ordering::Acquire));
+
+        render(
+            &mut output,
+            2,
+            &mut playback,
+            &mut commands,
+            &mut retired_tracks,
+            &engine.telemetry,
+        );
+        assert!(playback.decks[0].playing);
+        assert!(!playback.decks[1].playing);
+    }
+
+    #[test]
+    fn gain_and_crossfader_engine_commands_change_callback_output() {
+        let (mut engine, mut commands) = engine_with_command_queue(8, [true, true], [true; 2]);
+        engine.settings.decks[1].track = Some(test_track(&[0.75; 48_000]));
+        let mut playback = PlaybackState::new(&engine.settings, 48_000);
+        let (mut retired_tracks, _retired_consumer) = RingBuffer::new(4);
+        let mut output = [0.0_f32; 8];
+
+        engine.set_mixer(Some(1.0), Some(0.0)).unwrap();
+        render(
+            &mut output,
+            2,
+            &mut playback,
+            &mut commands,
+            &mut retired_tracks,
+            &engine.telemetry,
+        );
+        assert!(output
+            .iter()
+            .all(|sample| (*sample - soft_limit(0.25)).abs() < 1e-5));
+
+        engine.set_control(0, Some(0.5), None, None, None).unwrap();
+        render(
+            &mut output,
+            2,
+            &mut playback,
+            &mut commands,
+            &mut retired_tracks,
+            &engine.telemetry,
+        );
+        assert!(output
+            .iter()
+            .all(|sample| (*sample - soft_limit(0.125)).abs() < 1e-5));
+
+        engine.set_mixer(Some(1.0), Some(1.0)).unwrap();
+        render(
+            &mut output,
+            2,
+            &mut playback,
+            &mut commands,
+            &mut retired_tracks,
+            &engine.telemetry,
+        );
+        assert!(output
+            .iter()
+            .all(|sample| (*sample - soft_limit(0.75)).abs() < 1e-5));
+    }
+
+    #[test]
+    fn eq_engine_commands_change_their_rendered_frequency_bands() {
+        fn render_tone_rms(
+            tone_frequency: f32,
+            low_eq_db: f32,
+            mid_eq_db: f32,
+            high_eq_db: f32,
+        ) -> f64 {
+            const SAMPLE_RATE: f32 = 48_000.0;
+            const FRAME_COUNT: usize = 24_000;
+            const WARMUP_FRAMES: usize = 4_000;
+
+            let samples = (0..FRAME_COUNT)
+                .map(|sample_index| {
+                    (2.0 * std::f32::consts::PI * tone_frequency * sample_index as f32
+                        / SAMPLE_RATE)
+                        .sin()
+                        * 0.1
+                })
+                .collect::<Vec<_>>();
+            let (mut engine, mut commands) =
+                engine_with_command_queue(4, [true, false], [true, false]);
+            engine.settings.decks[0].track = Some(test_track(&samples));
+            let mut playback = PlaybackState::new(&engine.settings, 48_000);
+            let (mut retired_tracks, _retired_consumer) = RingBuffer::new(2);
+            let mut output = vec![0.0_f32; FRAME_COUNT * 2];
+
+            engine.set_mixer(Some(1.0), Some(0.0)).unwrap();
+            engine
+                .set_control(
+                    0,
+                    Some(1.0),
+                    Some(low_eq_db),
+                    Some(mid_eq_db),
+                    Some(high_eq_db),
+                )
+                .unwrap();
+            render(
+                &mut output,
+                2,
+                &mut playback,
+                &mut commands,
+                &mut retired_tracks,
+                &engine.telemetry,
+            );
+
+            let measured = output
+                .iter()
+                .skip(WARMUP_FRAMES * 2)
+                .step_by(2)
+                .map(|sample| f64::from(sample * sample))
+                .sum::<f64>();
+            (measured / f64::from((FRAME_COUNT - WARMUP_FRAMES) as u32)).sqrt()
+        }
+
+        let low_unity = render_tone_rms(60.0, 0.0, 0.0, 0.0);
+        let low_boosted = render_tone_rms(60.0, 12.0, 0.0, 0.0);
+        assert!(
+            low_boosted > low_unity * 2.5,
+            "low: unity={low_unity}, boosted={low_boosted}"
+        );
+
+        let mid_unity = render_tone_rms(1_000.0, 0.0, 0.0, 0.0);
+        let mid_boosted = render_tone_rms(1_000.0, 0.0, 12.0, 0.0);
+        assert!(
+            mid_boosted > mid_unity * 2.5,
+            "mid: unity={mid_unity}, boosted={mid_boosted}"
+        );
+
+        let high_unity = render_tone_rms(12_000.0, 0.0, 0.0, 0.0);
+        let high_boosted = render_tone_rms(12_000.0, 0.0, 0.0, 12.0);
+        assert!(
+            high_boosted > high_unity * 2.5,
+            "high: unity={high_unity}, boosted={high_boosted}"
+        );
     }
 
     #[test]
