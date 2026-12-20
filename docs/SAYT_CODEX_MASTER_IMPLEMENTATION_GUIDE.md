@@ -3,7 +3,7 @@
 **Document type:** Persistent Codex Goal / Product Engineering Master Specification  
 **Product:** SAYT — Open Music Creation & Performance Platform  
 **Owner:** SAYT project owner  
-**Specification version:** 2.1.3 (v1.1 foundation plus v2 continuation, governance amendment, autonomous execution alignment, and review corrections)
+**Specification version:** 2.1.4 (v1.1 foundation plus v2 continuation, governance amendment, autonomous execution alignment, review corrections, and stable M1 device identity)
 **Foundation baseline:** 26 November 2026; **v2 continuation:** 12 December 2026  
 **Execution model:** One long-running Codex-owned implementation goal, milestone-gated and sequential. Codex is the sole active implementation owner; prior Gemini/Antigravity work is historical input to audit and integrate, not a parallel workstream. This is not a request to produce one enormous unreviewed commit.
 
@@ -337,7 +337,7 @@ Codex performed a runtime verification pass on a clean checkout of `feat/stitch-
 - Real Tauri command/IPC end-to-end remains unproven by component tests.
 - Independent deck audio, EQ, crossfader, actual output, device disconnect/recovery, latency/dropouts and clean shutdown need physical-device evidence.
 - M1 has only one master output bus; headphone cue and multi-output routing are not yet implemented.
-- Device identifiers are enumeration indexes and may change after device changes.
+- Output-device selection uses CPAL stable IDs so a refreshed device-list order cannot redirect a selection; physical device and reconnection behavior remain unverified.
 - Device hot-plug recovery and callback load/xrun telemetry are not yet implemented.
 - The persistent local music library is not implemented.
 - The owner has not selected a project licence.
@@ -2316,3 +2316,9 @@ The founder's later [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md`](SA
 **Version 2.1.3 — 20 December 2026**
 
 Made the retained owner M1 acceptance prerequisite explicit at the autonomous Phase 1-to-Phase 2 handoff. Restricted permitted Mochy GitHub research to the direct Releases page and release metadata. Confirmed that original-PNG sampling and semantic token reconciliation are routine delegated Phase 9 work, with escalation reserved for material changes to accepted brand meaning. The adopted mandate source remains preserved unchanged.
+
+## 40. V2.1.4 M1 stable output-device identity
+
+**Version 2.1.4 — 20 December 2026**
+
+M1 output-device choices now use CPAL stable device identifiers rather than current enumeration positions. The implementation upgrades the exact CPAL pin, resolves selection through the host's ID lookup, and covers list reordering and unavailable IDs with automated tests. The accepted Rust/CPAL architecture and callback boundary remain in place. Physical endpoint selection, reconnection and output behavior remain open M1 evidence gates; founder M1 acceptance remains required before M2.

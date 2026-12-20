@@ -2,8 +2,8 @@
 
 **Status:** PROPOSED inventory; owner and legal review pending<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-17<br>
-**Version:** 0.3.14
+**Date:** 2026-12-20<br>
+**Version:** 0.3.15
 
 ## SAYT license decision
 
@@ -12,6 +12,12 @@ The owner has not selected SAYT's project license. No project license grant or p
 ## Third-party inventory
 
 The direct Rust and npm dependencies, exact pins, recorded license strings, toolchain pins, and sources are listed in [`licensing/third-party.md`](licensing/third-party.md). The pnpm resolved-license output is [`licensing/npm-licenses.txt`](licensing/npm-licenses.txt). These inventories concern third-party components and do not license SAYT. Cargo deny skips workspace crates marked `publish = false` while the project-license decision is pending; it still checks the third-party dependency graph.
+
+## CPAL stable device-ID compatibility review — 2026-12-20
+
+The exact direct pin is now CPAL 0.18.2, retrieved from crates.io on 2026-12-20. CPAL provides stable `DeviceId` values and host lookup by ID; its 0.18 release changes the stream-config API and default output-format/rate preference. The engine now resolves selected devices by stable ID, supports CPAL's numeric PCM output formats through the existing float-to-sample callback conversion, and continues to reject DSD formats. The update and decision are recorded in [`DECISIONS/ADR-011-stable-audio-device-identifiers.md`](DECISIONS/ADR-011-stable-audio-device-identifiers.md); physical output and reconnection checks remain open in [`REQUIREMENTS.md`](REQUIREMENTS.md).
+
+The 2026-12-20 lockfile scan used `cargo audit --no-fetch`: no vulnerability advisories were reported, and nine allowed warnings remain (six unmaintained-crate warnings, the existing GLib 0.18.5 unsoundness advisory, and yanked warnings for `pin-project-lite 0.2.18` and `sha2 0.11.2`). `cargo deny check --hide-inclusion-graph bans licenses sources` passed; it reports existing duplicate transitive lock entries. These warnings are recorded for review and are not CPAL-specific.
 
 ## Package 0 dependency scans — 2026-12-17
 

@@ -17,12 +17,13 @@
 - Deterministic callback tests exercise Engine-enqueued independent transport, play-command rejection when the bounded queue is full, gain and both crossfader endpoints, plus all three EQ bands against known tones. They test software rendering only, not a physical output device.
 - Beat Jump, manual Loop and Loop Roll controls share the Rust callback and the existing bounded command queue. Loop Roll advances a stored natural position while wrapping the audible deck position, and restores that natural position on release. Tempo is manually entered per loaded deck and is reset on track replacement.
 - Device replacement is attempted even if pausing the current stream fails. If the new stream cannot be opened, the control side attempts to resume and retains the previous stream; resume failure is exposed through the output-error snapshot. Unit tests cover this transition policy, not OS or hardware recovery.
+- Output-device identifiers are CPAL stable IDs. Selection resolves the requested ID through the host instead of using a refreshed enumeration position; engine tests cover reordered lists, invalid legacy index IDs, and removed/default outputs.
 
 These properties are implemented in source and covered in part by unit tests. No allocator instrumentation or physical-device test has been run, so they are not a real-time safety or dropout guarantee.
 
 ## Current gaps
 
-The engine itself has no BPM analyzer. The separate library crate now offers bounded local WAV analysis and corrections, and catalog loading can pass a confident/corrected BPM into the existing deck-local control; the fixed live handoff still needs UI verification. Editable beatgrids, beat quantization, Sync, key lock, headphone cue output, output-device hot-plug recovery, callback-load/xrun telemetry, deterministic offline render, controller input, and a 60-minute soak are not implemented. Device IDs are enumeration indexes and may change when devices appear or disappear. Track samples are held in memory within the limits documented in `REQUIREMENTS.md`.
+The engine itself has no BPM analyzer. The separate library crate now offers bounded local WAV analysis and corrections, and catalog loading can pass a confident/corrected BPM into the existing deck-local control; the fixed live handoff still needs UI verification. Editable beatgrids, beat quantization, Sync, key lock, headphone cue output, automatic output-device hot-plug recovery, callback-load/xrun telemetry, deterministic offline render, controller input, and a 60-minute soak are not implemented. Stable device IDs prevent list reordering from selecting a different endpoint, but physical selection and reconnection remain unverified. Track samples are held in memory within the limits documented in `REQUIREMENTS.md`.
 
 ## Local checks
 
