@@ -3,7 +3,7 @@
 **Status:** PROPOSED milestone sequence; M1 is active<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20<br>
-**Version:** 1.0.7
+**Version:** 1.0.8
 
 This is the milestone-order source. It defines dependency and exit gates, not delivery dates. [`ROADMAP.md`](ROADMAP.md) remains a short entry point; [`REQUIREMENTS.md`](REQUIREMENTS.md) and [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md) carry detailed acceptance.
 
@@ -29,7 +29,7 @@ The 20 December autonomous mandate controls execution autonomy and phase priorit
 
 ## Current execution gate
 
-M1 remains IN PROGRESS. Live `main` is `b1a43dda5d4db79ffd35d20eb7d71b47890d5aab`, merged through PR #9; exact-head push run [#137](https://github.com/Joshanihub/SAYT/actions/runs/50656821972), PR run [#138](https://github.com/Joshanihub/SAYT/actions/runs/50656828053), and main run [#139](https://github.com/Joshanihub/SAYT/actions/runs/50658813788) passed on Windows, macOS and Ubuntu. Current M1 source work stabilizes output selection with stable device IDs; local verification passes 117 Rust workspace tests, strict all-target Clippy, locked all-target check, and the frontend format/lint/typecheck/118-test/production-build suite. This branch's exact-head CI remains pending. The previously built private Windows alpha from `77bc74c` is integrity-verified but has not been launched. The owner-reported Windows playback/control result remains attributed evidence because detailed device and per-check observations are absent. Physical playback, no-device and failed-switch recovery, exact native Preparation client-size captures, macOS/Linux hardware playback, and owner M1 acceptance remain open. M3 library/preparation and M5 performance code already in source must be stabilized, not removed or rebuilt. M2 still waits on owner M1 acceptance, M5 completion depends on M2 measurements, and M6 precedes professional M7 project/workspace work. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md), [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md), and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md).
+M1 remains IN PROGRESS. Live `main` is PR #13 merge `23340f3faa8c268d9b46a5129025c8d6daa775c5`; exact-head push/PR runs [#151](https://github.com/Joshanihub/SAYT/actions/runs/50685141363) and [#152](https://github.com/Joshanihub/SAYT/actions/runs/50685195701), plus post-merge main [#153](https://github.com/Joshanihub/SAYT/actions/runs/50687125326), passed on Windows, macOS and Ubuntu. PR #11 remains merged at `7bdad8999bde9aa88c6b728b040d2f9b1fc207db`; its existing post-merge CI #147 passed and was not rerun. The PR #13 shell, Library and Settings slice has automated checks and a fresh current-main portable Windows package with verified provenance and archive integrity. The package was not launched because GUI automation initialization failed; no runtime journey or physical playback is claimed. M1 physical evidence and owner acceptance remain open. M2 still waits on owner M1 acceptance, M5 completion depends on M2 measurements, and M6 precedes professional M7 project/workspace work. M3 library/preparation code remains in source and should be stabilized and extended, not removed or rebuilt. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md), [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md), and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md).
 
 ## Re-plan triggers
 
@@ -39,4 +39,4 @@ M1 remains IN PROGRESS. Live `main` is `b1a43dda5d4db79ffd35d20eb7d71b47890d5aab
 - User observation does not support the local two-deck workflow: revisit the target pain before expanding the workstation.
 - A new approved Stitch archive changes existing screens: version it, compare every affected screen, update the design map and matrix, and preserve working features.
 
-**1.0.6 — 20 December 2026.** Made the Phase 1-to-M2 owner acceptance checkpoint explicit and aligned routine Phase 9 colour-token reconciliation with the autonomous mandate.
+**1.0.8 — 20 December 2026.** Reconciled current main through PR #13, exact-head and post-merge CI, and the separately verified current-main portable package; retained the M1 hardware acceptance gate and runtime limitation.

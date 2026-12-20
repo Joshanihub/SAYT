@@ -3,9 +3,19 @@
 **Status:** ACTIVE; M1 acceptance incomplete<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20<br>
-**Version:** 0.3.65
+**Version:** 0.3.66
 
-This file records reproduced evidence separately from historical agent reports. PR #6 at exact head `11dfb0948f022c8eced5f7f804b6438c508f50c0` passed push run [CI #124](https://github.com/Joshanihub/SAYT/actions/runs/50629705718) and PR run [CI #125](https://github.com/Joshanihub/SAYT/actions/runs/50629709264) on Windows, macOS, and Ubuntu, then merged normally as `77bc74ca82cb2bb92461917e76c669e7a2117daf`. Post-merge main push run [CI #126](https://github.com/Joshanihub/SAYT/actions/runs/50632005849) also passed on all three platforms for that merge commit. PR #5 also merged normally as `c12111948694ca0b36357901f81f44b3db2bb175`; its exact-head main push run [CI #120](https://github.com/Joshanihub/SAYT/actions/runs/50624564420) passed on all three platforms. Earlier M1 and DJ branch results below remain historical evidence; they do not replace current branch verification. PR #1 and PR #2 are closed as superseded and unmerged, with their branches and history preserved.
+This file records reproduced evidence separately from historical agent reports. Current `main` is PR #13 merge `23340f3faa8c268d9b46a5129025c8d6daa775c5`; exact-head runs #151/#152 and post-merge run #153 passed across Windows, macOS, and Ubuntu. PR #11 remains merged at `7bdad8999bde9aa88c6b728b040d2f9b1fc207db`; its already-existing post-merge CI #147 passed across the same matrix and was not rerun. Earlier PR #5/#6 and M1/DJ branch results below remain historical evidence; they do not replace current branch verification. PR #1 and PR #2 are closed as superseded and unmerged, with their branches and history preserved.
+
+## Current-main shell and Windows alpha package — 2026-12-20
+
+PR #13 at final head `9bb0a2af35cf2e2512fb12752d886ba737e6b3c3` passed exact-head push run [CI #151](https://github.com/Joshanihub/SAYT/actions/runs/50685141363) and PR run [CI #152](https://github.com/Joshanihub/SAYT/actions/runs/50685195701). It merged normally as `23340f3faa8c268d9b46a5129025c8d6daa775c5`; post-merge main run [CI #153](https://github.com/Joshanihub/SAYT/actions/runs/50687125326) passed on Windows, macOS, and Ubuntu. The PR adds a coherent global shell, improved Library browse/import states, unified Settings search, and working browse Deck A/B actions. Local frontend format, lint, typecheck, 133 tests across 15 files, production Vite build, font/icon verifier, Markdown relative-link check, and `git diff --check` passed on the PR head. These checks do not establish packaged runtime behavior.
+
+The new private portable Windows x64 package was built from clean source merge `23340f3faa8c268d9b46a5129025c8d6daa775c5` using `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tools/audio-validation/package_windows_alpha.ps1`. The packager completed frontend typecheck, Vite production build, optimized x64 MSVC Tauri release build, and generated fixture verification. Build metadata records Rust 1.100.0, Node v24.22.3 (the repository-pinned version), pnpm 12.23.0, `org.sayt.desktop.alpha`, no dirty source inputs, and fixture result `ALL CHECKS PASSED`.
+
+Package directory: `%LOCALAPPDATA%\SAYT\releases\SAYT-Windows-Alpha-0.1.0-23340f3faa8c`; archive: `%LOCALAPPDATA%\SAYT\releases\SAYT-Windows-Alpha-0.1.0-23340f3faa8c.zip`. An independent Python verifier checked all 16 manifest payload hashes, the separately included package manifest, ZIP CRC, every archive payload hash, executable SHA-256 against `BUILD-INFO.json`, clean source identity, pinned Node version, fixture result, and adjacent checksum. ZIP SHA-256: `7ea17c26d2ccc830b0d183a212ee8056ccdcf006127547d14c9a8f416dab33d4`; executable SHA-256: `f117a3788dc8e6218b64a6bf2122f7bc16720d4c7aa5201d41a415b4bcc736f5`; application source tree hash: `d9451d0729e1ff28b0753a35ce4b7144927028cef1353e07720de68a7608971c`; fixture manifest SHA-256: `1fa8f84e47c17f6fc017f99d5023ac8ce4c683b400be788be98c5e6e586a4701`.
+
+The new package was not launched. The required Windows Computer Use Node session failed during initialization with `failed to write kernel assets: The system cannot find the path specified`; no application was launched. Therefore packaged runtime, catalog/deck walkthrough, physical playback, device recovery, exact viewport acceptance, and founder M1 acceptance remain NOT RUN. This new current-main package is distinct from historical Package 0 built from `77bc74ca`; the old artifact's evidence and SHA remain unchanged below.
 
 ## M1 output selection state — local verification — 2026-12-20
 
@@ -34,9 +44,9 @@ Independent review found no P0/P1/P2 blocker after the direct integration test w
 | Rust dependency policy    | `cargo deny check --hide-inclusion-graph bans licenses sources`            | PASS; existing duplicate lock-entry warnings remain           |
 | Patch whitespace          | `git diff --check`                                                         | PASS                                                          |
 
-Toolchain: rustc/cargo 1.100.0, Node v24.16.0, pnpm 12.23.0. Local tests, lint, compilation, and build do not prove physical output, reconnection behavior, callback allocation behavior, latency, dropout performance, or M1 acceptance. Exact-head push/PR CI for this branch remains pending; no alpha app was launched.
+Toolchain: rustc/cargo 1.100.0, Node v24.16.0, pnpm 12.23.0. Local tests, lint, compilation, and build do not prove physical output, reconnection behavior, callback allocation behavior, latency, dropout performance, or M1 acceptance. At this earlier stable-ID branch checkpoint, exact-head push/PR CI had not yet run and no alpha app was launched; later PR #11 and CI #147 results are recorded above.
 
-## Current M1 alpha refresh — 2026-12-20
+## Historical Package 0 alpha refresh — 2026-12-20
 
 The clean merge commit `77bc74ca82cb2bb92461917e76c669e7a2117daf` was packaged with `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tools/audio-validation/package_windows_alpha.ps1`. The packager completed frontend typecheck, Vite production build, optimized x64 MSVC Tauri build, and generated fixture verification. Its build info records Rust 1.100.0, Node 24.16.0, pnpm 12.23.0, no dirty source inputs, and successful fixtures. Node 24.16.0 is permitted by `package.json`'s engine range but differs from `.node-version` 24.22.3.
 
