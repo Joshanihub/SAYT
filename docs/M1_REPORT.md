@@ -2,12 +2,12 @@
 
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-18<br>
-**Version:** 0.5.2
+**Date:** 2026-12-20<br>
+**Version:** 0.5.3
 
-## Current status snapshot — 2026-12-18
+## Current status snapshot — 2026-12-20
 
-M1 remains IN PROGRESS. `main` contains the consolidated implementation and Studio workspace foundation through normal PR merges; exact-head CI for main commit `b7a485ee07b2b3de5ac7abaf179a3c42b32e67d1` passed Windows, macOS, and Ubuntu. A private Windows alpha is being prepared as an evaluation artifact, separate from M1 acceptance. The owner's earlier Windows fixture/control report remains owner-attributed because it lacks a named device and per-check observations. Automated device-state coverage and unsupported floating-point WAV picker behavior are recorded below; physical playback, device-loss/failed-switch recovery, exact native Preparation viewport captures, macOS/Linux hardware playback, focused-shortcut/remapping gaps, and owner M1 acceptance remain open. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md), [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md), and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md) for the current delivery state and evidence boundary.
+M1 remains IN PROGRESS. PR #6 merged the deterministic callback-path tests to `main` at `77bc74ca82cb2bb92461917e76c669e7a2117daf`. The PR head passed exact-head push and PR CI on Windows, macOS, and Ubuntu. A private Windows alpha built from the merge commit passed package integrity and fixture checks, but has not been launched. The owner’s earlier Windows fixture/control report remains owner-attributed because it lacks a named device and per-check observations. Automated device-state coverage and unsupported floating-point WAV picker behavior are recorded below; physical playback, device-loss/failed-switch recovery, exact native Preparation viewport captures, macOS/Linux hardware playback, focused-shortcut/remapping gaps, and owner M1 acceptance remain open. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md), [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md), and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md) for the current delivery state and evidence boundary.
 
 ## Historical implementation increment — PR #2 audio-validation consolidation
 

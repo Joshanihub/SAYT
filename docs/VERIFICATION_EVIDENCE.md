@@ -3,15 +3,23 @@
 **Status:** ACTIVE; M1 acceptance incomplete<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20<br>
-**Version:** 0.3.60
+**Version:** 0.3.61
 
-This file records reproduced evidence separately from historical agent reports. PR #5 merged normally as `c12111948694ca0b36357901f81f44b3db2bb175`; exact-head main push run [CI #120](https://github.com/Joshanihub/SAYT/actions/runs/50624564420) passed on Windows, macOS, and Ubuntu. The final PR-head push run [CI #118](https://github.com/Joshanihub/SAYT/actions/runs/50622311116) and PR run [CI #119](https://github.com/Joshanihub/SAYT/actions/runs/50622315590) also passed on all three platforms. Earlier M1 and DJ branch results below remain historical evidence; they do not replace current branch verification. PR #1 and PR #2 are closed as superseded and unmerged, with their branches and history preserved.
+This file records reproduced evidence separately from historical agent reports. PR #6 at exact head `11dfb0948f022c8eced5f7f804b6438c508f50c0` passed push run [CI #124](https://github.com/Joshanihub/SAYT/actions/runs/50629705718) and PR run [CI #125](https://github.com/Joshanihub/SAYT/actions/runs/50629709264) on Windows, macOS, and Ubuntu, then merged normally as `77bc74ca82cb2bb92461917e76c669e7a2117daf`. Post-merge main push run [CI #126](https://github.com/Joshanihub/SAYT/actions/runs/50632005849) also passed on all three platforms for that merge commit. PR #5 also merged normally as `c12111948694ca0b36357901f81f44b3db2bb175`; its exact-head main push run [CI #120](https://github.com/Joshanihub/SAYT/actions/runs/50624564420) passed on all three platforms. Earlier M1 and DJ branch results below remain historical evidence; they do not replace current branch verification. PR #1 and PR #2 are closed as superseded and unmerged, with their branches and history preserved.
+
+## Current M1 alpha refresh — 2026-12-20
+
+The clean merge commit `77bc74ca82cb2bb92461917e76c669e7a2117daf` was packaged with `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tools/audio-validation/package_windows_alpha.ps1`. The packager completed frontend typecheck, Vite production build, optimized x64 MSVC Tauri build, and generated fixture verification. Its build info records Rust 1.100.0, Node 24.16.0, pnpm 12.23.0, no dirty source inputs, and successful fixtures. Node 24.16.0 is permitted by `package.json`'s engine range but differs from `.node-version` 24.22.3.
+
+An independent Python 3 ZIP verifier checked all 16 manifest-listed payload hashes, the ZIP CRC, the executable SHA-256 against `BUILD-INFO.json`, clean source head, fixture result, and adjacent archive checksum. Package: `%LOCALAPPDATA%\SAYT\releases\SAYT-Windows-Alpha-0.1.0-77bc74ca82cb.zip`; archive SHA-256 `413e4a52e31b8092b82d901f0825e017f9af050c9500216f3c4ccdb84268e6b2`; executable SHA-256 `c5eb65b64216d07863c94c5b266ae61dc4d7f5f226b8aca132b4c337ea2e969e`.
+
+The package was not launched. This is packaging and integrity evidence only; it does not establish a stopped-deck runtime walkthrough, physical playback, device recovery, viewport acceptance, or founder M1 acceptance.
 
 ## M1 deterministic callback-path verification — 2026-12-20
 
 On the isolated `codex/sayt-m1-stabilization` worktree based on merge commit `c12111948694ca0b36357901f81f44b3db2bb175`, deterministic engine tests now send independent play/pause/seek/stop, gain, EQ, and mixer commands through the Engine queue into the callback renderer. They verify per-deck position snapshots, a rejected full-queue play with no state mutation, both crossfader endpoints, and low/mid/high EQ response at 60 Hz, 1 kHz, and 12 kHz. The output-selection guard now uses the control queue as its capability check; that queue is installed only when an output stream opens.
 
-Local verification passed: `cargo fmt --all --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test --workspace` (114 tests); `cargo check --workspace --all-targets --locked`; `corepack pnpm format:check`; `corepack pnpm lint`; `corepack pnpm typecheck`; `corepack pnpm test` (118 tests); and `corepack pnpm build`. For PR head `ec070d8c69a03f56840f95e1a33a15fb5c34d81e`, exact-head push run [CI #122](https://github.com/Joshanihub/SAYT/actions/runs/50627795352) and PR run [CI #123](https://github.com/Joshanihub/SAYT/actions/runs/50627900263) both passed Windows, macOS, and Ubuntu.
+Local verification passed on final PR head `11dfb0948f022c8eced5f7f804b6438c508f50c0`: `cargo fmt --all --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test --workspace` (114 tests); `cargo check --workspace --all-targets --locked`; `corepack pnpm format:check`; `corepack pnpm lint`; `corepack pnpm typecheck`; `corepack pnpm test` (118 tests); and `corepack pnpm build`. Exact-head push run [CI #124](https://github.com/Joshanihub/SAYT/actions/runs/50629705718) and PR run [CI #125](https://github.com/Joshanihub/SAYT/actions/runs/50629709264) both passed Windows, macOS, and Ubuntu. Earlier runs #122 and #123 passed the preceding PR head `ec070d8c69a03f56840f95e1a33a15fb5c34d81e`; the final-head pair is #124 and #125.
 
 These are deterministic software-renderer tests. They do not establish physical playback, callback allocation behavior, dropout performance, device recovery, or M1 acceptance.
 

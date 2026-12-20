@@ -2,18 +2,18 @@
 
 **Status:** PROPOSED<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-18<br>
-**Version:** 0.2.11
+**Date:** 2026-12-20<br>
+**Version:** 0.2.12
 
 Milestone dependencies and full M0–M10 exit gates are maintained in [`MASTER_IMPLEMENTATION_ROADMAP.md`](MASTER_IMPLEMENTATION_ROADMAP.md). This file remains the concise current-milestone view.
 
 ## Current delivery: private Windows alpha
 
-M1 remains IN PROGRESS. The immediate delivery is a private Windows x64 alpha built from the implementation already merged to `main`; it provides a runnable evaluation artifact and does not change M1's hardware/owner acceptance gate. The alpha scope and limits are documented in [`alpha/WINDOWS_ALPHA.md`](alpha/WINDOWS_ALPHA.md). Local exact-source checks, the portable package, stopped-deck runtime walkthrough, and exact-head CI will be recorded in [`PROJECT_STATUS.md`](PROJECT_STATUS.md) and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md) after each is observed. Physical sound, device recovery, exact viewport acceptance, and production readiness remain unclaimed until separately verified.
+M1 remains IN PROGRESS. A private Windows x64 alpha was built from clean merge commit `77bc74ca82cb2bb92461917e76c669e7a2117daf`. The archive is `%LOCALAPPDATA%\SAYT\releases\SAYT-Windows-Alpha-0.1.0-77bc74ca82cb.zip`, SHA-256 `413e4a52e31b8092b82d901f0825e017f9af050c9500216f3c4ccdb84268e6b2`. Its manifest, ZIP CRC, executable hash, source identity, and fixture result were independently checked. The package has not been launched, so M1's hardware/owner acceptance gate is unchanged. Build provenance records Node 24.16.0; this is within `package.json`'s allowed engine range but differs from `.node-version` 24.22.3. The alpha scope and limits are documented in [`alpha/WINDOWS_ALPHA.md`](alpha/WINDOWS_ALPHA.md); detailed evidence is in [`PROJECT_STATUS.md`](PROJECT_STATUS.md) and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md).
 
 ## Current milestone: M1 — desktop foundation and two-deck audio
 
-**Status:** In progress. The Rust engine, decoder, two-deck mixer, Tauri commands, local catalog, preparation tools, and Studio workspace foundation are implemented in source and are on `main` through normal merges. Exact-head CI for `main` commit `b7a485ee07b2b3de5ac7abaf179a3c42b32e67d1` passed; the current alpha branch is separately validating that Windows baseline. Core Windows playback remains owner-attributed where detailed independent observations are absent. Physical playback, no-device and failed-switch recovery, exact Preparation client-size captures, and macOS/Linux hardware remain open.
+**Status:** In progress. PR #6's callback-path regression coverage is merged to `main` at `77bc74ca82cb2bb92461917e76c669e7a2117daf`. Its exact-head push and PR workflows passed on Windows, macOS, and Ubuntu, and post-merge main run [#126](https://github.com/Joshanihub/SAYT/actions/runs/50632005849) passed on all three platforms. The private alpha build and integrity checks passed, but it has not been launched. Core Windows playback remains owner-attributed where detailed independent observations are absent. Physical playback, no-device and failed-switch recovery, exact Preparation client-size captures, and macOS/Linux hardware remain open.
 
 The M1/DJ implementation recorded in the 2026-12-16 snapshot includes Hot Cues, Manual Loops, BPM, beatgrid, phrase editing, and selection-scoped asynchronous completion. Its old branch and CI statements are historical; the current release baseline and exact-head CI are recorded above. M1 remains open.
 
