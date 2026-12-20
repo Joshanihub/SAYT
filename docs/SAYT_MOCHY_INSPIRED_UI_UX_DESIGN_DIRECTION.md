@@ -1,11 +1,11 @@
 # SAYT — Mochy-Inspired UI/UX Design Direction
 
 **Document type:** Founder-approved design direction and implementation reference  
-**Version:** 1.0.1<br>
+**Version:** 1.0.2<br>
 **Prepared:** 12 December 2026<br>
-**Amended:** 17 December 2026<br>
+**Amended:** 20 December 2026<br>
 **Applies to:** SAYT desktop shell, Home, Search/Discover, Library, Music Hub, Bridge, global listening player, settings/customisation, and the visual/interaction finish across DJ and Studio workspaces.  
-**Status:** Adopt as the primary UX reference; final visual tokens and platform details remain subject to comparison with the supplied Stitch PNGs and founder approval.
+**Status:** Adopt as the primary UX reference; resolve visual tokens and platform details from supplied Stitch references and runtime evidence under the autonomous mandate, with final founder product acceptance retained.
 
 ---
 
@@ -95,7 +95,7 @@ SAYT must not look like Mochy with the logo changed. Keep a distinct identity:
 - DJ/Studio-oriented precision, hardware feel and signal semantics;
 - original product/navigation structure where SAYT's workflows require it.
 
-Existing documented SAYT colours are provisional until the original Stitch PNGs are checked. Current v1.1 references include `#08090B`, `#111318`, `#191D23`, `#242830`, text `#F5F6F2`, `#A7ADB5`, `#747C86`, Deck A lime `#C7F36B`, Deck B cyan `#38BDF8`, coral `#F43F5E` and amber `#FB923C`. Claude's review found that exported HTML also contains different values. Do not silently choose between the HTML and PNG. The approved PNG pixels and a founder decision must establish canonical tokens. The fixed semantic role of Deck A and Deck B must remain consistent; any broader accent-tint customisation must not make deck identity or safety states ambiguous.
+Existing documented SAYT colours are provisional until the original Stitch PNGs are checked. Current v1.1 references include `#08090B`, `#111318`, `#191D23`, `#242830`, text `#F5F6F2`, `#A7ADB5`, `#747C86`, Deck A lime `#C7F36B`, Deck B cyan `#38BDF8`, coral `#F43F5E` and amber `#FB923C`. Historical Claude review found that exported HTML also contains different values. Do not silently choose between the HTML and PNG. Reconcile exact PNG samples with runtime and record the semantic mapping under the autonomous mandate; preserve fixed Deck A/Deck B identity and distinct warning, error and focus semantics.
 
 ### 2.3 Stitch — specialist workstation composition
 
@@ -118,7 +118,7 @@ Do not discard those specialist workflows to force every screen into a streaming
 5. Existing exported HTML only as a secondary structural clue.
 6. Current implementation and agent assumptions.
 
-If a conflict changes product meaning, navigation, deck identity, data ownership, persistence, accessibility, provider permissions or audio behaviour, document the conflict and obtain founder approval. Do not hide it inside CSS.
+If a conflict materially changes accepted product meaning, deck identity, data ownership, persistence contracts, provider permissions or audio safety, document it and seek founder direction. Routine navigation, visual and accessibility choices within this accepted design direction are delegated by the autonomous mandate. Do not hide any conflict inside CSS.
 
 ## 3. What “follow Mochy closely” means in practice
 
@@ -200,9 +200,9 @@ Use a small, coherent primary navigation system adapted from Mochy's simple dest
 | 08A–08D-B Studio                | **Studio**                                | Sub-workspaces                                                                           |
 | Home, Search/Discover           | Primary destinations                      | Deferred from the first slice                                                            |
 
-Settings has one consistent entry point in every workspace. Stage and Connect do not appear until defined and implemented. **Proposed default needing founder confirmation:** destinations whose slice is not implemented are omitted from primary navigation; if shown, they must be disabled with a precise reason. Bridge should appear as collection/provider workflows under the relevant Library/Music Hub experiences unless a separate destination proves clearer.
+Settings has one consistent entry point in every workspace. Stage and Connect do not appear until defined and implemented. **Delegated truthful-state default:** destinations whose slice is not implemented are omitted from primary navigation; if shown, they must be disabled with a precise reason. Bridge appears as collection/provider workflows under the relevant Library/Music Hub experiences unless runtime evidence shows that a separate destination is clearer.
 
-The exact final navigation labels and order require a current code and product-map audit. Avoid the historical inconsistency where each exported screen has a different navigation order or the UI leaks labels such as `08B`, `ENV: 06`, hashes or developer scaffolding.
+The implementation owner resolves final navigation labels and order from the current code and product-map audit within this accepted direction. Avoid the historical inconsistency where each exported screen has a different navigation order or the UI leaks labels such as `08B`, `ENV: 06`, hashes or developer scaffolding. Final product acceptance remains founder-owned.
 
 ### 4.2 Desktop shell
 
@@ -232,7 +232,6 @@ SAYT may have a global listening/preview player inspired by Mochy's persistent m
 - Provider capabilities and rights must be checked before a track is allowed into a deck, recording route, cache or export workflow.
 - Switching screens must not silently alter deck playback or transport.
 - The UI must clearly indicate whether the user is previewing a song or performing it in a deck.
-- The global player is hidden in DJ and Studio and is not built, wired or exposed in the first UI slice. Before implementation, an ADR must define output routing and isolation, behaviour while decks are playing, cue-bus availability, device selection, decode/resource budgets, hotkey ownership and failure behaviour. Until a cue/preview bus exists, preview audio must not reach the master output.
 - The global player is hidden in DJ and Studio and is not built, wired or exposed in the first UI slice. Before implementation, an ADR must define output routing and isolation, behaviour while decks are playing, cue-bus availability, device selection, decode/resource budgets, hotkey ownership and failure behaviour. Until a cue/preview bus exists, preview audio must not reach the master output.
 
 ## 5. Screen and experience guidance
@@ -371,7 +370,7 @@ SAYT must use its approved semantic colour system, not Mochy's accent palette. E
 - `DESIGN.md` values;
 - HTML export values;
 - exact sampled values from relevant PNG regions;
-- owner-approved semantic mapping.
+- evidence-based semantic mapping recorded by Codex and checked by an independent reviewer; founder product acceptance remains final.
 
 Preserve clear meanings for Deck A, Deck B, transport, active/selected, warning, error/clipping, success, disabled and focus. Accent customisation must not make status meanings inaccessible or inconsistent. Check WCAG 2.2 AA contrast for text and controls.
 
@@ -442,8 +441,8 @@ Keyboard and pointer interaction must both be first-class on desktop. Drag-only 
 ### Phase A — collect actual references
 
 - Obtain the original Stitch ZIP and verify its recorded SHA-256.
-- Use only permitted Mochy references: the official website and wiki, official public product images, and recordings supplied by the founder. Record URL, access date and observation. Do not access source repositories.
-- After the founder releases design evidence work, capture the current SAYT Tauri application at canonical viewports using real app runtime.
+- Use only permitted Mochy references: the official website and wiki, official public product images, official GitHub Releases metadata only, and recordings supplied by the founder. Record URL, access date and observation. Do not inspect source code, repository trees, commits or issues.
+- During mandate Phases 0, 1 and 9 as applicable, capture the current SAYT Tauri application at canonical viewports using the real app runtime; preserve the baseline before changing the corresponding surface.
 - Capture implemented SAYT surfaces and states. Deferred Home, Search/Discover and global-player surfaces are not required evidence for the first slice.
 - Record app commit SHA, build identity, OS, DPI/scaling, viewport, data fixture/real library status and capture timestamp.
 - Obtain permitted current public Mochy reference images and record URLs/date; do not rely on stale cached images.
@@ -464,9 +463,9 @@ Create a structured comparison matrix for each relevant SAYT surface:
 - empty/loading/error/offline states;
 - accessibility and responsive behaviour.
 
-Attach evidence and mark observations as Fact, Inference or Unknown. Claude scores design fidelity from Codex-supplied evidence; Codex supplies measurements and does not score its own implementation.
+Attach evidence and mark observations as Fact, Inference or Unknown. Claude, or an independent read-only Codex reviewer when Claude is unavailable, scores design fidelity from implementation-owner-supplied evidence; the implementation owner does not score its own work.
 
-Claude performs the independent design review from the released captures and permitted reference sources. Codex prepares evidence and implements; the founder decides which findings become requirements.
+Claude performs the independent design review from captures and permitted reference sources when available; otherwise use a read-only Codex reviewer. Codex prepares evidence and implements choices inside the accepted direction. The founder decides whether any proposed finding that changes product scope or meaning becomes a requirement; final product/milestone acceptance remains founder-owned.
 
 ### Phase C — establish a canonical SAYT design system
 
@@ -474,14 +473,14 @@ Create or update:
 
 - `docs/DESIGN_SYSTEM.md` — canonical tokens, type, spacing, surfaces, iconography, responsive breakpoints, motion and accessibility;
 - `docs/DESIGN_IMPLEMENTATION_MAP.md` — every page/component and its reference/state/implementation;
-- `docs/DESIGN_AUDIT_EVIDENCE.md` — Codex's factual capture inventory and measurements only; `docs/DESIGN_AUDIT_MOCHY.md` is Claude's report as adopted by the founder;
+- `docs/DESIGN_AUDIT_EVIDENCE.md` — implementation Codex's factual capture inventory and measurements only; `docs/DESIGN_AUDIT_MOCHY.md` — independent review report with the actual reviewer named;
 - `docs/DECISION_REGISTER.md` — owner choices such as palette mapping, window chrome and nav labels.
 
 Do not use conflicting CSS constants as an informal source of truth.
 
 ### Phase D — rebuild a design vertical slice
 
-The first slice is limited to the following after the founder releases Package 2:
+The following remains a valid first focused slice within mandate Phase 9; no separate Package 2 release is required:
 
 - design-token layer, motion tokens after profiling, and accessibility baseline;
 - `AppShell`, navigation rail, workspace header, consistent overlay/menu primitives, native Windows window chrome, and truthful platform labels/shortcut glyphs;
@@ -520,7 +519,7 @@ Fix P0/P1 before broad new feature work. Do not spend time perfecting P3 while a
 
 The request is to follow Mochy's UX and premium feel very closely, not to copy its source or ship its artwork/brand.
 
-- Do not copy Mochy's GPL-3.0 Android or desktop source code into SAYT unless the founder explicitly requests a licence review and accepts the distribution consequences.
+- Do not read, clone, search or quote Mochy's Android or desktop source code. Do not copy its source, shaders, icons, logo, illustrations, artwork, microcopy, theme implementations or screenshots into SAYT. Any future request to use Mochy material requires a separate legal review and explicit founder decision before that work begins.
 - Do not copy/paste code, shader files, design tokens, icons, illustrations, artwork, assets, app logo, exact microcopy or distinctive player theme implementations.
 - Do not bundle Mochy's app or its third-party modules as part of SAYT.
 - Do not present SAYT as affiliated with, endorsed by or compatible with Mochy.
@@ -531,15 +530,15 @@ A visual/interaction reference does not grant SAYT music catalogue, source, cach
 
 ## 13. Required deliverables from Codex before major UI implementation
 
-After the founder releases design evidence work, Codex produces and updates these records from the live repository and permitted references:
+During mandate Phase 9, Codex produces and updates these records from the live repository and permitted references, alongside implementation rather than as a prerequisite approval package:
 
 1. `docs/MOCHY_REFERENCE_RESEARCH.md` — observations from permitted sources only, with URLs, access date and provenance; no source-code inspection.
-2. `docs/DESIGN_AUDIT_EVIDENCE.md` — Codex's factual capture inventory and measurements only. `docs/DESIGN_AUDIT_MOCHY.md` is Claude's independently scored report as adopted by the founder.
+2. `docs/DESIGN_AUDIT_EVIDENCE.md` — implementation Codex's factual capture inventory and measurements only. `docs/DESIGN_AUDIT_MOCHY.md` is the independently scored report, attributed to Claude or the read-only Codex reviewer who actually performed it.
 3. `docs/DESIGN_SYSTEM.md` — one canonical SAYT theme and component language.
 4. `docs/DESIGN_IMPLEMENTATION_MAP.md` — page-to-component-to-domain behaviour/state matrix.
 5. `docs/PROJECT_STATUS.md` and `docs/VERIFICATION_EVIDENCE.md` — exact evidence, capture bundle and remaining work.
 
-Codex attaches a screenshot bundle (or committed evidence paths) for Claude after the founder releases Package 1. Claude returns a severity-ranked design gap report and proposed changes. The founder decides whether to accept the findings. Only after Claude's independent audit and founder acceptance may Codex implement Package 2.
+Codex attaches a screenshot bundle (or committed evidence paths) for independent review as each focused slice is ready. Claude reviews when available; otherwise a read-only Codex reviewer performs the independent pass. Resolve P0/P1 findings before broadening the slice. Routine design choices inside this accepted direction remain delegated to Codex. The founder retains final product/milestone acceptance and authority over material changes to accepted scope, meaning, rights, safety or data ownership.
 
 ## 14. Acceptance criteria — what “Mochy-level SAYT” means
 
@@ -566,9 +565,9 @@ A SAYT release candidate meets this design direction only when:
 >
 > Do not interpret this as a superficial recolour, a generic dashboard redesign or permission to copy Mochy's source/assets. Mochy is the primary UX/polish reference; Stitch is the specialist DJ/Studio composition reference; SAYT owns its brand and semantics. Preserve the clear distinction between global preview/listening playback and DJ deck playback.
 >
-> Follow the package gates in the master guide §29. Do not begin design evidence work until Priorities 0–3 have been reported and the founder releases Package 1. Use only the official Mochy website/wiki, official public product images and founder-supplied recordings; do not read or inspect Mochy source repositories. Codex records factual measurements and prepares actual Tauri captures at exact viewports. Claude independently scores the released evidence bundle; the founder decides which findings become requirements.
+> Follow the current autonomous mandate's Phase 9 and the preserved product/technical gates. The older Package 1/2 release sequence in master guide §29 is historical. Use permitted public-facing Mochy product material and founder-supplied recordings; do not inspect source code. Codex records factual measurements and prepares actual Tauri captures at exact viewports. Claude independently reviews the evidence when available; if unavailable, use a read-only Codex reviewer. Founder product and milestone acceptance remains final.
 >
-> Package 2 begins only after Claude's independent audit and founder acceptance. Its first slice is limited to the approved design-token layer, motion tokens after profiling, accessibility baseline, `AppShell` and shell primitives, Library browse with the existing Manage view preserved, a Settings shell around existing settings, truthful states, and the DJ workspace hosted without changing its Stitch composition. Native Windows window chrome is a working default. Home, Search/Discover, global player/mini-player, lyrics, artwork-derived ambient backgrounds, provider-driven content, Studio shell redesign beyond inheriting the shell, and unapproved accent customisation are deferred. Do not expose a global player in DJ or Studio before the routing ADR and cue/preview-bus safety gate. Keep audio/CI/Screen 04 acceptance gates and owner-approved sequencing in force. No main merge, no destructive Git actions, no unapproved architecture or licence changes.
+> Implement Phase 9 in focused, reviewed slices. The first slice may cover the approved design-token layer, motion tokens after profiling, accessibility baseline, `AppShell` and shell primitives, Library browse with the existing Manage view preserved, a Settings shell around existing settings, truthful states, and the DJ workspace hosted without changing its Stitch composition. Native Windows window chrome remains a working default. Home, Search/Discover, global player/mini-player, lyrics, artwork-derived ambient backgrounds, provider-driven content and Studio shell redesign may follow as later Phase 9 slices; these are not removed from full product scope. Do not expose a global player in DJ or Studio before the routing ADR and cue/preview-bus safety gate. Keep audio/CI/Screen 04 acceptance gates and product-scope decisions in force. Use the normal scoped PR process and merge after required review and exact-head CI pass. Do not use destructive Git actions or make unapproved architecture or licence changes.
 
 ## 16. Reference links and evidence notes
 
@@ -581,11 +580,13 @@ A SAYT release candidate meets this design direction only when:
 - Flagship player image: <https://mochy.fun/assets/img/app-flagship.webp>.
 - Turntable player image: <https://mochy.fun/assets/img/app-turntable.webp>.
 
-The Android and Desktop source-repository URLs above are retained for historical provenance only. Implementers must not access or inspect them; see §12 and the master guide §35.6.
+The Android and Desktop source-code repository URLs above are retained for historical provenance; do not inspect source code, repository trees, commits or issues. The newer founder mandate permits the official Android GitHub Releases page solely for public release metadata. That narrow exception does not permit source browsing or downloading source/assets; see the master guide §35.6.
 
-**Research notes (12 December 2026):** the official site describes Mochy Desktop as alpha; the Desktop README also identifies it as alpha and states development is paused until version 11 of the main app. The official wiki describes primary navigation, Home shelves, Search, Library filters, mini/full player, styles, lyrics and settings. The public desktop source demonstrates a desktop rail/content/right-pane strategy, hero/shelf home, search suggestions and filters, library filters and immersive player/settings shells. These are reference observations, not assertions that Mochy is production-ready or that its implementations should be reused.
+**Research notes (12 December 2026):** the official site described Mochy Desktop as alpha; the official wiki described primary navigation, Home shelves, Search, Library filters, mini/full player, styles, lyrics and settings. The historical desktop-source observations are preserved as provenance only and do not authorise current source access. These are not assertions that Mochy is production-ready or that its implementations should be reused.
 
 **1.0.1 — 17 December 2026.** Applied Governance Amendment v2.1.1. Added the information-architecture map and first-slice gates; marked Home, Search, player, lyrics and ambient treatments deferred; retained Library Manager as “Manage”; excluded Videos; assigned scoring to Claude and factual evidence to Codex; formalised clean-room limits and native Windows chrome as a working default. The v1.0.0 baseline remains preserved in Git history. No long-range product scope was removed.
+
+**1.0.2 — 20 December 2026.** Aligned execution with the founder's autonomous product mandate. Removed the routine Package 1/2 founder-release and intermediate-acceptance gates while preserving the full product direction, focused-slice workflow, independent review, founder final product acceptance, specialist Stitch composition, and global-player/deck safety gate. Clarified that public GitHub Releases metadata is permitted while source-code inspection remains prohibited. The v1.0.0 baseline remains preserved in Git history.
 
 ---
 

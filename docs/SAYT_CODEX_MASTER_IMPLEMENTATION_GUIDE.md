@@ -3,7 +3,7 @@
 **Document type:** Persistent Codex Goal / Product Engineering Master Specification  
 **Product:** SAYT — Open Music Creation & Performance Platform  
 **Owner:** SAYT project owner  
-**Specification version:** 2.1.1 (v1.1 foundation plus v2 continuation, founder-approved Mochy UX direction, and governance amendment)
+**Specification version:** 2.1.2 (v1.1 foundation plus v2 continuation, governance amendment, and autonomous execution alignment)
 **Foundation baseline:** 26 November 2026; **v2 continuation:** 12 December 2026  
 **Execution model:** One long-running Codex-owned implementation goal, milestone-gated and sequential. Codex is the sole active implementation owner; prior Gemini/Antigravity work is historical input to audit and integrate, not a parallel workstream. This is not a request to produce one enormous unreviewed commit.
 
@@ -22,8 +22,8 @@ The complete product direction includes these product modes:
 1. **SAYT DJ** — local-first DJ playback, mixing and performance.
 2. **SAYT Bridge** — lawful library, playlist and collection interoperability.
 3. **SAYT Studio** — DAW-style arrangement, mixing, MIDI and clip-based creation.
-4. **SAYT Stage** — a dedicated live-performance mode; detailed behaviour and final design require a founder-approved specification before implementation.
-5. **SAYT Connect** — a connectivity/integration mode; detailed behaviour and final design require a founder-approved specification before implementation.
+4. **SAYT Stage** — a dedicated live-performance mode; document the detailed behaviour and design from accepted product direction with conservative defaults before implementation. Routine design and engineering choices are delegated under §38; founder acceptance remains final.
+5. **SAYT Connect** — a connectivity/integration mode; document the detailed behaviour and design from accepted product direction with conservative defaults before implementation. External rights, data, safety and material scope decisions retain their founder/legal gates.
 
 The desktop application is the first-class target. Web and mobile expansion, collaboration/cloud capabilities and other future platform extensions come after the desktop product and its audio architecture are reliable. The product is local-first: users must not be forced to create an account, subscribe, or connect a streaming service merely to use the core local DJ and production capabilities.
 
@@ -56,7 +56,7 @@ At the start of every work session:
 
 Do not try to implement the entire product in one huge branch or one pull request. Use milestone-sized and feature-sized branches/PRs. A PR must have a narrow purpose, explicit acceptance criteria, test evidence, a rollback plan and a clear statement of what is not yet verified.
 
-Do not merge to `main` automatically. Prepare reviewable PRs and leave merge/release decisions to the owner unless the owner later explicitly delegates that authority.
+Prepare reviewable PRs. Under the founder's later autonomous mandate (§38), routine merges are delegated to Codex after independent review and exact-head CI pass; final product/milestone acceptance and stable release remain founder-owned.
 
 ### 1.3 Keep this goal and the status register current
 
@@ -89,7 +89,7 @@ Use this order of authority:
 
 1. Explicit current founder decision or signed-off product decision.
 2. Accepted ADRs and current `AGENTS.md` engineering constraints.
-3. Approved SAYT brand identity and functional semantics. Until canonical tokens are reconciled and founder-approved, existing values remain provisional.
+3. Approved SAYT brand identity and functional semantics. Until canonical tokens are reconciled against the Stitch references and runtime, existing values remain provisional. The autonomous mandate delegates routine token and UX choices inside this direction to Codex; founder product acceptance remains final.
 4. Current verified product requirements and architecture.
 5. Reference authority by surface category. This is a partition, not a ranking: a source is authoritative only for the surfaces it governs.
 
@@ -105,7 +105,7 @@ Use this order of authority:
 6. The product vision and milestones.
 7. Exported HTML, current implementation, generated prototypes and agent assumptions.
 
-If two authoritative sources conflict, do not silently choose whichever is easiest to code. Record the conflict, propose a resolution, and request founder approval if it changes product behaviour, navigation, deck identity, data ownership, licensing, privacy, provider access, persistence, accessibility or audio behaviour.
+If two authoritative sources conflict, do not silently choose whichever is easiest to code. Record the conflict and resolve it using the current mandate and accepted product/technical constraints. Routine navigation, visual and accessibility implementation choices inside the approved direction are delegated. Seek founder direction only when a change materially alters accepted product scope or meaning, deck identity, data ownership, licensing, privacy, provider rights, persistence contracts, safety or audio behaviour.
 
 ### 2.2 Supplied Stitch archive — exact inventory
 
@@ -155,7 +155,7 @@ Therefore:
 - Treat the `code.html` exports as design/prototype references, not production components or trustworthy backend logic.
 - Do not copy fake data, simulated meters, hardcoded BPM/key/track details or prototype-only success states into production.
 - Keep navigation and component architecture extensible for new screens and revised exports.
-- Onboarding Screen 09 is not present in this archive. Track it as **design pending**, not as an approved screen to invent.
+- Onboarding Screen 09 is not present in this archive. It is not a Stitch-approved composition; create an original flow from accepted product requirements and the autonomous design direction, then record its evidence and final founder acceptance.
 - When the owner provides a later Stitch archive, preserve it as a new version, compare changes screen-by-screen, update the design map and implement approved deltas without losing already-working features.
 
 ### 2.4 What the archive contains and does not contain
@@ -836,7 +836,7 @@ The package must define:
 - Latency, clock-sync and audio transport requirements if network audio is intended.
 - Failure, retry and recovery behaviour.
 
-Do not implement a speculative Connect screen or backend before owner approval.
+Do not invent unsupported Connect capabilities. Under the autonomous mandate, define the safe Stage/Connect scope from accepted product direction, document its contracts and failure behaviour, and implement supported local capabilities. Keep external provider/network rights, personal data, licensing and material scope decisions behind their existing founder/legal gates.
 
 ### 7.6 Plugin ecosystem
 
@@ -1141,7 +1141,7 @@ Exit: no speculative behaviour; approved connection types and performance states
 Deliver:
 
 - Fully persisted Appearance & Customisation screen.
-- Onboarding Screen 09 after owner supplies/approves its design and content.
+- Onboarding Screen 09 from the supplied product direction and accepted design references; routine UX/copy choices are delegated under §38, with final founder product acceptance.
 - First-run setup, audio-device onboarding and library import guidance.
 - Keyboard shortcut map/help, accessible settings and user documentation.
 - Complete localisation-ready text handling if required by the release plan.
@@ -1284,33 +1284,33 @@ The owner has explicitly chosen to carry all SAYT implementation through Codex t
 ### 13.3 Git and release safety
 
 - Use focused, conventional commits and reviewable PR updates. A single implementation owner does not mean a single enormous commit or one unreviewable PR.
-- Keep `main` unchanged unless the owner explicitly approves a merge.
+- Merge through the normal scoped PR process after required exact-head CI and independent review pass and no blocker remains. The current autonomous mandate delegates routine merge decisions to Codex; founder product and milestone acceptance remains separate from a code merge.
 - No force-push, hard reset, destructive clean, unreviewed rebase, or branch deletion.
 - Keep generated WAVs, local media, databases, build artifacts and user libraries out of Git.
 - Keep reference ZIPs and original screenshots immutable. Version new Stitch archives separately.
-- Do not mark a PR complete because it is green, mergeable, non-draft or open. Owner review and merge approval remain separate.
+- Do not mark a PR complete because it is green, mergeable, non-draft or open. Verify review, required checks, merge state and any separate founder acceptance gate.
 
 ## 14. Owner Decisions — Must Be Tracked, Not Guessed
 
 Maintain a decision register for at least these items:
 
-| Decision                                  | Current known state                               | Required action                                                                 |
-| ----------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------- |
-| SAYT project licence                      | Undecided                                         | Owner must select before adding licence grant or claiming open-source licensing |
-| BlueOak-1.0.0 npm package licence strings | Two dev packages were reported                    | Review exact packages and licence provenance                                    |
-| Database/persistence technology           | No persistent local library in M1                 | Propose ADR, review migrations and recovery                                     |
-| `sayt-render` milestone placement         | Conflicting M2/M6 notes                           | Reconcile before implementation                                                 |
-| 4-deck DJ mode                            | Mentioned by design system, not M1 implementation | Confirm product scope and audio graph requirements                              |
-| Headphone cue/multi-output                | Not implemented                                   | Confirm target device/routing scope                                             |
-| Audio backend/device configuration        | CPAL current base; platform variations            | Confirm supported backend matrix and truthful UI                                |
-| Bridge providers                          | Not selected in this specification                | Select by official API permissions and user demand                              |
-| Recording rights/format                   | Future capability                                 | Define rights, file formats and failure recovery                                |
-| Plugin formats                            | UI reference mentions VST3/AU                     | Review SDK licences, format/platform support and sandbox model                  |
-| Stage mode                                | Mode agreed, behaviour not detailed               | Approve requirements/design brief                                               |
-| Connect mode                              | Mode agreed, behaviour not detailed               | Clarify purpose and approve security/architecture brief                         |
-| Onboarding Screen 09                      | Not in supplied archive                           | Await later Stitch design/approval                                              |
-| Video capabilities                        | Longer-term direction only                        | Define scope/codec/legal/performance requirements before work                   |
-| Web/mobile/accounts/cloud                 | Later expansion; local-first remains mandatory    | Approve product requirements and data/privacy model                             |
+| Decision                                  | Current known state                               | Required action                                                                                                                                              |
+| ----------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| SAYT project licence                      | Undecided                                         | Owner must select before adding licence grant or claiming open-source licensing                                                                              |
+| BlueOak-1.0.0 npm package licence strings | Two dev packages were reported                    | Review exact packages and licence provenance                                                                                                                 |
+| Database/persistence technology           | No persistent local library in M1                 | Propose ADR, review migrations and recovery                                                                                                                  |
+| `sayt-render` milestone placement         | Conflicting M2/M6 notes                           | Reconcile before implementation                                                                                                                              |
+| 4-deck DJ mode                            | Mentioned by design system, not M1 implementation | Confirm product scope and audio graph requirements                                                                                                           |
+| Headphone cue/multi-output                | Not implemented                                   | Confirm target device/routing scope                                                                                                                          |
+| Audio backend/device configuration        | CPAL current base; platform variations            | Confirm supported backend matrix and truthful UI                                                                                                             |
+| Bridge providers                          | Not selected in this specification                | Select by official API permissions and user demand                                                                                                           |
+| Recording rights/format                   | Future capability                                 | Define rights, file formats and failure recovery                                                                                                             |
+| Plugin formats                            | UI reference mentions VST3/AU                     | Review SDK licences, format/platform support and sandbox model                                                                                               |
+| Stage mode                                | Mode agreed, behaviour not detailed               | Codex documents a safe workflow and design from accepted scope using mandate defaults; founder retains final milestone acceptance.                           |
+| Connect mode                              | Mode agreed, behaviour not detailed               | Codex defines supported local workflows and permission boundaries; external rights, data, safety and material scope decisions retain founder/legal gates.    |
+| Onboarding Screen 09                      | Not in supplied archive                           | Codex creates an original flow from accepted requirements and the autonomous design direction; capture evidence and retain founder final product acceptance. |
+| Video capabilities                        | Longer-term direction only                        | Define scope/codec/legal/performance requirements before work                                                                                                |
+| Web/mobile/accounts/cloud                 | Later expansion; local-first remains mandatory    | Approve product requirements and data/privacy model                                                                                                          |
 
 Do not block unrelated M1/M2 reliability work on decisions that are not yet needed. Do not make irreversible choices on the owner's behalf.
 
@@ -1399,14 +1399,14 @@ Never report only “implemented”, “done”, “fully working” or “all t
 
 SAYT can be called fully implemented only when all of the following are true:
 
-- All 13 supplied Stitch screens are faithfully represented in production UI, and every visible feature is genuinely functional or accurately and intentionally unavailable with owner-approved scope.
+- All 13 supplied Stitch screens are faithfully represented in production UI, and every visible feature is genuinely functional or accurately and intentionally unavailable within accepted product scope; founder final acceptance remains required.
 - All future approved Stitch designs, including Screen 09 and later additions, have been incorporated without losing earlier functionality.
 - The DJ application supports its accepted local performance workflows end to end on all claimed platforms.
 - The local library, track preparation and persistence are complete and reliable.
 - Bridge supports only authorised providers and its real import/export/matching workflows pass.
 - Effects and sampler use real DSP/audio scheduling and meet measured performance constraints.
 - Studio arrangement, mixer, piano roll/MIDI, clip launcher and step sequencer create, persist, play and render actual projects/content.
-- Stage and Connect have approved definitions, full implementations and evidence.
+- Stage and Connect have documented definitions grounded in accepted product scope, full supported implementations and evidence; founder final product/milestone acceptance is recorded.
 - Appearance, themes, typography, icons, animation/motion, responsive layouts and onboarding are complete and accessible.
 - Plugin/recording/video/web/mobile/cloud capabilities included in the final approved scope are genuinely implemented and compliant; unsupported future ideas are not falsely advertised.
 - No known high/critical defects remain, all migrations and recovery workflows have been tested, and the application has release-quality installation/update/documentation support.
@@ -1481,12 +1481,12 @@ The material above is the preserved v1.1 master specification and historical pro
 
 The owner wants a collaboration between ChatGPT, Anthropic Claude and Codex while avoiding parallel implementation and competing branches. The roles are:
 
-| Participant     | Authoritative responsibility                                                                                                                                                           | Must not do                                                                                                             |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Founder / owner | Product vision, scope, priority, business decisions, legal/licence approval, final design approval, owner-only hardware acceptance and merge/release approval                          | Delegate final ownership of product decisions implicitly to an agent                                                    |
-| Claude          | Independent co-architect, critic, design reviewer, research analyst and requirements challenger; return comprehensive recommendations and implementation-ready Markdown prompts        | Mutate the active repository, create competing implementation branches, or assume its recommendations are approved      |
-| ChatGPT         | Preserve cross-session context, reconcile evidence and decisions, research changing external constraints, challenge assumptions, convert approved direction into coherent deliverables | Claim direct Claude consultation when no Claude response was actually supplied; invent repository or hardware evidence  |
-| Codex           | Sole active implementation owner: inspect, design, implement, test, document, commit and update PRs in the canonical active checkout                                                   | Delegate overlapping implementation to another coding agent/worktree; merge to `main` or release without owner approval |
+| Participant     | Authoritative responsibility                                                                                                                                                           | Must not do                                                                                                                                             |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Founder / owner | Product vision, core scope, business decisions, legal/licence approvals, final product/milestone acceptance and owner-only hardware proof                                              | Delegate final product/acceptance authority, legal decisions or physical proof implicitly to an agent                                                   |
+| Claude          | Independent co-architect, critic, design reviewer, research analyst and requirements challenger; return comprehensive recommendations and implementation-ready Markdown prompts        | Mutate the active repository, create competing implementation branches, or assume its recommendations are approved                                      |
+| ChatGPT         | Preserve cross-session context, reconcile evidence and decisions, research changing external constraints, challenge assumptions, convert approved direction into coherent deliverables | Claim direct Claude consultation when no Claude response was actually supplied; invent repository or hardware evidence                                  |
+| Codex           | Sole active implementation owner: inspect, design, implement, test, document, commit, update PRs and merge routine changes after required gates pass                                   | Delegate overlapping implementation to another coding agent/worktree; bypass review/CI, claim acceptance without evidence, or make owner-only decisions |
 
 Claude's review can disagree with the master guide. Codex must not implement a Claude proposal automatically if it changes product behaviour, data ownership, architecture, provider rights, privacy, licence posture or scope. Record it as a proposal and obtain owner approval. Routine implementation choices inside accepted requirements remain Codex's responsibility.
 
@@ -1712,7 +1712,7 @@ The aspiration is to make discovery feel unified and convenient. It is not techn
 
 ### 23.2 Learn from Mochy without copying it
 
-Mochy is an open-source Android music player with a modular multi-source concept. Its repository is GPL-3.0. Study concepts such as source ordering, track matching, module contracts, user-controlled source order, fallback and playlist matching. Prefer clean-room independent implementation for SAYT unless the owner makes a deliberate licence decision and obtains legal review. Do not copy Mochy's code, assets, branding or UI.
+Use only Mochy's public-facing product documentation and images to understand high-level concepts such as source ordering, track matching, user-controlled source order, fallback and playlist matching. Implement independently using SAYT's accepted architecture. Codex must not read, clone, search or quote Mochy's source repositories; historical licence observations are not current verification or reuse permission. Do not copy Mochy's code, assets, branding, screenshots, shaders, icons, artwork, theme implementation or microcopy into SAYT.
 
 Mochy's documented use of sources and playlist import does not establish that those sources license commercial tracks for DJ deck loading, recording, offline use or remixing. Do not infer rights from the fact that a source can return a search result or stream URL.
 
@@ -1816,7 +1816,7 @@ Rules:
 - Protect database/project migrations with backup, forward compatibility strategy and rollback/recovery plan.
 - A downgrade may be unsafe after schema changes. Block or explain it unless a tested downgrade path exists.
 - Show changelog, channel, version, commit, and whether restart is needed.
-- Stable release only after owner approval; do not merge/release automatically.
+- Stable release only after owner approval. Routine PR merges are delegated under §38 after their required review and exact-head CI gates pass; a merge does not constitute product or release acceptance.
 
 ## 24. Stitch design translation and visual acceptance — mandatory process
 
@@ -2071,15 +2071,15 @@ For every increment, Codex must work through the following stages. Do not jump s
 - Update project status, acceptance matrix, verification evidence, design implementation map and dependency/licence docs as relevant.
 - Include exact commit, command output/exit codes, environment, screenshots, fixture IDs and run links.
 - Separate old/historical evidence from new reproduced evidence.
-- Commit only focused, reviewed changes. Push normally when branch safety permits. Never merge to `main`.
+- Commit only focused, reviewed changes. Push normally when branch safety permits. Merge routine changes through the normal PR process only after required independent review and exact-head CI pass, as delegated in §38.
 
 ### Stage F — Report truthfully
 
 The report must state completed, deferred, failed, blocked, not run and owner-acceptance items. Do not say “done” when the current feature's acceptance tests are incomplete.
 
-## 29. Current immediate priority — do not skip this order
+## 29. Historical immediate priority — 12 December 2026
 
-This section supersedes the old dated first-execution sequence in §15 where they conflict.
+> **Historical execution snapshot:** The priorities below preserve the 12 December sequence and its Package 1/2 approval gates. The founder's 20 December autonomous mandate, recorded in §38, supersedes those execution-order and routine approval gates. Follow the mandate's Phase 0–10 sequence. Preserve accepted product scope, safety constraints, independent review, and milestone dependencies, including owner M1 acceptance before M2.
 
 ### Priority 1 — Reconcile current checkout and remote facts
 
@@ -2115,7 +2115,7 @@ In actual Tauri runtime, verify:
 
 Existing BPM correction/grid checks at 1280×832 need not be repeated unless code changes or failures are discovered. Keep physical playback untested in this phrase map pass.
 
-### Priority 4 — Design evidence and independent audit (after Priorities 0–3 have been reported and the founder releases it)
+### Historical Priority 4 — Design evidence and independent audit (former founder-release gate)
 
 - Codex produces an evidence bundle only: reference custody, runtime captures, factual measurements, token-reconciliation inputs, screen-to-destination inventory and clean-room research notes. Codex does not score design fidelity or change UI during this evidence phase.
 - Claude independently audits the bundle and returns a P0–P3 severity-ranked gap report. The founder decides which findings become requirements.
@@ -2151,15 +2151,17 @@ The prompt must be specific enough that Codex can begin repository inspection an
 
 ## 31. Codex implementation prompt — standing session directive
 
+> **Execution precedence:** This dated standing directive is retained as historical context. The founder's later autonomous mandate linked in §38 controls current execution autonomy, routine approvals, PRs and merges where this text differs.
+
 Read `SAYT_MOCHY_INSPIRED_UI_UX_DESIGN_DIRECTION.md` alongside this guide before any UI/UX implementation. Mochy is the primary premium UX reference; SAYT owns the theme; Stitch remains the specialist DJ/Studio layout reference.
 
 Paste this directive when starting a Codex session and attach this complete guide:
 
 > You are the sole implementation owner for SAYT. Read the complete `SAYT_CODEX_MASTER_IMPLEMENTATION_GUIDE.md` before acting; it is the standing product and engineering contract. The guide covers the complete product from DJ foundation through Music Hub, Bridge, Studio, Stage, Connect, hardware, plugins, video/lighting/karaoke exploration, update channels and long-term platform expansion. Do not narrow the vision to the next small feature.
 >
-> Begin with a fresh repository/worktree/branch/CI reality check and inspect `AGENTS.md`, ADRs, requirements, design references, acceptance matrix and verification evidence. Preserve all uncommitted work. Do not assume older commit hashes or paths are current. Do not create a parallel implementation worktree. Do not modify another checkout. Never merge to `main`, force-push, reset, clean or delete owner work.
+> Begin with a fresh repository/worktree/branch/CI reality check and inspect `AGENTS.md`, ADRs, requirements, design references, acceptance matrix and verification evidence. Preserve all uncommitted work. Do not assume older commit hashes or paths are current. Do not create a parallel implementation worktree. Do not modify another checkout. Use the normal scoped PR and merge process after required review and exact-head CI pass. Never force-push, hard reset, destructively clean or delete owner work.
 >
-> The immediate order is §29: reconcile the actual active checkout and current remote state; repair the exact Prettier failure in `docs/VERIFICATION_EVIDENCE.md` without suppressing checks; run full local checks and obtain a clean exact-head three-platform CI result; complete current-source Screen 04 phrase-section Tauri runtime acceptance in an isolated preview; then perform a rigorous Stitch fidelity audit against the original PNGs and correct the highest-impact mismatches. Do not begin unrelated feature work before these gates are addressed. Preserve all feature breadth for the full roadmap after that.
+> The immediate order is the founder's current mandate §10, not the dated Priority 1–5 sequence in §29. Complete the current Phase 1 source, package and safe runtime work; leave physical M1 acceptance owner-only; then follow the accepted dependency order, including the owner M1 acceptance prerequisite for M2. Continue independent safe work without treating unavailable physical evidence as a product pass. Use the normal scoped PR process and required review/CI gates.
 >
 > Treat design fidelity as a first-class engineering requirement. Inspect the actual original Stitch PNGs at full scale, map each screen region to real components/contracts, compare Tauri runtime screenshots at matching dimensions, and correct composition, proportions, hierarchy, density, typography, spacing, panels, controls, state treatments and responsive layouts. Do not convert the references into generic dashboard cards. Keep the precision hardware visual language. A page rendering is not design acceptance.
 >
@@ -2167,13 +2169,13 @@ Paste this directive when starting a Codex session and attach this complete guid
 >
 > For music providers, separate discovery, metadata, library import, playback, deck loading, mixing, caching, recording and export permissions. Learn product concepts from Mochy but do not copy GPL code or assume its sources are cleared for DJ performance. No YouTube private API scraping, stream extraction, ad blocking, DRM bypass or unauthorised caching. Store provenance and per-operation eligibility. A provider that only permits catalogue/player use must never be routed to a DJ deck.
 >
-> Keep milestones and PRs focused and reviewable. Run pinned/frozen verification, tests and runtime checks. Check Windows/macOS/Ubuntu CI on the exact latest commit; queued/running/partial runs are not green. Update the status, feature matrix, design map, ADRs, dependency/licence register and evidence as appropriate. Do not merge or release without founder approval.
+> Keep milestones and PRs focused and reviewable. Run pinned/frozen verification, tests and runtime checks. Check Windows/macOS/Ubuntu CI on the exact latest commit; queued/running/partial runs are not green. Update the status, feature matrix, design map, ADRs, dependency/licence register and evidence as appropriate. Follow the current autonomous mandate for routine PR/merge decisions after all required CI, independent review and product gates pass; founder acceptance remains separate.
 >
 > Continue implementing safe, unblocked work in this session after planning. At the end, report exact repository, branch, base/head SHA, worktree status, commits, changed files, commands and exit codes, automated/integration/runtime/hardware/provider results, screenshots/evidence, CI run and per-platform state, known issues, deferred scope, owner gates and the single next highest-value step. Distinguish fact, inference and unknown. Do not report completion beyond the evidence.
 
 ## 32. Final authority and product completion
 
-This guide defines the long-range product and the engineering standards. It is not an instruction to implement every capability immediately, nor to create one giant feature branch. Codex must sequence scope by dependencies, risk and acceptance evidence. The owner approves changes to core scope, provider/legal permissions, project licensing, major architecture, release and merge decisions.
+This guide defines the long-range product and engineering standards. It is not an instruction to implement every capability immediately, nor to create one giant feature branch. Codex must sequence scope by dependencies, risk and acceptance evidence. The founder retains product and acceptance authority, including core-scope changes, provider/legal permissions, project licensing, major architecture and production release. The later autonomous mandate delegates routine engineering, pull-request, review-follow-up, merge and packaging decisions to Codex when their required gates pass; a code merge does not by itself mean the founder accepted a milestone or release.
 
 The product is complete only when every accepted capability in this guide and every later founder-approved Stitch design/specification is implemented end-to-end, tested, documented and released with evidence. Until then SAYT remains **IN PROGRESS**, with granular status per feature and milestone.
 
@@ -2204,7 +2206,8 @@ The v1.1 content above is retained as historical and foundational specification.
 
 These are primary starting points, not a substitute for rechecking the live terms before shipping an integration. Codex must record the date checked, exact policy text/section, provider capabilities approved and any written permission supplied by the owner.
 
-- **Mochy source repository:** https://github.com/realidkroo/Mochy-Music — inspect its current licence file, source/module concepts and changes. Earlier research identified the repository as GPL-3.0; recheck the current exact licence before any code reuse. Default to clean-room implementation of concepts.
+- **Mochy source-repository link (historical provenance only):** https://github.com/realidkroo/Mochy-Music — do not inspect source code, repository trees, commits or issues. Historical licence observations are not current verification or reuse permission.
+- **Mochy public release metadata:** https://github.com/realidkroo/Mochy-Music/releases — the later founder mandate permits this page for release metadata only. Do not inspect or download source code/assets; follow §35.6.
 - **Mochy official wiki:** https://mochy.fun/wiki/ — product behaviour and documented module/source workflows. Documentation is not proof that a third-party provider grants SAYT DJ rights.
 - **Mochy official site:** https://mochy.fun/ — public feature and distribution statements; verify dates/version.
 - **YouTube API Services Developer Policies:** https://developers.google.com/youtube/terms/developer-policies — review audiovisual content storage, player integrity, ads, background playback, data access and restrictions before any YouTube feature. Policy restrictions may change; re-read before implementation/release.
@@ -2218,7 +2221,7 @@ Competitor research should be used to build a capability checklist and understan
 
 The founder has explicitly directed that SAYT's UI/UX should follow Mochy very closely in its premium feel, navigation, content hierarchy, browsing, Library, persistent mini-player, immersive Now Playing, settings/customisation, transitions, layering and interaction polish — but with SAYT's own brand, theme, palette, typography, icons, product semantics and DJ/Studio capabilities. This is a primary product/design decision, not a casual inspiration note.
 
-Read the companion document `SAYT_MOCHY_INSPIRED_UI_UX_DESIGN_DIRECTION.md` in full. It records the research, the roles of Mochy vs Stitch vs SAYT brand, the desktop IA, global-player/deck separation, page-specific guidance, clean-room boundaries, design audit workflow, screenshot acceptance and a ready-to-use Codex directive. Keep it alongside this master guide in the repository and update it only through documented founder decisions.
+Read the companion document `SAYT_MOCHY_INSPIRED_UI_UX_DESIGN_DIRECTION.md` in full. It records the research, the roles of Mochy vs Stitch vs SAYT brand, the desktop IA, global-player/deck separation, page-specific guidance, clean-room boundaries, design review workflow, screenshot acceptance and a ready-to-use Codex directive. Keep it alongside this master guide and update it through versioned decisions; routine implementation within the accepted direction follows §38.
 
 ### 35.1 Binding interpretation
 
@@ -2231,11 +2234,11 @@ Read the companion document `SAYT_MOCHY_INSPIRED_UI_UX_DESIGN_DIRECTION.md` in f
 
 ### 35.2 Current Mochy research caveat
 
-Public research on 12 December 2026 found that the official Mochy site describes its desktop application as alpha, and the official desktop repository README says desktop development is paused until version 11 of the main app is released. Mochy is therefore a strong design/UX reference, not a production architecture or stability benchmark. The desktop repositories are GPL-3.0; default to clean-room implementation of UX concepts using SAYT's own React/TypeScript/Tauri/Rust architecture. Do not copy Mochy source, code, shaders, logo, illustrations, artwork, icons or branded player themes without an explicit licence review and owner decision.
+The 12 December 2026 research record described the official Mochy site as calling its desktop application alpha and recorded a paused-development statement from historical repository research. These are dated observations, not current stability claims. Historical licence notes are not current verification or reuse permission. Mochy is a UX reference, not an architecture or reliability benchmark. Implement clean-room from permitted public-facing materials using SAYT's React/TypeScript/Tauri/Rust architecture; do not inspect or copy Mochy source, shaders, logo, illustrations, artwork, icons or branded player themes.
 
 ### 35.3 Required design workflow
 
-After Priorities 0–3 have been reported and the founder releases design evidence work, Codex prepares an evidence bundle: reference custody, actual Tauri captures, factual measurements, token-reconciliation inputs, screen-to-destination inventory and clean-room research notes. Codex does not score design fidelity or change UI during this phase. Claude independently reviews the bundle and returns P0–P3 severity-ranked gaps; the founder decides which become requirements. `docs/DESIGN_AUDIT_MOCHY.md` is Claude's report as adopted by the founder. Codex may create `docs/DESIGN_AUDIT_EVIDENCE.md` containing factual measurements only. Only after that decision may Codex implement one approved slice, capture runtime evidence and return it for independent review before broader application.
+During the Mochy-inspired design work in the autonomous mandate's Phase 9, Codex prepares and updates the evidence bundle alongside focused implementation slices: reference custody, actual Tauri captures, factual measurements, token-reconciliation inputs, screen-to-destination inventory and clean-room research notes. Normal design choices inside the accepted direction are delegated; no Package 1/2 founder release is required. Codex does not score its own design fidelity. Claude, or an independent read-only Codex reviewer when Claude is unavailable, reviews the evidence and implementation. The founder retains final product/milestone acceptance and decides any proposal that changes accepted scope, product meaning, data ownership, provider rights, licensing or safety. `docs/DESIGN_AUDIT_EVIDENCE.md` contains factual measurements; any independent scoring/report is attributed to its actual reviewer. Implement one slice, capture runtime evidence and address blocking review findings before applying the pattern broadly.
 
 ### 35.4 Information architecture and first-slice scope
 
@@ -2251,7 +2254,7 @@ After Priorities 0–3 have been reported and the founder releases design eviden
 | 08A–08D-B Studio                | Studio      | Sub-workspaces when implemented                                 |
 | Home, Search/Discover           | Deferred    | Not in the first slice                                          |
 
-Settings has one consistent entry point in every workspace. Stage and Connect remain absent until defined and implemented. **Proposed default requiring founder confirmation:** omit unimplemented destinations from primary navigation; if shown, disable them with a precise reason.
+Settings has one consistent entry point in every workspace. Stage and Connect remain absent until defined and implemented. Omit unimplemented destinations from primary navigation; if shown, disable them with a precise reason. This is the delegated truthful-state default under the autonomous mandate.
 
 ### 35.5 Global preview player gate
 
@@ -2262,7 +2265,7 @@ Settings has one consistent entry point in every workspace. Stage and Connect re
 
 ### 35.6 Clean-room protocol
 
-1. Permitted inputs: the official Mochy website and wiki, official public product images, and screen recordings supplied by the founder. Record each URL, access date and observation.
+1. Permitted inputs: the official Mochy website and wiki, official public product images, official GitHub Releases metadata only, and screen recordings supplied by the founder. Record each URL, access date and observation. Do not inspect repository trees, commits, issues or source assets.
 2. Codex must not read, clone, search or quote Mochy's Android or Desktop source code. Historical inspection noted in the companion direction is not repeated by implementers.
 3. Do not copy Mochy source, shaders, icons, logo, illustrations, artwork, microcopy, theme implementations or screenshots into SAYT, its repository, tests or documentation. Link reference images or keep them outside the repository.
 4. Describe behaviours in SAYT's own words; do not transcribe Mochy copy.
@@ -2271,16 +2274,16 @@ Settings has one consistent entry point in every workspace. Stage and Connect re
 
 ### 35.7 First UI slice and explicit deferrals
 
-**In scope for the first slice (Package 2, not yet authorised):**
+**Original first-slice scope (retained as a focused implementation increment under mandate Phase 9; no separate founder release is required):**
 
-- Design-token layer (reconciled and founder-approved), motion tokens after profiling, and an accessibility baseline.
+- Design-token layer reconciled against the Stitch references and runtime, motion tokens after profiling, and an accessibility baseline.
 - `AppShell`, navigation rail, workspace header, consistent overlay/menu primitives, native Windows window chrome, and platform-truthful labels and shortcut glyphs.
 - Library browse view (collections/tiles/filters only where real data exists) with the existing dense Manage view preserved.
 - Settings shell with search and categories hosting existing settings content.
 - Truthful empty, loading, error and disabled-with-reason states for the above.
 - DJ workspace hosted inside the new shell without changing its Stitch composition; chrome reduction is a logged deviation requiring approval.
 
-**Deferred (not authorised):** Home, Search/Discover destinations, mini-player, immersive player, lyrics, artwork-derived ambient backgrounds, provider-driven content, Studio shell redesign beyond inheriting the shell, and accent customisation beyond approved presets.
+**Deferred from this first increment, not removed from accepted product scope:** Home, Search/Discover destinations, mini-player, immersive player, lyrics, artwork-derived ambient backgrounds, provider-driven content, Studio shell redesign beyond inheriting the shell, and accent customisation beyond the accepted theme direction. Continue these in the sequence defined by the autonomous mandate. The global-player routing ADR and cue/preview-bus isolation gate remain mandatory before any global player is exposed in DJ or Studio.
 
 **Fixed semantics:** Deck A and Deck B identity colours remain fixed across every theme (working default). Warning, error/clipping and focus semantics remain distinct. Blur/ambient effects are excluded from dense specialist surfaces (mixer, decks, Studio editors) and require a measured performance budget and a low-performance fallback elsewhere.
 
@@ -2301,3 +2304,9 @@ The product vision and technical architecture remain intact. This is a design-di
 **Version 2.1.1 — 17 December 2026**
 
 Applied the founder-approved Governance Amendment v2.1.1 to the authority hierarchy, specialist-workspace visual rules, design-evidence workflow and Mochy direction. Added the information-architecture mapping, global preview-player safety gate, clean-room protocol, first-slice scope and explicit deferrals. No long-range product scope was removed.
+
+## 38. V2.1.2 autonomous execution mandate alignment
+
+**Version 2.1.2 — 20 December 2026**
+
+The founder's later [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md`](SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md), prepared and adopted on 20 December 2026, controls execution autonomy, prioritisation, routine pull requests, merges, testing and packaging. It supersedes historical Package 1/2 release gates and approval requirements for ordinary design and engineering decisions. The earlier guides and accepted requirements remain authoritative for product scope, architecture, design intent, technical constraints and dependency order. Accordingly, owner M1 acceptance remains a prerequisite for M2; physical evidence is owner-only, so continue independent Phase 1 work without claiming M1 acceptance. Source-code repositories remain outside the clean-room boundary; the mandate's official GitHub Releases reference is permitted for public release metadata only, with no source, commit, issue or repository-tree inspection. The founder retains final product and acceptance authority. Device power/session safety, data preservation, legal/licensing boundaries, audio-thread invariants, exact-head CI and independent review remain binding.

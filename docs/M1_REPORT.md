@@ -3,11 +3,11 @@
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20<br>
-**Version:** 0.5.3
+**Version:** 0.5.4
 
 ## Current status snapshot — 2026-12-20
 
-M1 remains IN PROGRESS. PR #6 merged the deterministic callback-path tests to `main` at `77bc74ca82cb2bb92461917e76c669e7a2117daf`. The PR head passed exact-head push and PR CI on Windows, macOS, and Ubuntu. A private Windows alpha built from the merge commit passed package integrity and fixture checks, but has not been launched. The owner’s earlier Windows fixture/control report remains owner-attributed because it lacks a named device and per-check observations. Automated device-state coverage and unsupported floating-point WAV picker behavior are recorded below; physical playback, device-loss/failed-switch recovery, exact native Preparation viewport captures, macOS/Linux hardware playback, focused-shortcut/remapping gaps, and owner M1 acceptance remain open. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md), [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md), and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md) for the current delivery state and evidence boundary.
+M1 remains IN PROGRESS. Live `main` is `2d53539cbafc04ef1ec1b9a14b8136cecf945e42`, merged through PR #8; exact-head PR run #131 and main run [#132](https://github.com/Joshanihub/SAYT/actions/runs/50640957894) passed on Windows, macOS and Ubuntu. A private Windows alpha built from the earlier merge commit `77bc74ca82cb2bb92461917e76c669e7a2117daf` passed package integrity and fixture checks but has not been launched. The owner's earlier Windows fixture/control report remains owner-attributed because it lacks a named device and per-check observations. Automated device-state coverage and unsupported floating-point WAV picker behavior are recorded below; physical playback, device-loss/failed-switch recovery, exact native Preparation viewport captures, macOS/Linux hardware playback, focused-shortcut/remapping gaps, and owner M1 acceptance remain open. M2 remains gated on owner M1 acceptance under the accepted roadmap; complete independent Phase 1 software/package work meanwhile. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md), [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md), and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md) for the current delivery state and evidence boundary.
 
 ## Historical implementation increment — PR #2 audio-validation consolidation
 
