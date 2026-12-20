@@ -3,7 +3,7 @@
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20<br>
-**Version:** 0.4.80
+**Version:** 0.4.81
 
 ## Current delivery state — private Windows alpha
 
@@ -13,7 +13,7 @@
 - **Evidence boundary:** automated checks establish software behavior. A Windows executable launch and stopped-deck catalog/load walk-through will be reported only after this exact alpha binary is exercised. Physical audibility, mixer sound, device-loss recovery, gig reliability, exact viewport acceptance, macOS/Linux hardware playback, M1 acceptance, and production readiness remain open until the named evidence exists.
 - **Findings remediation:** stale status reconciliation; atomic collision-safe physical-session creation; full application-source/build-input and frontend-artifact provenance; and a current-launcher `-PrepareOnly` run with independently re-hashed manifest are implemented on PR #5. The rows below preserve earlier check-point records as historical context; where their branch/HEAD wording conflicts with this dated section, this section describes the current release baseline.
 - PR [#5](https://github.com/Joshanihub/SAYT/pull/5) was merged normally as `c12111948694ca0b36357901f81f44b3db2bb175`. Exact-head push run [#120](https://github.com/Joshanihub/SAYT/actions/runs/50624564420) passed on Windows, macOS, and Ubuntu. Its final PR-head checks are push run [#118](https://github.com/Joshanihub/SAYT/actions/runs/50622311116) and PR run [#119](https://github.com/Joshanihub/SAYT/actions/runs/50622315590), both green on all three platforms. An independent read-only Codex review was completed; no GitHub review was submitted. Executable launch, physical playback, and M1 acceptance are not claimed.
-- M1 stabilization adds deterministic callback-path coverage for independent transport and position snapshots, bounded-queue rejection, gain, both crossfader endpoints, and all three EQ bands. The full local Rust and frontend verification set passed on this worktree. Exact-head remote checks for the active M1 branch are pending; physical playback and founder acceptance remain open.
+- M1 stabilization adds deterministic callback-path coverage for independent transport and position snapshots, bounded-queue rejection, gain, both crossfader endpoints, and all three EQ bands. The full local Rust and frontend verification set passed. Draft PR [#6](https://github.com/Joshanihub/SAYT/pull/6) at `ec070d8c69a03f56840f95e1a33a15fb5c34d81e` passed exact-head push run [#122](https://github.com/Joshanihub/SAYT/actions/runs/50627795352) and PR run [#123](https://github.com/Joshanihub/SAYT/actions/runs/50627900263) on Windows, macOS, and Ubuntu. Physical playback and founder acceptance remain open.
 
 ## Private Windows alpha package — 2026-12-19
 

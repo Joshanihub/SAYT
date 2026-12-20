@@ -3,7 +3,7 @@
 **Status:** ACTIVE; M1 acceptance incomplete<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20<br>
-**Version:** 0.3.59
+**Version:** 0.3.60
 
 This file records reproduced evidence separately from historical agent reports. PR #5 merged normally as `c12111948694ca0b36357901f81f44b3db2bb175`; exact-head main push run [CI #120](https://github.com/Joshanihub/SAYT/actions/runs/50624564420) passed on Windows, macOS, and Ubuntu. The final PR-head push run [CI #118](https://github.com/Joshanihub/SAYT/actions/runs/50622311116) and PR run [CI #119](https://github.com/Joshanihub/SAYT/actions/runs/50622315590) also passed on all three platforms. Earlier M1 and DJ branch results below remain historical evidence; they do not replace current branch verification. PR #1 and PR #2 are closed as superseded and unmerged, with their branches and history preserved.
 
@@ -11,7 +11,7 @@ This file records reproduced evidence separately from historical agent reports. 
 
 On the isolated `codex/sayt-m1-stabilization` worktree based on merge commit `c12111948694ca0b36357901f81f44b3db2bb175`, deterministic engine tests now send independent play/pause/seek/stop, gain, EQ, and mixer commands through the Engine queue into the callback renderer. They verify per-deck position snapshots, a rejected full-queue play with no state mutation, both crossfader endpoints, and low/mid/high EQ response at 60 Hz, 1 kHz, and 12 kHz. The output-selection guard now uses the control queue as its capability check; that queue is installed only when an output stream opens.
 
-Local verification passed: `cargo fmt --all --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test --workspace` (114 tests); `cargo check --workspace --all-targets --locked`; `corepack pnpm format:check`; `corepack pnpm lint`; `corepack pnpm typecheck`; `corepack pnpm test` (118 tests); and `corepack pnpm build`. Exact-head remote checks for this active branch have not run yet.
+Local verification passed: `cargo fmt --all --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test --workspace` (114 tests); `cargo check --workspace --all-targets --locked`; `corepack pnpm format:check`; `corepack pnpm lint`; `corepack pnpm typecheck`; `corepack pnpm test` (118 tests); and `corepack pnpm build`. For PR head `ec070d8c69a03f56840f95e1a33a15fb5c34d81e`, exact-head push run [CI #122](https://github.com/Joshanihub/SAYT/actions/runs/50627795352) and PR run [CI #123](https://github.com/Joshanihub/SAYT/actions/runs/50627900263) both passed Windows, macOS, and Ubuntu.
 
 These are deterministic software-renderer tests. They do not establish physical playback, callback allocation behavior, dropout performance, device recovery, or M1 acceptance.
 
