@@ -819,30 +819,20 @@ impl Engine {
 
     fn open_stream(&mut self, device_id: &str) -> Result<OpenedStream, String> {
         let host = cpal::default_host();
-        let device = if device_id == "default" {
-            host.default_output_device()
-                .ok_or_else(|| "No default audio output device is available".to_string())?
-        } else {
-            let index = device_id.parse::<usize>().map_err(|_| {
-                "The selected output device is invalid. Refresh the device list and choose again."
-                    .to_string()
-            })?;
-            host.output_devices()
-                .map_err(|error| format!("Could not enumerate output devices: {error}"))?
-                .nth(index)
-                .ok_or_else(|| {
-                    "The selected output device is no longer available. Refresh the device list and choose again."
-                        .to_string()
-                })?
-        };
+        let device = resolve_output_device(
+            device_id,
+            || host.default_output_device(),
+            |stable_id| host.device_by_id(stable_id),
+        )?;
         let device_name = device
-            .name()
+            .description()
+            .map(|description| description.name().to_owned())
             .unwrap_or_else(|_| "Unnamed output device".to_string());
         let supported = device.default_output_config().map_err(|error| {
             format!("Could not read the output format for '{device_name}': {error}")
         })?;
         let config = supported.config();
-        let output_rate = config.sample_rate.0;
+        let output_rate = config.sample_rate;
         if output_rate == 0 {
             return Err(format!(
                 "Output device '{device_name}' reported a zero sample rate"
@@ -861,7 +851,7 @@ impl Engine {
         let stream_result = match supported.sample_format() {
             cpal::SampleFormat::F32 => build_stream::<f32>(
                 &device,
-                &config,
+                config,
                 config.channels as usize,
                 playback,
                 command_receiver,
@@ -870,7 +860,43 @@ impl Engine {
             ),
             cpal::SampleFormat::I16 => build_stream::<i16>(
                 &device,
-                &config,
+                config,
+                config.channels as usize,
+                playback,
+                command_receiver,
+                retired_sender,
+                telemetry,
+            ),
+            cpal::SampleFormat::I8 => build_stream::<i8>(
+                &device,
+                config,
+                config.channels as usize,
+                playback,
+                command_receiver,
+                retired_sender,
+                telemetry,
+            ),
+            cpal::SampleFormat::I24 => build_stream::<cpal::I24>(
+                &device,
+                config,
+                config.channels as usize,
+                playback,
+                command_receiver,
+                retired_sender,
+                telemetry,
+            ),
+            cpal::SampleFormat::I32 => build_stream::<i32>(
+                &device,
+                config,
+                config.channels as usize,
+                playback,
+                command_receiver,
+                retired_sender,
+                telemetry,
+            ),
+            cpal::SampleFormat::I64 => build_stream::<i64>(
+                &device,
+                config,
                 config.channels as usize,
                 playback,
                 command_receiver,
@@ -879,7 +905,52 @@ impl Engine {
             ),
             cpal::SampleFormat::U16 => build_stream::<u16>(
                 &device,
-                &config,
+                config,
+                config.channels as usize,
+                playback,
+                command_receiver,
+                retired_sender,
+                telemetry,
+            ),
+            cpal::SampleFormat::U8 => build_stream::<u8>(
+                &device,
+                config,
+                config.channels as usize,
+                playback,
+                command_receiver,
+                retired_sender,
+                telemetry,
+            ),
+            cpal::SampleFormat::U24 => build_stream::<cpal::U24>(
+                &device,
+                config,
+                config.channels as usize,
+                playback,
+                command_receiver,
+                retired_sender,
+                telemetry,
+            ),
+            cpal::SampleFormat::U32 => build_stream::<u32>(
+                &device,
+                config,
+                config.channels as usize,
+                playback,
+                command_receiver,
+                retired_sender,
+                telemetry,
+            ),
+            cpal::SampleFormat::U64 => build_stream::<u64>(
+                &device,
+                config,
+                config.channels as usize,
+                playback,
+                command_receiver,
+                retired_sender,
+                telemetry,
+            ),
+            cpal::SampleFormat::F64 => build_stream::<f64>(
+                &device,
+                config,
                 config.channels as usize,
                 playback,
                 command_receiver,
@@ -943,20 +1014,46 @@ impl Engine {
     }
 }
 
+fn resolve_output_device<T>(
+    requested_id: &str,
+    default_output_device: impl FnOnce() -> Option<T>,
+    device_by_id: impl FnOnce(&cpal::DeviceId) -> Option<T>,
+) -> Result<T, String> {
+    if requested_id == "default" {
+        return default_output_device()
+            .ok_or_else(|| "No default audio output device is available".to_string());
+    }
+
+    let stable_id = requested_id.parse::<cpal::DeviceId>().map_err(|_| {
+        "The selected output device ID is invalid. Refresh the device list and choose again."
+            .to_string()
+    })?;
+    device_by_id(&stable_id).ok_or_else(|| {
+        "The selected output device is no longer available. Refresh the device list and choose again."
+            .to_string()
+    })
+}
+
 fn enumerate_devices() -> Result<Vec<DeviceInfo>, String> {
     let host = cpal::default_host();
     let devices = host
         .output_devices()
         .map_err(|error| format!("Could not enumerate output devices: {error}"))?;
-    Ok(devices
+    devices
         .enumerate()
-        .map(|(index, device)| DeviceInfo {
-            id: index.to_string(),
-            name: device
-                .name()
-                .unwrap_or_else(|_| format!("Unnamed output device {index}")),
+        .map(|(index, device)| {
+            let id = device.id().map_err(|error| {
+                format!("Could not identify output device {index} with a stable ID: {error}")
+            })?;
+            Ok(DeviceInfo {
+                id: id.to_string(),
+                name: device
+                    .description()
+                    .map(|description| description.name().to_owned())
+                    .unwrap_or_else(|_| format!("Unnamed output device {index}")),
+            })
         })
-        .collect())
+        .collect::<Result<Vec<_>, String>>()
 }
 
 #[derive(Debug)]
@@ -1416,7 +1513,7 @@ impl Telemetry {
 
 fn build_stream<T>(
     device: &cpal::Device,
-    config: &cpal::StreamConfig,
+    config: cpal::StreamConfig,
     channels: usize,
     mut playback: PlaybackState,
     mut commands: Consumer<AudioCommand>,
@@ -1680,6 +1777,80 @@ mod tests {
             source_track_id: source_track_id.to_string(),
             waveform: Arc::from(vec![0.0; WAVEFORM_BINS]),
         })
+    }
+
+    #[test]
+    fn output_device_selection_uses_stable_id_after_enumeration_reorders() {
+        let host_id = cpal::default_host().id();
+        let selected_id = cpal::DeviceId::new(host_id, "external-output").to_string();
+        let other_id = cpal::DeviceId::new(host_id, "system-output").to_string();
+        let original_order = [other_id.clone(), selected_id.clone()];
+        let refreshed_order = [
+            (selected_id.clone(), "External interface".to_string()),
+            (other_id, "System output".to_string()),
+        ];
+
+        assert_eq!(original_order[1], selected_id);
+        let selected = resolve_output_device(
+            &selected_id,
+            || None,
+            |requested_id| {
+                let requested_id = requested_id.to_string();
+                refreshed_order
+                    .iter()
+                    .find(|(device_id, _)| device_id == &requested_id)
+                    .map(|(_, name)| name.clone())
+            },
+        )
+        .expect("stable ID should resolve to the selected endpoint after reorder");
+
+        assert_eq!(selected, "External interface");
+    }
+
+    #[test]
+    fn output_device_selection_rejects_legacy_numeric_index_ids() {
+        let lookup_called = std::cell::Cell::new(false);
+
+        let error = resolve_output_device(
+            "1",
+            || None::<String>,
+            |_| {
+                lookup_called.set(true);
+                None
+            },
+        )
+        .expect_err("numeric indexes must not be accepted as stable device IDs");
+
+        assert_eq!(
+            error,
+            "The selected output device ID is invalid. Refresh the device list and choose again."
+        );
+        assert!(!lookup_called.get());
+    }
+
+    #[test]
+    fn output_device_selection_reports_missing_and_default_outputs() {
+        let host_id = cpal::default_host().id();
+        let missing_id = cpal::DeviceId::new(host_id, "removed-output").to_string();
+        let missing = resolve_output_device(&missing_id, || None::<String>, |_| None)
+            .expect_err("removed device should be reported");
+        assert!(missing.contains("no longer available"));
+
+        let selected_default = resolve_output_device(
+            "default",
+            || Some("System default".to_string()),
+            |_| panic!("default selection must not perform stable-ID lookup"),
+        )
+        .expect("default output should resolve");
+        assert_eq!(selected_default, "System default");
+
+        let missing_default = resolve_output_device(
+            "default",
+            || None::<String>,
+            |_| panic!("missing default selection must not perform stable-ID lookup"),
+        )
+        .expect_err("missing system default should be reported");
+        assert!(missing_default.contains("No default audio output device"));
     }
 
     fn engine_with_command_queue(

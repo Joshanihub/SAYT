@@ -2,8 +2,8 @@
 
 **Status:** PROPOSED implementation architecture<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-11-25<br>
-**Version:** 0.1.0
+**Date:** 2026-12-20<br>
+**Version:** 0.1.1
 
 ## Boundaries
 
@@ -33,12 +33,12 @@ The UI sends control values and receives snapshots; sample buffers never cross o
 
 `WAV PCM -> stereo frames -> per-deck low shelf / mid peaking / high shelf -> deck gain -> equal-power crossfader -> master level -> tanh soft limiter -> device sample format`.
 
-The EQ bands are centered at 200 Hz, 1 kHz, and 5 kHz nominally. Frequencies are clamped for low-rate output devices. The current output supports CPAL `f32`, `i16`, or `u16` device formats and uses the selected device's default output configuration.
+The EQ bands are centered at 200 Hz, 1 kHz, and 5 kHz nominally. Frequencies are clamped for low-rate output devices. CPAL's default output configuration is used, and the callback converts to its supported numeric PCM sample formats (`i8`, `i16`, `i24`, `i32`, `i64`, unsigned integer equivalents, `f32`, and `f64`). DSD sample formats remain unsupported.
 
 ## Known ceilings and risks
 
 - Both decoded tracks remain in memory. Each deck is bounded at 32 million stereo frames; two maximum tracks use about 512 MiB of sample payload before overhead.
-- Device identifiers are current enumeration indexes, not durable hardware identities; they can change when devices appear or disappear.
+- Device identifiers use CPAL stable `DeviceId` values and resolve through `HostTrait::device_by_id`, so enumeration reordering cannot redirect a selection. Device availability and reconnection behavior remain host-dependent and require physical verification.
 - Only one master output bus exists. Headphone cue, multi-output routing, device hot-plug recovery, callback load/xrun telemetry, and a long soak test are not implemented.
 - The Tauri UI polls snapshots every 100 ms. This is control telemetry, not a hard real-time synchronization clock.
 - A single CPAL stream/device is the current output dependency. Device and platform behavior still needs Windows/macOS/Linux CI and physical hardware verification.

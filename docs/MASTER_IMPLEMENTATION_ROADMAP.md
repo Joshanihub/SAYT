@@ -3,7 +3,7 @@
 **Status:** PROPOSED milestone sequence; M1 is active<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20<br>
-**Version:** 1.0.6
+**Version:** 1.0.7
 
 This is the milestone-order source. It defines dependency and exit gates, not delivery dates. [`ROADMAP.md`](ROADMAP.md) remains a short entry point; [`REQUIREMENTS.md`](REQUIREMENTS.md) and [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md) carry detailed acceptance.
 
@@ -29,7 +29,7 @@ The 20 December autonomous mandate controls execution autonomy and phase priorit
 
 ## Current execution gate
 
-M1 remains IN PROGRESS. Live `main` is `2d53539cbafc04ef1ec1b9a14b8136cecf945e42`, merged through PR #8; exact-head PR run #131 and main run [#132](https://github.com/Joshanihub/SAYT/actions/runs/50640957894) passed on Windows, macOS and Ubuntu. The previously built private Windows alpha from `77bc74c` is integrity-verified but has not been launched. The owner-reported Windows playback/control result remains attributed evidence because detailed device and per-check observations are absent. Physical playback, no-device and failed-switch recovery, exact native Preparation client-size captures, macOS/Linux hardware playback, and owner M1 acceptance remain open. M3 library/preparation and M5 performance code already in source must be stabilized, not removed or rebuilt. M2 still waits on owner M1 acceptance, M5 completion depends on M2 measurements, and M6 precedes professional M7 project/workspace work. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md), [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md), and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md).
+M1 remains IN PROGRESS. Live `main` is `b1a43dda5d4db79ffd35d20eb7d71b47890d5aab`, merged through PR #9; exact-head push run [#137](https://github.com/Joshanihub/SAYT/actions/runs/50656821972), PR run [#138](https://github.com/Joshanihub/SAYT/actions/runs/50656828053), and main run [#139](https://github.com/Joshanihub/SAYT/actions/runs/50658813788) passed on Windows, macOS and Ubuntu. Current M1 source work stabilizes output selection with stable device IDs; local verification passes 117 Rust workspace tests, strict all-target Clippy, locked all-target check, and the frontend format/lint/typecheck/118-test/production-build suite. This branch's exact-head CI remains pending. The previously built private Windows alpha from `77bc74c` is integrity-verified but has not been launched. The owner-reported Windows playback/control result remains attributed evidence because detailed device and per-check observations are absent. Physical playback, no-device and failed-switch recovery, exact native Preparation client-size captures, macOS/Linux hardware playback, and owner M1 acceptance remain open. M3 library/preparation and M5 performance code already in source must be stabilized, not removed or rebuilt. M2 still waits on owner M1 acceptance, M5 completion depends on M2 measurements, and M6 precedes professional M7 project/workspace work. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md), [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md), and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md).
 
 ## Re-plan triggers
 
