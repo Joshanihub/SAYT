@@ -143,5 +143,11 @@ describe("manual track-preparation markers", () => {
     expect(
       getPreparationLoopDraftError("L".repeat(33), "1", "2", 10, []),
     ).toContain("32 characters or fewer");
+    expect(getPreparationCueDraftError("Cue", "1", null, [])).toContain(
+      "no known duration",
+    );
+    expect(getPreparationLoopDraftError("Loop", "1", "2", null, [])).toContain(
+      "no known duration",
+    );
   });
 });

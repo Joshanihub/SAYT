@@ -3358,6 +3358,7 @@ export function MusicLibrary({
                               preparationMarkersBusy ||
                               preparationMarkersLoading ||
                               preparationMarkersLoadFailed ||
+                              !selectedTrackHasKnownDuration ||
                               preparationCuePoints.length >=
                                 PREPARATION_CUE_POINT_LIMIT ||
                               !preparationCueDraftValid
@@ -3494,6 +3495,7 @@ export function MusicLibrary({
                               preparationMarkersBusy ||
                               preparationMarkersLoading ||
                               preparationMarkersLoadFailed ||
+                              !selectedTrackHasKnownDuration ||
                               preparationLoopRegions.length >=
                                 PREPARATION_LOOP_REGION_LIMIT ||
                               !preparationLoopDraftValid
