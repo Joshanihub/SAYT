@@ -3,9 +3,21 @@
 **Status:** ACTIVE; M1 acceptance incomplete<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20<br>
-**Version:** 0.3.66
+**Version:** 0.3.67
 
 This file records reproduced evidence separately from historical agent reports. Current `main` is PR #13 merge `23340f3faa8c268d9b46a5129025c8d6daa775c5`; exact-head runs #151/#152 and post-merge run #153 passed across Windows, macOS, and Ubuntu. PR #11 remains merged at `7bdad8999bde9aa88c6b728b040d2f9b1fc207db`; its already-existing post-merge CI #147 passed across the same matrix and was not rerun. Earlier PR #5/#6 and M1/DJ branch results below remain historical evidence; they do not replace current branch verification. PR #1 and PR #2 are closed as superseded and unmerged, with their branches and history preserved.
+
+## PR #14 current-state documentation closeout — 2026-12-20
+
+PR #14 merged normally as `c79818437bb3dc6df840f56064535710fc76cee0`. Its final head `4a8c3fcb709ba224f868f016ccd7c9bd95de2f42` passed exact-head push run [CI #156](https://github.com/Joshanihub/SAYT/actions/runs/50690132066) and PR run [CI #157](https://github.com/Joshanihub/SAYT/actions/runs/50690135692); post-merge main run [CI #158](https://github.com/Joshanihub/SAYT/actions/runs/50692544072) passed all three OS jobs. It corrected current-state references and historical Package 0 labels only. It did not rebuild the alpha archive, and CI #147 remains the already-existing PR #11 run rather than a new run.
+
+## Screen 04 schema-v6 manual cue and loop preparation — local verification — 2026-12-20
+
+Feature source commit `85702b6ea0f09edad906df04e34d11d7c2e7b0ec` adds catalog-scoped, user-authored named cue points and loop regions, schema-v5-to-v6 migration, Add/Remove Tauri commands, validation, and waveform overlays. It is PR [#15](https://github.com/Joshanihub/SAYT/pull/15), based on main `c79818437bb3dc6df840f56064535710fc76cee0`. The data is not applied to deck hot cues or loops. The working copy used the repository pins Rust/Cargo 1.100.0, Node v24.22.3 and pnpm 12.23.0.
+
+Executed successfully on that source commit: `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings`; `cargo test --workspace --locked` (121 Rust tests); `cargo check --workspace --all-targets --locked`; `corepack pnpm format:check`; `corepack pnpm lint`; `corepack pnpm typecheck`; `corepack pnpm test` (141 tests across 16 files); and `corepack pnpm build`. The package has not been built or launched for this source. The Windows Computer Use helper failed during initialization with `failed to write kernel assets: The system cannot find the path specified`; no UI actions occurred. Exact-head CI and independent review for the feature branch remain pending. Automated checks do not establish Tauri runtime, viewport, physical output, marker-to-deck application, or M1/M3 acceptance.
+
+Independent read-only Codex review inspected the migration, transactions, duration handling, Tauri registration/serialization, selected-track guards, load/retry state, and waveform accessibility. It returned no P0–P3 findings and did not execute tests. This is review evidence, separate from the automated runs above.
 
 ## Current-main shell and Windows alpha package — 2026-12-20
 
