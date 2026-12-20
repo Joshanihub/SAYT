@@ -2,7 +2,7 @@
 
 **Status:** PRIVATE FOUNDER EVALUATION<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-18<br>
+**Date:** 2026-12-20<br>
 **Version:** 0.1.0
 
 This package is a portable Windows x64 build for hands-on evaluation of the existing SAYT desktop application. It provides an executable, build identity, generated sample audio, font/icon notices, a start guide, and a SHA-256 checksum. Its isolated app identity stores alpha data separately from any other SAYT build. It is not an installer and is not a public release.

@@ -2,8 +2,8 @@
 
 **Status:** PROPOSED milestone sequence; M1 is active<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-18<br>
-**Version:** 1.0.3
+**Date:** 2026-12-20<br>
+**Version:** 1.0.4
 
 This is the milestone-order source. It defines dependency and exit gates, not delivery dates. [`ROADMAP.md`](ROADMAP.md) remains a short entry point; [`REQUIREMENTS.md`](REQUIREMENTS.md) and [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md) carry detailed acceptance.
 
@@ -25,7 +25,7 @@ This is the milestone-order source. It defines dependency and exit gates, not de
 
 ## Current execution gate
 
-M1 remains IN PROGRESS. The current release baseline is `origin/main` at `b7a485ee07b2b3de5ac7abaf179a3c42b32e67d1`, merged through PR #4; exact-head main CI run [#49947550110](https://github.com/Joshanihub/SAYT/actions/runs/49947550110) passed Windows, macOS, and Ubuntu. A private Windows x64 alpha is being built and verified from this baseline; its current source, local checks, launcher/provenance findings, package, and runtime evidence are tracked in [`PROJECT_STATUS.md`](PROJECT_STATUS.md) and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md). The owner-reported Windows playback/control result remains attributed evidence because detailed device and per-check observations are absent. Physical playback, no-device and failed-switch recovery, exact native Preparation client-size captures, macOS/Linux hardware playback, and owner M1 acceptance remain open. The M3 library/preparation and M5 performance slices already present in source must be stabilized and accepted in dependency order; do not remove or rebuild them. M2 still waits on owner M1 acceptance, M5 completion depends on M2 measurements, and M6 precedes professional M7 project/workspace work. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md), [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md), and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md).
+M1 remains IN PROGRESS. PR #6's callback-path regression work is merged to `main` at `77bc74ca82cb2bb92461917e76c669e7a2117daf`; its exact-head push and PR workflows passed on all three operating systems, as did post-merge main run [#126](https://github.com/Joshanihub/SAYT/actions/runs/50632005849). A private Windows x64 alpha was built from that clean merge commit and its package hashes, fixture manifest, and source provenance were independently verified. The package has not been launched. The owner-reported Windows playback/control result remains attributed evidence because detailed device and per-check observations are absent. Physical playback, no-device and failed-switch recovery, exact native Preparation client-size captures, macOS/Linux hardware playback, and owner M1 acceptance remain open. The M3 library/preparation and M5 performance slices already present in source must be stabilized and accepted in dependency order; do not remove or rebuild them. M2 still waits on owner M1 acceptance, M5 completion depends on M2 measurements, and M6 precedes professional M7 project/workspace work. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md), [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md), and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md).
 
 ## Re-plan triggers
 
