@@ -17,7 +17,7 @@ The controlling execution mandate is [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATI
 
 ## Current implementation branch — Screen 04 manual preparation markers
 
-- Open draft PR [#15](https://github.com/Joshanihub/SAYT/pull/15), based on main `c79818437bb3dc6df840f56064535710fc76cee0`, implements named manual cue points and loop regions in local catalog schema v6, scoped Add/Remove, waveform overlays, known-duration validation, load retry, and bounded per-track limits. These catalog annotations are not applied to deck hot cues or active loops.
+- Open draft PR [#15](https://github.com/Joshanihub/SAYT/pull/15), based on main `c79818437bb3dc6df840f56064535710fc76cee0`, has implementation commit `119e42fa67072486d8dd65925a2836cbfc76203c`. It implements named manual cue points and loop regions in local catalog schema v6, scoped Add/Remove, waveform overlays, known-duration validation, load retry, and bounded per-track limits. These catalog annotations are not applied to deck hot cues or active loops.
 - Local automated verification passed: Rust format, locked Clippy, all 121 Rust workspace tests, locked all-target check; frontend format, lint, typecheck, 141 tests across 16 files, and production build. Independent read-only Codex review completed with no P0–P3 findings. Exact-head GitHub CI is still pending for PR #15. The Windows Computer Use helper failed initialization (`failed to write kernel assets: The system cannot find the path specified`); this feature has no packaged runtime evidence yet.
 - This M3 slice does not close M1, M2, or Screen 04. Automatic cue/loop suggestions, deck application, exact target viewports, runtime, owner music, and hardware evidence remain open.
 
