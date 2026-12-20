@@ -2,8 +2,17 @@
 
 **Status:** ACTIVE<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-17<br>
-**Version:** 0.4.16
+**Date:** 2026-12-20<br>
+**Version:** 0.4.17
+
+## 2026-12-20 — Global shell, Library Browse, and searchable Settings slice
+
+- Added a persistent workspace rail and page context while retaining the existing DJ, Preparation, Studio, and audio-device controls. Removed inert Bridge and FX/Sampler navigation buttons; the features remain unavailable at their accepted dependencies.
+- Added a Browse-first Library table backed by the existing local catalog, with filters, collection selection, sorting, paging, and real Deck A/B load commands. The Manager remains available, and Preparation keeps its existing focused layout. No sample tracks or artwork were introduced.
+- Added Settings search for the currently implemented Audio & devices and Keyboard shortcuts surfaces. No unsupported effects, cue-routing, latency, appearance, or provider settings are presented as working controls.
+- Independent review found and this slice fixes misleading empty-filter messaging, stale track rows after catalog query failure, a low-contrast search hint, and multiword settings search. Follow-up review verified the fixes and the Deck A/B interaction/disabled-state tests; it found no new blocker. Tests cover query failure, empty filters/folders/collections, search phrases, deck assignment, and unavailable tracks.
+- Test failure sensitivity was checked by temporarily mutating the catalog failure reducer to retain the prior page: `src/libraryCatalogQuery.test.ts` failed on the stale row as expected. The mutation was reverted, and the focused reducer suite passed 3/3.
+- Source implementation is complete for this slice. `corepack pnpm format:check`, `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test` (133 tests in 15 files), `corepack pnpm build`, the bundled font/icon verifier, and edited-document relative-link checks pass locally. Exact-head CI and packaged Windows runtime checks remain pending; no visual-acceptance, physical-audio, or M1-acceptance claim is made here.
 
 ## 2026-12-17 — Consolidated PR merge and exact-head CI closeout
 

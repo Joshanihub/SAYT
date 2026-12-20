@@ -27,9 +27,10 @@ import {
   invokeNativeTrackPicker,
   MixerConsole,
   QuickCrateBrowser,
+  SettingsWorkspace,
   Waveform,
 } from "./App";
-import { MusicLibrary } from "./MusicLibrary";
+import { LibraryBrowseView, MusicLibrary } from "./MusicLibrary";
 import { LibraryWaveformPreview } from "./LibraryWaveformPreview";
 import { ShortcutOverlay } from "./ShortcutOverlay";
 import { StudioWorkspace } from "./StudioWorkspace";
@@ -117,13 +118,76 @@ const emptyMixer = {
 
 const testShortcutText = (shortcutId: ShortcutId) => shortcutId;
 
+type BrowseViewProps = Parameters<typeof LibraryBrowseView>[0];
+type BrowseTrack = BrowseViewProps["tracks"]["items"][number];
+
+const localBrowseTrack: BrowseTrack = {
+  id: "local-track-1",
+  title: "Local Test Track",
+  artist: "Local Artist",
+  album: "Local Album",
+  duration_seconds: 12,
+  format: "WAV",
+  bpm: null,
+  bpm_analysis_candidate: null,
+  bpm_analysis_confidence: null,
+  bpm_analysis_status: null,
+  bpm_correction: null,
+  musical_key: null,
+  path: "C:\\fixtures\\local-test.wav",
+  file_size: 128,
+  import_state: "present",
+  load_supported: true,
+  load_status: "Ready to load",
+  missing: false,
+  favorite: false,
+  duplicate_locations: 1,
+  artwork_available: false,
+};
+
+function createBrowseViewProps(
+  overrides: Partial<BrowseViewProps> = {},
+): BrowseViewProps {
+  return {
+    tracks: {
+      items: [localBrowseTrack],
+      total: 1,
+      offset: 0,
+      limit: 100,
+    },
+    loading: false,
+    catalogError: null,
+    search: "",
+    filter: "all",
+    collections: [],
+    collectionId: null,
+    selectedFolderName: null,
+    hasFolders: true,
+    sort: "title",
+    descending: false,
+    loadingDeck: null,
+    onSelectFilter: () => undefined,
+    onSelectCollection: () => undefined,
+    onInspectTrack: () => undefined,
+    onLoadTrack: async () => true,
+    onSortField: () => undefined,
+    onToggleSortDirection: () => undefined,
+    onPageChange: () => undefined,
+    onImportFolders: () => undefined,
+    onClearSearch: () => undefined,
+    onClearView: () => undefined,
+    onRetry: () => undefined,
+    ...overrides,
+  };
+}
+
 describe("M1 desktop workspace", () => {
   it("renders decorative Material Symbols without hiding transport labels", () => {
     const markup = M1_MATERIAL_ICON_NAMES.map((name) =>
       renderToStaticMarkup(<MaterialIcon name={name} />),
     );
 
-    expect(markup).toHaveLength(5);
+    expect(markup).toHaveLength(M1_MATERIAL_ICON_NAMES.length);
     expect(markup.every((icon) => icon.includes('aria-hidden="true"'))).toBe(
       true,
     );
@@ -149,9 +213,8 @@ describe("M1 desktop workspace", () => {
       markup.match(/aria-label="Deck [AB] performance mode"/g),
     ).toHaveLength(2);
     expect(markup).toContain('aria-label="Master output peak level"');
-    expect(markup).toContain(
-      'disabled="" title="Bridge is not implemented in M1"',
-    );
+    expect(markup).toContain('aria-label="SAYT navigation rail"');
+    expect(markup).not.toContain("Bridge is not implemented in M1");
     expect(markup).toContain("No WAV loaded");
     expect(markup).toContain("Output: Checking output devices");
     expect(markup).not.toContain("Output: System default output");
@@ -175,7 +238,7 @@ describe("M1 desktop workspace", () => {
 
     expect(markup).toContain('aria-current="page"');
     expect(markup).toMatch(
-      /nav-item active" aria-current="page"[^>]*>Preparation<\/button>/,
+      /nav-item active" title="Preparation" aria-label="Preparation" aria-current="page"[^>]*>[\s\S]*?<span class="nav-label">Preparation<\/span>/,
     );
     expect(markup).not.toContain(
       'title="Preparation is not implemented in M1"',
@@ -200,7 +263,7 @@ describe("M1 desktop workspace", () => {
 
     expect(markup).toContain('aria-current="page"');
     expect(markup).toMatch(
-      /nav-item active" aria-current="page"[^>]*>Studio<\/button>/,
+      /nav-item active" title="Studio" aria-label="Studio" aria-current="page"[^>]*>[\s\S]*?<span class="nav-label">Studio<\/span>/,
     );
     expect(markup).toContain("Professional routing is not enabled yet.");
     expect(markup).toContain("Per-channel meter unavailable");
@@ -229,18 +292,119 @@ describe("M1 desktop workspace", () => {
     });
   });
 
-  it("renders the persistent music-library controls without seeded tracks", () => {
+  it("opens a real-data browse view and keeps the manager available", () => {
     const markup = renderToStaticMarkup(
       <MusicLibrary loadingDeck={null} onLoadTrack={vi.fn(async () => true)} />,
     );
 
     expect(markup).toContain("Loading your local catalog");
+    expect(markup).toContain("Browse");
+    expect(markup).toContain("Manage");
+    expect(markup).toContain("YOUR LOCAL COLLECTION");
     expect(markup).toContain("Import folders");
     expect(markup).toContain("Export backup");
-    expect(markup).toContain("Create");
     expect(markup).toContain("Search title, artist, album, or folder");
-    expect(markup).toContain("Select a track");
     expect(markup).not.toContain("Dreams in Motion");
+  });
+
+  it("loads a real local catalog track to the requested browse deck", () => {
+    const onLoadTrack = vi.fn(async () => true);
+    const browseTree = LibraryBrowseView(
+      createBrowseViewProps({ onLoadTrack }),
+    );
+    const controls = findElements(browseTree);
+
+    findByLabel(controls, "Load Local Test Track to Deck A").props.onClick?.();
+    findByLabel(controls, "Load Local Test Track to Deck B").props.onClick?.();
+
+    expect(onLoadTrack).toHaveBeenNthCalledWith(1, "local-track-1", 0);
+    expect(onLoadTrack).toHaveBeenNthCalledWith(2, "local-track-1", 1);
+  });
+
+  it("disables browse deck loads for missing or unsupported tracks", () => {
+    const onLoadTrack = vi.fn(async () => true);
+    const unavailableTrack: BrowseTrack = {
+      ...localBrowseTrack,
+      id: "local-track-unavailable",
+      title: "Unavailable Track",
+      format: "MP3",
+      load_supported: false,
+      missing: false,
+    };
+
+    for (const overrides of [
+      { missing: true, load_supported: true },
+      { missing: false, load_supported: false },
+    ]) {
+      const controls = findElements(
+        LibraryBrowseView(
+          createBrowseViewProps({
+            tracks: {
+              items: [{ ...unavailableTrack, ...overrides }],
+              total: 1,
+              offset: 0,
+              limit: 100,
+            },
+            onLoadTrack,
+          }),
+        ),
+      );
+      expect(
+        findByLabel(controls, "Load Unavailable Track to Deck A").props
+          .disabled,
+      ).toBe(true);
+      expect(
+        findByLabel(controls, "Load Unavailable Track to Deck B").props
+          .disabled,
+      ).toBe(true);
+    }
+
+    expect(onLoadTrack).not.toHaveBeenCalled();
+  });
+
+  it("hides stale browse results and offers a retry after catalog failure", () => {
+    const onRetry = vi.fn();
+    const failedTree = LibraryBrowseView(
+      createBrowseViewProps({
+        tracks: { items: [], total: 0, offset: 0, limit: 100 },
+        catalogError: "Local catalog unavailable.",
+        onRetry,
+      }),
+    );
+    const controls = findElements(failedTree);
+    const retry = controls.find(
+      (element) =>
+        element.type === "button" && element.props.children === "Retry catalog",
+    );
+    if (!retry) throw new Error("Could not find the Retry catalog button");
+
+    expect(renderToStaticMarkup(failedTree)).toContain(
+      "Could not load this view",
+    );
+    expect(renderToStaticMarkup(failedTree)).not.toContain("Local Test Track");
+    retry.props.onClick?.();
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it("offers searchable settings for real output and shortcut controls", () => {
+    const markup = renderToStaticMarkup(
+      <SettingsWorkspace onShortcuts={() => undefined}>
+        <AudioSettings
+          devices={[]}
+          deviceListStatus="loaded"
+          selectedDevice="default"
+          outputError={false}
+          onRefresh={() => undefined}
+          onRetry={() => undefined}
+        />
+      </SettingsWorkspace>,
+    );
+
+    expect(markup).toContain('aria-label="Search settings"');
+    expect(markup).toContain("Audio &amp; devices");
+    expect(markup).toContain("Keyboard shortcuts");
+    expect(markup).toContain("System default output");
+    expect(markup).not.toContain("Headphone Cue");
   });
 
   it("renders the same catalog as an honest Track Preparation workspace", () => {

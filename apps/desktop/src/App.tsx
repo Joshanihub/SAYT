@@ -2,6 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MaterialIcon } from "./MaterialIcon";
 import { MusicLibrary } from "./MusicLibrary";
+import {
+  searchSettingsCategories,
+  type SettingsCategoryId,
+} from "./settingsSearch";
 import { ShortcutOverlay } from "./ShortcutOverlay";
 import { StudioWorkspace } from "./StudioWorkspace";
 import {
@@ -1431,6 +1435,106 @@ export function AudioSettings({
   );
 }
 
+export function SettingsWorkspace({
+  children,
+  onShortcuts,
+}: {
+  children: ReactNode;
+  onShortcuts: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [selectedCategoryId, setSelectedCategoryId] =
+    useState<SettingsCategoryId>("audio");
+  const matchingCategories = searchSettingsCategories(query);
+  const selectedCategory =
+    matchingCategories.find(({ id }) => id === selectedCategoryId) ??
+    matchingCategories[0];
+
+  return (
+    <section className="settings-workspace" aria-labelledby="settings-title">
+      <header className="settings-workspace-heading">
+        <div>
+          <p className="eyebrow">PREFERENCES</p>
+          <h2 id="settings-title">Settings</h2>
+        </div>
+        <label className="settings-search">
+          <MaterialIcon name="search" />
+          <span className="sr-only">Search settings</span>
+          <input
+            type="search"
+            aria-label="Search settings"
+            value={query}
+            maxLength={96}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search settings…"
+          />
+          <kbd>Type to filter</kbd>
+        </label>
+      </header>
+
+      <nav className="settings-category-list" aria-label="Settings categories">
+        {matchingCategories.map((category) => (
+          <button
+            key={category.id}
+            className={
+              selectedCategory?.id === category.id
+                ? "settings-category active"
+                : "settings-category"
+            }
+            type="button"
+            aria-pressed={selectedCategory?.id === category.id}
+            onClick={() => setSelectedCategoryId(category.id)}
+          >
+            <strong>{category.label}</strong>
+            <span>{category.description}</span>
+          </button>
+        ))}
+      </nav>
+
+      {selectedCategory?.id === "audio" && (
+        <div className="settings-category-panel">{children}</div>
+      )}
+      {selectedCategory?.id === "keyboard" && (
+        <section className="settings-category-panel settings-keyboard-panel">
+          <div className="settings-intro">
+            <p className="eyebrow">INPUT &amp; ACCESSIBILITY</p>
+            <h3>Keyboard shortcuts</h3>
+            <p>
+              Search, review, and edit the commands currently available in SAYT.
+            </p>
+          </div>
+          <div className="settings-card">
+            <div className="settings-card-heading">
+              <div>
+                <span className="settings-icon" aria-hidden="true">
+                  <MaterialIcon name="tune" />
+                </span>
+                <div>
+                  <h3>Command bindings</h3>
+                  <p>Application navigation and deck controls</p>
+                </div>
+              </div>
+            </div>
+            <button className="load-button" type="button" onClick={onShortcuts}>
+              Open shortcut controls
+            </button>
+            <p className="settings-help">
+              Shortcut overrides are saved in this app profile. Unavailable
+              commands are not listed as active controls.
+            </p>
+          </div>
+        </section>
+      )}
+      {matchingCategories.length === 0 && (
+        <p className="settings-search-empty" role="status">
+          No settings match “{query.trim()}”. Try audio, output, device, or
+          keyboard.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function AppShell({
   page,
   onNavigate,
@@ -1452,21 +1556,25 @@ export function AppShell({
   shortcutHelpHint: string;
   children: ReactNode;
 }) {
-  const pages: { id: Page; label: string }[] = [
-    { id: "dj", label: "SAYT DJ" },
-    { id: "library", label: "Library" },
-    { id: "preparation", label: "Preparation" },
-    { id: "studio", label: "Studio" },
-    { id: "settings", label: "Settings" },
+  const pages: {
+    id: Page;
+    label: string;
+    icon: "graphic_eq" | "library_music" | "tune" | "piano" | "settings";
+  }[] = [
+    { id: "dj", label: "DJ", icon: "graphic_eq" },
+    { id: "library", label: "Library", icon: "library_music" },
+    { id: "preparation", label: "Preparation", icon: "tune" },
+    { id: "studio", label: "Studio", icon: "piano" },
+    { id: "settings", label: "Settings", icon: "settings" },
   ];
-  const futurePages = ["Bridge", "FX & Sampler"];
+  const currentPageLabel = pages.find(({ id }) => id === page)?.label ?? "SAYT";
   const currentDeviceExists = devices.some(
     (device) => device.id === selectedDevice,
   );
 
   return (
     <div className="app-shell">
-      <header className="topbar">
+      <aside className="app-rail" aria-label="SAYT navigation rail">
         <a
           className="brand"
           href="#workspace"
@@ -1482,77 +1590,86 @@ export function AppShell({
           <span>SAYT</span>
         </a>
         <nav className="primary-nav" aria-label="Main navigation">
-          {pages.map(({ id, label }) => (
+          <p className="nav-section-label">WORKSPACES</p>
+          {pages.map(({ id, label, icon }) => (
             <button
               key={id}
               type="button"
               className={page === id ? "nav-item active" : "nav-item"}
+              title={label}
+              aria-label={label}
               aria-current={page === id ? "page" : undefined}
               onClick={() => onNavigate(id)}
             >
-              {label}
-            </button>
-          ))}
-          {futurePages.map((label) => (
-            <button
-              key={label}
-              className="nav-item future-nav"
-              type="button"
-              disabled
-              title={`${label} is not implemented in M1`}
-            >
-              {label}
-              <span>Later</span>
+              <MaterialIcon name={icon} className="nav-icon" />
+              <span className="nav-label">{label}</span>
             </button>
           ))}
         </nav>
-        <div className="topbar-status">
-          <span
-            className={`engine-indicator ${engineConnected ? "connected" : ""}`}
-            aria-hidden="true"
-          />
-          <span className="engine-status-text">
-            {engineConnected ? "Audio engine" : "Connecting"}
-          </span>
-          <label className="header-device-picker">
-            <span className="sr-only">Output device</span>
-            <select
-              aria-label="Output device"
-              value={selectedDevice ?? "default"}
-              onChange={(event) => onSelectDevice(event.target.value)}
-            >
-              <option value="default">System default</option>
-              {selectedDevice &&
-                selectedDevice !== "default" &&
-                !currentDeviceExists && (
-                  <option value={selectedDevice}>Current selection</option>
-                )}
-              {devices.map((device) => (
-                <option key={device.id} value={device.id}>
-                  {device.name}
-                </option>
-              ))}
-            </select>
-          </label>
+        <div className="app-rail-footer">
+          <span className="local-status-led" aria-hidden="true" />
+          <span>LOCAL FIRST</span>
         </div>
-      </header>
-      {children}
-      <footer className="statusbar">
-        <span>
-          <i className={engineConnected ? "status-light on" : "status-light"} />{" "}
-          {engineConnected
-            ? "Engine snapshot connected"
-            : "Waiting for audio engine"}
-        </span>
-        <span>Local files · Persistent catalog · PCM WAV deck decoder</span>
-        <button
-          className="shortcut-help-button"
-          type="button"
-          onClick={onShortcuts}
-        >
-          Keyboard shortcuts <kbd>{shortcutHelpHint}</kbd>
-        </button>
-      </footer>
+      </aside>
+      <div className="app-frame">
+        <header className="topbar">
+          <div
+            className="topbar-context"
+            aria-label={`${currentPageLabel} workspace`}
+          >
+            <span className="topbar-kicker">SAYT WORKSPACE</span>
+            <span className="topbar-current-page">{currentPageLabel}</span>
+          </div>
+          <div className="topbar-status">
+            <span
+              className={`engine-indicator ${engineConnected ? "connected" : ""}`}
+              aria-hidden="true"
+            />
+            <span className="engine-status-text">
+              {engineConnected ? "Audio engine" : "Connecting"}
+            </span>
+            <label className="header-device-picker">
+              <span className="sr-only">Output device</span>
+              <select
+                aria-label="Output device"
+                value={selectedDevice ?? "default"}
+                onChange={(event) => onSelectDevice(event.target.value)}
+              >
+                <option value="default">System default</option>
+                {selectedDevice &&
+                  selectedDevice !== "default" &&
+                  !currentDeviceExists && (
+                    <option value={selectedDevice}>Current selection</option>
+                  )}
+                {devices.map((device) => (
+                  <option key={device.id} value={device.id}>
+                    {device.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </header>
+        {children}
+        <footer className="statusbar">
+          <span>
+            <i
+              className={engineConnected ? "status-light on" : "status-light"}
+            />{" "}
+            {engineConnected
+              ? "Engine snapshot connected"
+              : "Waiting for audio engine"}
+          </span>
+          <span>Local files · Persistent catalog · PCM WAV deck decoder</span>
+          <button
+            className="shortcut-help-button"
+            type="button"
+            onClick={onShortcuts}
+          >
+            Keyboard shortcuts <kbd>{shortcutHelpHint}</kbd>
+          </button>
+        </footer>
+      </div>
     </div>
   );
 }
@@ -2086,7 +2203,13 @@ export function App() {
               <p className="eyebrow">
                 {page === "preparation"
                   ? "LOCAL TRACK PREPARATION"
-                  : "LOCAL-FIRST PERFORMANCE"}
+                  : page === "library"
+                    ? "YOUR LOCAL MUSIC"
+                    : page === "studio"
+                      ? "STUDIO WORKSPACE"
+                      : page === "settings"
+                        ? "PREFERENCES"
+                        : "DJ PERFORMANCE"}
               </p>
               <h1>
                 {page === "dj"
@@ -2097,7 +2220,7 @@ export function App() {
                       ? "Track Preparation"
                       : page === "studio"
                         ? "Studio Mixer"
-                        : "Audio Settings"}
+                        : "Settings"}
               </h1>
             </div>
             <div className="page-context">
@@ -2107,8 +2230,10 @@ export function App() {
                   : page === "preparation"
                     ? "LOCAL WAV ANALYSIS"
                     : page === "studio"
-                      ? "STITCH WORKSPACE SLICE"
-                      : "M1 · TWO DECKS"}
+                      ? "M1 · SHARED MIXER STATE"
+                      : page === "settings"
+                        ? "AUDIO + SHORTCUTS"
+                        : "M1 · TWO DECKS"}
               </span>
               <span className="output-summary">Output: {outputSummary}</span>
             </div>
@@ -2172,18 +2297,24 @@ export function App() {
           )}
 
           {page === "settings" && (
-            <AudioSettings
-              devices={devices}
-              deviceListStatus={deviceListStatus}
-              selectedDevice={mixer.selected_device}
-              outputError={mixer.output_error}
-              onRefresh={() =>
-                dispatchCommand({ id: "output.refreshDevices", payload: {} })
+            <SettingsWorkspace
+              onShortcuts={() =>
+                dispatchCommand({ id: "shortcuts.open", payload: {} })
               }
-              onRetry={() =>
-                dispatchCommand({ id: "output.retry", payload: {} })
-              }
-            />
+            >
+              <AudioSettings
+                devices={devices}
+                deviceListStatus={deviceListStatus}
+                selectedDevice={mixer.selected_device}
+                outputError={mixer.output_error}
+                onRefresh={() =>
+                  dispatchCommand({ id: "output.refreshDevices", payload: {} })
+                }
+                onRetry={() =>
+                  dispatchCommand({ id: "output.retry", payload: {} })
+                }
+              />
+            </SettingsWorkspace>
           )}
         </main>
       </AppShell>
