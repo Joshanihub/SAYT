@@ -3,9 +3,32 @@
 **Status:** ACTIVE; M1 acceptance incomplete<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20<br>
-**Version:** 0.3.61
+**Version:** 0.3.62
 
 This file records reproduced evidence separately from historical agent reports. PR #6 at exact head `11dfb0948f022c8eced5f7f804b6438c508f50c0` passed push run [CI #124](https://github.com/Joshanihub/SAYT/actions/runs/50629705718) and PR run [CI #125](https://github.com/Joshanihub/SAYT/actions/runs/50629709264) on Windows, macOS, and Ubuntu, then merged normally as `77bc74ca82cb2bb92461917e76c669e7a2117daf`. Post-merge main push run [CI #126](https://github.com/Joshanihub/SAYT/actions/runs/50632005849) also passed on all three platforms for that merge commit. PR #5 also merged normally as `c12111948694ca0b36357901f81f44b3db2bb175`; its exact-head main push run [CI #120](https://github.com/Joshanihub/SAYT/actions/runs/50624564420) passed on all three platforms. Earlier M1 and DJ branch results below remain historical evidence; they do not replace current branch verification. PR #1 and PR #2 are closed as superseded and unmerged, with their branches and history preserved.
+
+## M1 stable output-device IDs — local verification — 2026-12-20
+
+Source commit `02f445e3f1ad6fd1fd29c10d709b00dd57e42429` is based on `main` merge commit `b1a43dda5d4db79ffd35d20eb7d71b47890d5aab`. It upgrades the exact CPAL pin to 0.18.2, reports stable CPAL device IDs, resolves selection through the host's ID lookup, and supports the numeric PCM formats CPAL may select for its default output configuration. The regression suite covers list reordering, rejection of legacy numeric IDs, removed outputs, and default output handling. The direct decoder oversized-file integration test remains in place and rejects the file before WAV-header parsing.
+
+Independent review found no P0/P1/P2 blocker after the direct integration test was restored. The reviewer confirmed that removing the metadata size guard would make the malformed WAV reach header parsing and fail the test's expected size-limit message.
+
+| Check                     | Command                                                                    | Result                                                        |
+| ------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Rust formatting           | `cargo fmt --all --check`                                                  | PASS                                                          |
+| Rust lint                 | `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` | PASS                                                          |
+| Rust tests                | `cargo test --workspace --locked --offline`                                | PASS; 117 tests across desktop, engine, and library crates    |
+| Rust all-target check     | `cargo check --workspace --all-targets --locked --offline`                 | PASS                                                          |
+| Frontend formatting       | `corepack pnpm format:check`                                               | PASS                                                          |
+| Frontend lint             | `corepack pnpm lint`                                                       | PASS                                                          |
+| Frontend typecheck        | `corepack pnpm typecheck`                                                  | PASS                                                          |
+| Frontend tests            | `corepack pnpm test`                                                       | PASS; 118 tests across 12 files                               |
+| Frontend production build | `corepack pnpm build`                                                      | PASS; Vite production build completed                         |
+| Rust advisory scan        | `cargo audit --no-fetch`                                                   | PASS; no vulnerability advisories, with nine allowed warnings |
+| Rust dependency policy    | `cargo deny check --hide-inclusion-graph bans licenses sources`            | PASS; existing duplicate lock-entry warnings remain           |
+| Patch whitespace          | `git diff --check`                                                         | PASS                                                          |
+
+Toolchain: rustc/cargo 1.100.0, Node v24.16.0, pnpm 12.23.0. Local tests, lint, compilation, and build do not prove physical output, reconnection behavior, callback allocation behavior, latency, dropout performance, or M1 acceptance. Exact-head push/PR CI for this branch remains pending; no alpha app was launched.
 
 ## Current M1 alpha refresh — 2026-12-20
 
