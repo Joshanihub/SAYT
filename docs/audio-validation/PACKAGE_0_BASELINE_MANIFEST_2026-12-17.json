@@ -1,0 +1,112 @@
+{
+  "manifest_version": 1,
+  "status": "BLOCKED",
+  "label": "PRE-REMEDIATION BASELINE capture set not produced",
+  "date": "2026-12-17",
+  "repository": "C:\\Dev\\SAYT",
+  "branch": "codex/sayt-consolidated",
+  "source_sha": "957bc522448c02eb99b8c11ee696236b59792422",
+  "capture_reason": "The active desktop foreground changed to the unrelated Mochy window during the prior capture attempt. Desktop ownership remained uncertain, so no further input was sent and no Tauri capture was taken.",
+  "capture_paths": [],
+  "unknown_capture_metadata": [
+    "build profile",
+    "application identity",
+    "operating system version and architecture",
+    "display scale and DPI",
+    "logical client bounds",
+    "window bounds",
+    "theme",
+    "fixture identity",
+    "capture timestamp"
+  ],
+  "requested_targets": [
+    {
+      "screen": "01",
+      "viewport": "1440x900",
+      "state": "currently implemented state",
+      "status": "BLOCKED",
+      "capture_path": null
+    },
+    {
+      "screen": "01",
+      "viewport": "1280x800",
+      "state": "currently implemented state",
+      "status": "BLOCKED",
+      "capture_path": null
+    },
+    {
+      "screen": "01",
+      "viewport": "800x700",
+      "state": "currently implemented state",
+      "status": "BLOCKED",
+      "capture_path": null
+    },
+    {
+      "screen": "01",
+      "viewport": "480x700",
+      "state": "currently implemented state",
+      "status": "BLOCKED",
+      "capture_path": null
+    },
+    {
+      "screen": "02",
+      "viewport": "1440x900",
+      "state": "currently implemented truthful library state",
+      "status": "BLOCKED",
+      "capture_path": null
+    },
+    {
+      "screen": "02",
+      "viewport": "1280x800",
+      "state": "currently implemented truthful library state",
+      "status": "BLOCKED",
+      "capture_path": null
+    },
+    {
+      "screen": "02",
+      "viewport": "800x700",
+      "state": "currently implemented truthful library state",
+      "status": "BLOCKED",
+      "capture_path": null
+    },
+    {
+      "screen": "02",
+      "viewport": "480x700",
+      "state": "currently implemented truthful library state",
+      "status": "BLOCKED",
+      "capture_path": null
+    },
+    {
+      "screen": "04",
+      "viewport": "1440x900",
+      "state": "phrase-section acceptance states in PACKAGE_0_CLOSEOUT_2026-12-17.md",
+      "status": "BLOCKED",
+      "capture_path": null
+    },
+    {
+      "screen": "04",
+      "viewport": "1280x800",
+      "state": "phrase-section acceptance states in PACKAGE_0_CLOSEOUT_2026-12-17.md",
+      "status": "BLOCKED",
+      "capture_path": null
+    },
+    {
+      "screen": "04",
+      "viewport": "800x700",
+      "state": "phrase-section acceptance states in PACKAGE_0_CLOSEOUT_2026-12-17.md",
+      "status": "BLOCKED",
+      "capture_path": null
+    },
+    {
+      "screen": "04",
+      "viewport": "480x700",
+      "state": "phrase-section acceptance states in PACKAGE_0_CLOSEOUT_2026-12-17.md",
+      "status": "BLOCKED",
+      "capture_path": null
+    }
+  ],
+  "review": {
+    "clipping_overlap_overflow_scroll_and_hit_area_review": "NOT RUN; there are no captures",
+    "design_fidelity_scoring": "OUT OF SCOPE"
+  }
+}

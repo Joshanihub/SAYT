@@ -3,11 +3,13 @@
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20<br>
-**Version:** 0.4.82
+**Version:** 0.4.85
+
+The controlling execution mandate is [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md`](SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md) (SHA-256 `9ecc53cb9009bb2cba656c7ead95e57635f7b88b01ff3c971d7fa5dc314d1f8b`). Product scope, architecture and design intent remain grounded in the aligned [Master Implementation Guide](SAYT_CODEX_MASTER_IMPLEMENTATION_GUIDE.md) v2.1.3 and [Mochy-Inspired UI/UX Design Direction](SAYT_MOCHY_INSPIRED_UI_UX_DESIGN_DIRECTION.md) v1.0.3.
 
 ## Current delivery state — private Windows alpha
 
-- The current merged release baseline is `origin/main` at merge commit `77bc74ca82cb2bb92461917e76c669e7a2117daf`. PR #6 merged the M1 callback-path regression work using a normal merge commit.
+- Live `origin/main` is `2d53539cbafc04ef1ec1b9a14b8136cecf945e42`, the normal merge commit for PR #8. Exact main push CI [#132](https://github.com/Joshanihub/SAYT/actions/runs/50640957894) passed on Windows, macOS and Ubuntu. The private alpha package documented below was built from the earlier source merge `77bc74ca82cb2bb92461917e76c669e7a2117daf`; it is not a package of the current `main` head.
 - The delivery target is a private Windows x64 build of the existing local two-deck application. It uses the isolated Tauri identifier `org.sayt.desktop.alpha`, so its catalog and WebView data cannot collide with a normal SAYT profile. It is not M1 acceptance or a production release. The configured Tauri bundle is disabled, so delivery is a portable package with build provenance and generated synthetic WAVs, not an MSI/NSIS installer. A fresh package was built from clean source commit `77bc74ca82cb2bb92461917e76c669e7a2117daf`; its archive SHA-256 is `413e4a52e31b8092b82d901f0825e017f9af050c9500216f3c4ccdb84268e6b2`. It has not been launched or walked through.
 - **Implemented in source:** native local file/folder selection, the local catalog, WAV deck loading, independent two-deck transport, per-deck gain and three-band EQ, master gain/crossfader/metering, hot cues and bounded manual loops, output-device selection/status, local preparation annotations, and the honest Studio shell connected to real M1 master state. Professional multitrack routing, projects/arrangement engine, controller support, streaming, cloud/accounts, recording, plugins, and mobile remain unavailable.
 - **Evidence boundary:** automated checks establish software behavior. A Windows executable launch and stopped-deck catalog/load walk-through will be reported only after this exact alpha binary is exercised. Physical audibility, mixer sound, device-loss recovery, gig reliability, exact viewport acceptance, macOS/Linux hardware playback, M1 acceptance, and production readiness remain open until the named evidence exists.
@@ -17,10 +19,12 @@
 
 ## M1 stabilization and private alpha refresh — 2026-12-20
 
+- The private alpha executable and archive were re-hashed against the recorded build metadata: executable `c5eb65b64216d07863c94c5b266ae61dc4d7f5f226b8aca132b4c337ea2e969e`, archive `413e4a52e31b8092b82d901f0825e017f9af050c9500216f3c4ccdb84268e6b2`, fixture manifest `1fa8f84e47c17f6fc017f99d5023ac8ce4c683b400be788be98c5e6e586a4701`. Its isolated profile was absent at inspection. Runtime launch and stopped-fixture walk-through remain NOT RUN because the required Windows Computer Use Node session failed during initialization (`failed to write kernel assets: The system cannot find the path specified`); no app was launched. This is a tool/runtime evidence blocker, not a product pass.
+
 - Local exact-head checks on PR head `11dfb0948f022c8eced5f7f804b6438c508f50c0` passed: Rust format, Clippy with warnings denied, 114 Rust workspace tests, locked all-target check, frontend format, lint, typecheck, 118 frontend tests, and production build. Push run #124 and PR run #125 passed on Windows, macOS, and Ubuntu.
 - The alpha packager completed frontend typecheck, Vite production build, optimized x64 MSVC Tauri build, and generated fixture verification from clean merge commit `77bc74ca82cb2bb92461917e76c669e7a2117daf`. `BUILD-INFO.json` records Rust 1.100.0, Node 24.16.0, pnpm 12.23.0, isolated identity `org.sayt.desktop.alpha`, and `ALL CHECKS PASSED` fixtures. Node 24.16.0 satisfies the root package engine range but differs from `.node-version` 24.22.3; this package was not produced with the repository's exact Node version.
 - Archive: `%LOCALAPPDATA%\SAYT\releases\SAYT-Windows-Alpha-0.1.0-77bc74ca82cb.zip`. An independent verifier checked all 16 payload manifest hashes, ZIP CRC, executable hash against build info, clean source identity, fixture result, and adjacent archive checksum. ZIP SHA-256: `413e4a52e31b8092b82d901f0825e017f9af050c9500216f3c4ccdb84268e6b2`; executable SHA-256: `c5eb65b64216d07863c94c5b266ae61dc4d7f5f226b8aca132b4c337ea2e969e`.
-- The package was not launched. No runtime walkthrough, physical playback, device recovery, exact viewport acceptance, or founder M1 acceptance is claimed. The owner-run M1 checklist remains the next gate.
+- The package was not launched. No runtime walkthrough, physical playback, device recovery, exact viewport acceptance, or founder M1 acceptance is claimed. The owner-run M1 checklist remains the hardware acceptance gate; Phase 1 software/package/runtime work continues, and M2 remains gated on owner M1 acceptance.
 
 ## Private Windows alpha package — 2026-12-19
 
