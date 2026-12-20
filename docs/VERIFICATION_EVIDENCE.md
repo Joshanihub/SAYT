@@ -44,9 +44,9 @@ Independent review found no P0/P1/P2 blocker after the direct integration test w
 | Rust dependency policy    | `cargo deny check --hide-inclusion-graph bans licenses sources`            | PASS; existing duplicate lock-entry warnings remain           |
 | Patch whitespace          | `git diff --check`                                                         | PASS                                                          |
 
-Toolchain: rustc/cargo 1.100.0, Node v24.16.0, pnpm 12.23.0. Local tests, lint, compilation, and build do not prove physical output, reconnection behavior, callback allocation behavior, latency, dropout performance, or M1 acceptance. Exact-head push/PR CI for this branch remains pending; no alpha app was launched.
+Toolchain: rustc/cargo 1.100.0, Node v24.16.0, pnpm 12.23.0. Local tests, lint, compilation, and build do not prove physical output, reconnection behavior, callback allocation behavior, latency, dropout performance, or M1 acceptance. At this earlier stable-ID branch checkpoint, exact-head push/PR CI had not yet run and no alpha app was launched; later PR #11 and CI #147 results are recorded above.
 
-## Current M1 alpha refresh — 2026-12-20
+## Historical Package 0 alpha refresh — 2026-12-20
 
 The clean merge commit `77bc74ca82cb2bb92461917e76c669e7a2117daf` was packaged with `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tools/audio-validation/package_windows_alpha.ps1`. The packager completed frontend typecheck, Vite production build, optimized x64 MSVC Tauri build, and generated fixture verification. Its build info records Rust 1.100.0, Node 24.16.0, pnpm 12.23.0, no dirty source inputs, and successful fixtures. Node 24.16.0 is permitted by `package.json`'s engine range but differs from `.node-version` 24.22.3.
 
