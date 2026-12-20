@@ -32,12 +32,15 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use walkdir::WalkDir;
 
-const SCHEMA_VERSION: i32 = 5;
+const SCHEMA_VERSION: i32 = 6;
 const SEARCH_PAGE_SIZE: u32 = 100;
 const MAX_PAGE_SIZE: u32 = 200;
 const MAX_SEARCH_CHARS: usize = 256;
 const MAX_COLLECTION_NAME_CHARS: usize = 64;
 const MAX_PHRASE_SECTIONS_PER_TRACK: u32 = 64;
+const MAX_PREPARATION_CUE_POINTS_PER_TRACK: u32 = 8;
+const MAX_PREPARATION_LOOP_REGIONS_PER_TRACK: u32 = 8;
+const MAX_PREPARATION_MARKER_NAME_CHARS: usize = 32;
 const MILLISECONDS_PER_SECOND: f64 = 1_000.0;
 const HASH_BUFFER_BYTES: usize = 64 * 1024;
 const MIN_PCM_SAMPLE_RATE_HZ: u32 = 8_000;
@@ -182,6 +185,23 @@ pub struct PhraseSection {
     pub end_ms: u64,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparationCuePoint {
+    pub id: i64,
+    pub name: String,
+    pub position_ms: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparationLoopRegion {
+    pub id: i64,
+    pub name: String,
+    pub start_ms: u64,
+    pub end_ms: u64,
+}
+
 struct StoredTrackWaveform {
     encoding_version: i32,
     source_sha256: String,
@@ -287,6 +307,53 @@ impl CollectionKind {
 /// A short-lived SQLite catalog handle. Open one per command or worker thread.
 pub struct LibraryCatalog {
     database_path: PathBuf,
+}
+
+fn preparation_track_duration(
+    connection: &Connection,
+    track_id: &str,
+    marker_kind: &str,
+) -> Result<Option<f64>, String> {
+    connection
+        .query_row(
+            "SELECT duration_seconds FROM tracks WHERE id = ?1",
+            [track_id],
+            |row| row.get::<_, Option<f64>>(0),
+        )
+        .optional()
+        .map_err(|error| format!("Could not find the track for {marker_kind} editing: {error}"))?
+        .ok_or_else(|| "That track is no longer in the library. Refresh and retry.".to_string())
+        .map(|duration| duration.filter(|duration| duration.is_finite() && *duration > 0.0))
+}
+
+fn require_preparation_track_duration(
+    connection: &Connection,
+    track_id: &str,
+    marker_kind: &str,
+) -> Result<f64, String> {
+    preparation_track_duration(connection, track_id, marker_kind)?.ok_or_else(|| {
+        format!(
+            "This track has no known duration. Rescan its folder before adding a {marker_kind}."
+        )
+    })
+}
+
+fn normalize_preparation_marker_name(name: &str, marker_kind: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(format!("Enter a name for the manual {marker_kind}."));
+    }
+    if name.chars().count() > MAX_PREPARATION_MARKER_NAME_CHARS {
+        return Err(format!(
+            "Manual {marker_kind} names must be {MAX_PREPARATION_MARKER_NAME_CHARS} characters or fewer."
+        ));
+    }
+    if name.chars().any(char::is_control) {
+        return Err(format!(
+            "Manual {marker_kind} names cannot contain control characters."
+        ));
+    }
+    Ok(name.to_string())
 }
 
 impl LibraryCatalog {
@@ -503,6 +570,33 @@ impl LibraryCatalog {
                      COMMIT;",
                 )
                 .map_err(|error| format!("Could not add manual phrase-section storage: {error}"))?;
+            version = 5;
+        }
+        if version == 5 {
+            connection
+                .execute_batch(
+                    "BEGIN IMMEDIATE;
+                     CREATE TABLE track_preparation_cue_points (
+                         id INTEGER PRIMARY KEY AUTOINCREMENT,
+                         track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                         name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 32 AND name = trim(name)),
+                         position_ms INTEGER NOT NULL CHECK(position_ms >= 0),
+                         UNIQUE(track_id, position_ms)
+                     );
+                     CREATE TABLE track_preparation_loop_regions (
+                         id INTEGER PRIMARY KEY AUTOINCREMENT,
+                         track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                         name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 32 AND name = trim(name)),
+                         start_ms INTEGER NOT NULL CHECK(start_ms >= 0),
+                         end_ms INTEGER NOT NULL CHECK(end_ms > start_ms),
+                         UNIQUE(track_id, start_ms, end_ms)
+                     );
+                     PRAGMA user_version = 6;
+                     COMMIT;",
+                )
+                .map_err(|error| {
+                    format!("Could not add local track-preparation marker storage: {error}")
+                })?;
         }
         Ok(())
     }
@@ -1212,6 +1306,292 @@ impl LibraryCatalog {
             return Err(
                 "That phrase section no longer exists for this track. Refresh and retry."
                     .to_string(),
+            );
+        }
+        Ok(())
+    }
+
+    /// Read explicitly authored preparation cue points in timeline order.
+    pub fn preparation_cue_points(
+        &self,
+        track_id: &str,
+    ) -> Result<Vec<PreparationCuePoint>, String> {
+        let connection = self.connection()?;
+        let duration_seconds = preparation_track_duration(&connection, track_id, "cue point")?;
+        let mut statement = connection
+            .prepare(
+                "SELECT id, name, position_ms
+                 FROM track_preparation_cue_points
+                 WHERE track_id = ?1
+                 ORDER BY position_ms, id",
+            )
+            .map_err(|error| format!("Could not prepare the cue-point query: {error}"))?;
+        let records = statement
+            .query_map([track_id], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                ))
+            })
+            .map_err(|error| format!("Could not read the saved cue points: {error}"))?;
+
+        let mut cue_points = Vec::new();
+        for record in records {
+            let (id, name, position_ms) =
+                record.map_err(|error| format!("Could not read a saved cue point: {error}"))?;
+            let position_ms = u64::try_from(position_ms).map_err(|_| {
+                "A saved cue point has an invalid time. Remove it and retry.".to_string()
+            })?;
+            if duration_seconds
+                .is_some_and(|duration| position_ms as f64 / MILLISECONDS_PER_SECOND > duration)
+            {
+                return Err(
+                    "A saved cue point is beyond this track's duration. Remove it and retry."
+                        .to_string(),
+                );
+            }
+            let normalized_name = normalize_preparation_marker_name(&name, "cue point")?;
+            cue_points.push(PreparationCuePoint {
+                id,
+                name: normalized_name,
+                position_ms,
+            });
+        }
+        Ok(cue_points)
+    }
+
+    /// Save one manual cue point, bounded by the track duration and per-track limit.
+    pub fn add_preparation_cue_point(
+        &self,
+        track_id: &str,
+        name: &str,
+        position_ms: u64,
+    ) -> Result<PreparationCuePoint, String> {
+        let name = normalize_preparation_marker_name(name, "cue point")?;
+        let position_ms = i64::try_from(position_ms)
+            .map_err(|_| "Cue point time is too large for this track.".to_string())?;
+        let mut connection = self.connection()?;
+        let duration_seconds =
+            require_preparation_track_duration(&connection, track_id, "cue point")?;
+        if position_ms as f64 / MILLISECONDS_PER_SECOND > duration_seconds {
+            return Err("Cue point time cannot exceed the track duration.".to_string());
+        }
+
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| format!("Could not begin saving the cue point: {error}"))?;
+        let cue_count = transaction
+            .query_row(
+                "SELECT COUNT(*) FROM track_preparation_cue_points WHERE track_id = ?1",
+                [track_id],
+                |row| row.get::<_, u32>(0),
+            )
+            .map_err(|error| format!("Could not check the cue-point limit: {error}"))?;
+        if cue_count >= MAX_PREPARATION_CUE_POINTS_PER_TRACK {
+            return Err(format!(
+                "A track can contain at most {MAX_PREPARATION_CUE_POINTS_PER_TRACK} manual cue points. Remove one before adding another."
+            ));
+        }
+        let duplicate = transaction
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM track_preparation_cue_points
+                    WHERE track_id = ?1 AND position_ms = ?2
+                 )",
+                params![track_id, position_ms],
+                |row| row.get::<_, bool>(0),
+            )
+            .map_err(|error| format!("Could not check for a duplicate cue point: {error}"))?;
+        if duplicate {
+            return Err(
+                "A cue point already exists at this time. Choose another position and retry."
+                    .to_string(),
+            );
+        }
+        transaction
+            .execute(
+                "INSERT INTO track_preparation_cue_points(track_id, name, position_ms)
+                 VALUES (?1, ?2, ?3)",
+                params![track_id, name, position_ms],
+            )
+            .map_err(|error| format!("Could not save the manual cue point: {error}"))?;
+        let cue_point = PreparationCuePoint {
+            id: transaction.last_insert_rowid(),
+            name,
+            position_ms: position_ms as u64,
+        };
+        transaction
+            .commit()
+            .map_err(|error| format!("Could not finish saving the cue point: {error}"))?;
+        Ok(cue_point)
+    }
+
+    /// Remove a manual cue point only from the supplied catalog track.
+    pub fn remove_preparation_cue_point(
+        &self,
+        track_id: &str,
+        cue_point_id: i64,
+    ) -> Result<(), String> {
+        let connection = self.connection()?;
+        let removed = connection
+            .execute(
+                "DELETE FROM track_preparation_cue_points WHERE track_id = ?1 AND id = ?2",
+                params![track_id, cue_point_id],
+            )
+            .map_err(|error| format!("Could not remove the manual cue point: {error}"))?;
+        if removed == 0 {
+            return Err(
+                "That cue point no longer exists for this track. Refresh and retry.".to_string(),
+            );
+        }
+        Ok(())
+    }
+
+    /// Read explicitly authored preparation loop regions in timeline order.
+    pub fn preparation_loop_regions(
+        &self,
+        track_id: &str,
+    ) -> Result<Vec<PreparationLoopRegion>, String> {
+        let connection = self.connection()?;
+        let duration_seconds = preparation_track_duration(&connection, track_id, "loop region")?;
+        let mut statement = connection
+            .prepare(
+                "SELECT id, name, start_ms, end_ms
+                 FROM track_preparation_loop_regions
+                 WHERE track_id = ?1
+                 ORDER BY start_ms, end_ms, id",
+            )
+            .map_err(|error| format!("Could not prepare the loop-region query: {error}"))?;
+        let records = statement
+            .query_map([track_id], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, i64>(3)?,
+                ))
+            })
+            .map_err(|error| format!("Could not read the saved loop regions: {error}"))?;
+
+        let mut loop_regions = Vec::new();
+        for record in records {
+            let (id, name, start_ms, end_ms) =
+                record.map_err(|error| format!("Could not read a saved loop region: {error}"))?;
+            let start_ms = u64::try_from(start_ms).map_err(|_| {
+                "A saved loop region has an invalid start time. Remove it and retry.".to_string()
+            })?;
+            let end_ms = u64::try_from(end_ms).map_err(|_| {
+                "A saved loop region has an invalid end time. Remove it and retry.".to_string()
+            })?;
+            if start_ms >= end_ms
+                || duration_seconds
+                    .is_some_and(|duration| end_ms as f64 / MILLISECONDS_PER_SECOND > duration)
+            {
+                return Err(
+                    "A saved loop region has an invalid range for this track. Remove it and retry."
+                        .to_string(),
+                );
+            }
+            loop_regions.push(PreparationLoopRegion {
+                id,
+                name: normalize_preparation_marker_name(&name, "loop region")?,
+                start_ms,
+                end_ms,
+            });
+        }
+        Ok(loop_regions)
+    }
+
+    /// Save one manual loop region after validating its bounds and per-track limit.
+    pub fn add_preparation_loop_region(
+        &self,
+        track_id: &str,
+        name: &str,
+        start_ms: u64,
+        end_ms: u64,
+    ) -> Result<PreparationLoopRegion, String> {
+        let name = normalize_preparation_marker_name(name, "loop region")?;
+        if start_ms >= end_ms {
+            return Err("Loop region end time must be later than its start time.".to_string());
+        }
+        let start_ms = i64::try_from(start_ms)
+            .map_err(|_| "Loop region start time is too large for this track.".to_string())?;
+        let end_ms = i64::try_from(end_ms)
+            .map_err(|_| "Loop region end time is too large for this track.".to_string())?;
+        let mut connection = self.connection()?;
+        let duration_seconds =
+            require_preparation_track_duration(&connection, track_id, "loop region")?;
+        if end_ms as f64 / MILLISECONDS_PER_SECOND > duration_seconds {
+            return Err("Loop region cannot end after the track duration.".to_string());
+        }
+
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| format!("Could not begin saving the loop region: {error}"))?;
+        let loop_count = transaction
+            .query_row(
+                "SELECT COUNT(*) FROM track_preparation_loop_regions WHERE track_id = ?1",
+                [track_id],
+                |row| row.get::<_, u32>(0),
+            )
+            .map_err(|error| format!("Could not check the loop-region limit: {error}"))?;
+        if loop_count >= MAX_PREPARATION_LOOP_REGIONS_PER_TRACK {
+            return Err(format!(
+                "A track can contain at most {MAX_PREPARATION_LOOP_REGIONS_PER_TRACK} manual loop regions. Remove one before adding another."
+            ));
+        }
+        let duplicate = transaction
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM track_preparation_loop_regions
+                    WHERE track_id = ?1 AND start_ms = ?2 AND end_ms = ?3
+                 )",
+                params![track_id, start_ms, end_ms],
+                |row| row.get::<_, bool>(0),
+            )
+            .map_err(|error| format!("Could not check for a duplicate loop region: {error}"))?;
+        if duplicate {
+            return Err(
+                "A loop region already uses this exact range. Adjust the start or end and retry."
+                    .to_string(),
+            );
+        }
+        transaction
+            .execute(
+                "INSERT INTO track_preparation_loop_regions(track_id, name, start_ms, end_ms)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![track_id, name, start_ms, end_ms],
+            )
+            .map_err(|error| format!("Could not save the manual loop region: {error}"))?;
+        let loop_region = PreparationLoopRegion {
+            id: transaction.last_insert_rowid(),
+            name,
+            start_ms: start_ms as u64,
+            end_ms: end_ms as u64,
+        };
+        transaction
+            .commit()
+            .map_err(|error| format!("Could not finish saving the loop region: {error}"))?;
+        Ok(loop_region)
+    }
+
+    /// Remove a manual loop region only from the supplied catalog track.
+    pub fn remove_preparation_loop_region(
+        &self,
+        track_id: &str,
+        loop_region_id: i64,
+    ) -> Result<(), String> {
+        let connection = self.connection()?;
+        let removed = connection
+            .execute(
+                "DELETE FROM track_preparation_loop_regions WHERE track_id = ?1 AND id = ?2",
+                params![track_id, loop_region_id],
+            )
+            .map_err(|error| format!("Could not remove the manual loop region: {error}"))?;
+        if removed == 0 {
+            return Err(
+                "That loop region no longer exists for this track. Refresh and retry.".to_string(),
             );
         }
         Ok(())
@@ -3090,6 +3470,296 @@ mod tests {
     }
 
     #[test]
+    fn manual_preparation_markers_are_track_scoped_and_persistent() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_pcm_wav(&root.join("A.wav"), 2_000);
+        write_pcm_wav(&root.join("B.wav"), 1_000);
+        let data = fixture.path().join("app-data");
+        let catalog = LibraryCatalog::open(&data).unwrap();
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let tracks = catalog.list_tracks(&query_all()).unwrap().items;
+        let track_a = tracks.iter().find(|track| track.title == "A").unwrap();
+        let track_b = tracks.iter().find(|track| track.title == "B").unwrap();
+        for track in [track_a, track_b] {
+            catalog
+                .connection()
+                .unwrap()
+                .execute(
+                    "UPDATE tracks SET duration_seconds = 10.0 WHERE id = ?1",
+                    [&track.id],
+                )
+                .unwrap();
+        }
+
+        let intro = catalog
+            .add_preparation_cue_point(&track_a.id, "Intro", 0)
+            .unwrap();
+        let drop_cue = catalog
+            .add_preparation_cue_point(&track_a.id, "Drop", 5_000)
+            .unwrap();
+        let other_cue = catalog
+            .add_preparation_cue_point(&track_b.id, "Intro", 0)
+            .unwrap();
+        assert_eq!(
+            catalog.preparation_cue_points(&track_a.id).unwrap(),
+            vec![intro.clone(), drop_cue.clone()]
+        );
+        assert_eq!(
+            catalog.preparation_cue_points(&track_b.id).unwrap(),
+            vec![other_cue]
+        );
+        assert!(catalog
+            .add_preparation_cue_point(&track_a.id, "Break", 5_000)
+            .unwrap_err()
+            .contains("already exists"));
+        assert!(catalog
+            .add_preparation_cue_point(&track_a.id, "", 2_000)
+            .unwrap_err()
+            .contains("Enter a name"));
+        assert!(catalog
+            .add_preparation_cue_point(&track_a.id, "Beyond", 10_001)
+            .unwrap_err()
+            .contains("track duration"));
+        assert!(catalog
+            .remove_preparation_cue_point(&track_b.id, intro.id)
+            .unwrap_err()
+            .contains("no longer exists"));
+
+        let loop_region = catalog
+            .add_preparation_loop_region(&track_a.id, "Break loop", 2_000, 4_000)
+            .unwrap();
+        let end_loop = catalog
+            .add_preparation_loop_region(&track_a.id, "Outro loop", 8_000, 10_000)
+            .unwrap();
+        let other_loop = catalog
+            .add_preparation_loop_region(&track_b.id, "Break loop", 0, 1_000)
+            .unwrap();
+        assert_eq!(
+            catalog.preparation_loop_regions(&track_a.id).unwrap(),
+            vec![loop_region.clone(), end_loop.clone()]
+        );
+        assert_eq!(
+            catalog.preparation_loop_regions(&track_b.id).unwrap(),
+            vec![other_loop]
+        );
+        assert!(catalog
+            .add_preparation_loop_region(&track_a.id, "Reverse", 4_000, 4_000)
+            .unwrap_err()
+            .contains("later than"));
+        assert!(catalog
+            .add_preparation_loop_region(&track_a.id, "Too long", 8_000, 10_001)
+            .unwrap_err()
+            .contains("track duration"));
+        assert!(catalog
+            .add_preparation_loop_region(&track_a.id, "Other name", 2_000, 4_000)
+            .unwrap_err()
+            .contains("exact range"));
+        assert!(catalog
+            .remove_preparation_loop_region(&track_b.id, loop_region.id)
+            .unwrap_err()
+            .contains("no longer exists"));
+
+        drop(catalog);
+        let reopened = LibraryCatalog::open(&data).unwrap();
+        assert_eq!(
+            reopened.preparation_cue_points(&track_a.id).unwrap(),
+            vec![intro.clone(), drop_cue]
+        );
+        assert_eq!(
+            reopened.preparation_loop_regions(&track_a.id).unwrap(),
+            vec![loop_region.clone(), end_loop.clone()]
+        );
+        reopened
+            .remove_preparation_cue_point(&track_a.id, intro.id)
+            .unwrap();
+        reopened
+            .remove_preparation_loop_region(&track_a.id, loop_region.id)
+            .unwrap();
+        assert_eq!(
+            reopened.preparation_cue_points(&track_a.id).unwrap().len(),
+            1
+        );
+        assert_eq!(
+            reopened.preparation_loop_regions(&track_a.id).unwrap(),
+            vec![end_loop]
+        );
+        assert!(reopened
+            .preparation_cue_points("missing")
+            .unwrap_err()
+            .contains("no longer in the library"));
+    }
+
+    #[test]
+    fn saved_preparation_markers_remain_readable_without_duration() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_pcm_wav(&root.join("Track.wav"), 2_000);
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let track = catalog.list_tracks(&query_all()).unwrap().items.remove(0);
+        catalog
+            .connection()
+            .unwrap()
+            .execute(
+                "UPDATE tracks SET duration_seconds = NULL WHERE id = ?1",
+                [&track.id],
+            )
+            .unwrap();
+        catalog
+            .connection()
+            .unwrap()
+            .execute(
+                "INSERT INTO track_preparation_cue_points(track_id, name, position_ms)
+                 VALUES (?1, 'Stored cue', 5000)",
+                [&track.id],
+            )
+            .unwrap();
+        catalog
+            .connection()
+            .unwrap()
+            .execute(
+                "INSERT INTO track_preparation_loop_regions(track_id, name, start_ms, end_ms)
+                 VALUES (?1, 'Stored loop', 2000, 4000)",
+                [&track.id],
+            )
+            .unwrap();
+
+        assert_eq!(
+            catalog.preparation_cue_points(&track.id).unwrap()[0].position_ms,
+            5_000
+        );
+        assert_eq!(
+            catalog.preparation_loop_regions(&track.id).unwrap()[0].end_ms,
+            4_000
+        );
+        assert!(catalog
+            .add_preparation_cue_point(&track.id, "New cue", 1_000)
+            .unwrap_err()
+            .contains("known duration"));
+        assert!(catalog
+            .add_preparation_loop_region(&track.id, "New loop", 1_000, 2_000)
+            .unwrap_err()
+            .contains("known duration"));
+    }
+
+    #[test]
+    fn manual_preparation_marker_limits_and_names_are_enforced() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_pcm_wav(&root.join("Track.wav"), 2_000);
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let track = catalog.list_tracks(&query_all()).unwrap().items.remove(0);
+        for index in 0..MAX_PREPARATION_CUE_POINTS_PER_TRACK {
+            catalog
+                .add_preparation_cue_point(&track.id, &format!("Cue {index}"), u64::from(index))
+                .unwrap();
+        }
+        assert!(catalog
+            .add_preparation_cue_point(&track.id, "Ninth", 8)
+            .unwrap_err()
+            .contains("at most 8"));
+        assert_eq!(
+            catalog.preparation_cue_points(&track.id).unwrap().len(),
+            MAX_PREPARATION_CUE_POINTS_PER_TRACK as usize
+        );
+        for index in 0..MAX_PREPARATION_LOOP_REGIONS_PER_TRACK {
+            let start_ms = u64::from(index) * 10;
+            catalog
+                .add_preparation_loop_region(
+                    &track.id,
+                    &format!("Loop {index}"),
+                    start_ms,
+                    start_ms + 5,
+                )
+                .unwrap();
+        }
+        assert!(catalog
+            .add_preparation_loop_region(&track.id, "Ninth", 80, 85)
+            .unwrap_err()
+            .contains("at most 8"));
+        assert_eq!(
+            catalog.preparation_loop_regions(&track.id).unwrap().len(),
+            MAX_PREPARATION_LOOP_REGIONS_PER_TRACK as usize
+        );
+        assert!(catalog
+            .add_preparation_cue_point(
+                &track.id,
+                &"界".repeat(MAX_PREPARATION_MARKER_NAME_CHARS + 1),
+                9,
+            )
+            .unwrap_err()
+            .contains("32 characters or fewer"));
+        assert!(catalog
+            .add_preparation_loop_region(&track.id, "Bad\nName", 200, 205)
+            .unwrap_err()
+            .contains("control characters"));
+    }
+
+    #[test]
+    fn schema_v5_migration_adds_preparation_markers_and_preserves_existing_annotations() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_pcm_wav(&root.join("Existing.wav"), 2_000);
+        let data = fixture.path().join("app-data");
+        let catalog = LibraryCatalog::open(&data).unwrap();
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let track_id = catalog
+            .list_tracks(&query_all())
+            .unwrap()
+            .items
+            .remove(0)
+            .id;
+        catalog.set_beatgrid_anchor_ms(&track_id, Some(20)).unwrap();
+        let phrase = catalog
+            .add_phrase_section(&track_id, PhraseSectionKind::Intro, 0, 20)
+            .unwrap();
+        drop(catalog);
+
+        let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
+        database
+            .execute_batch(
+                "DROP TABLE track_preparation_cue_points;
+                 DROP TABLE track_preparation_loop_regions;
+                 PRAGMA user_version = 5;",
+            )
+            .unwrap();
+        drop(database);
+
+        let migrated = LibraryCatalog::open(&data).unwrap();
+        assert_eq!(migrated.beatgrid_anchor_ms(&track_id).unwrap(), Some(20));
+        assert_eq!(migrated.phrase_sections(&track_id).unwrap(), vec![phrase]);
+        assert!(migrated
+            .preparation_cue_points(&track_id)
+            .unwrap()
+            .is_empty());
+        assert!(migrated
+            .preparation_loop_regions(&track_id)
+            .unwrap()
+            .is_empty());
+        let connection = migrated.connection().unwrap();
+        assert_eq!(
+            connection
+                .pragma_query_value(None, "user_version", |row| row.get::<_, i32>(0))
+                .unwrap(),
+            SCHEMA_VERSION
+        );
+    }
+
+    #[test]
     fn schema_v4_migration_adds_manual_phrase_storage_and_preserves_beatgrid() {
         let fixture = FixtureDirectory::new();
         let root = fixture.path().join("music");
@@ -3111,7 +3781,12 @@ mod tests {
 
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
-            .execute_batch("DROP TABLE track_phrase_sections; PRAGMA user_version = 4;")
+            .execute_batch(
+                "DROP TABLE track_preparation_cue_points;
+                 DROP TABLE track_preparation_loop_regions;
+                 DROP TABLE track_phrase_sections;
+                 PRAGMA user_version = 4;",
+            )
             .unwrap();
         drop(database);
 
@@ -3160,6 +3835,8 @@ mod tests {
                 "DROP TABLE bpm_corrections;
                  DROP TABLE bpm_analysis;
                  DROP TABLE track_waveforms;
+                 DROP TABLE track_preparation_cue_points;
+                 DROP TABLE track_preparation_loop_regions;
                  DROP TABLE track_phrase_sections;
                  DROP TABLE manual_beatgrids;
                  PRAGMA user_version = 1;",
@@ -3229,6 +3906,8 @@ mod tests {
         database
             .execute_batch(
                 "DROP TABLE track_phrase_sections;
+                 DROP TABLE track_preparation_cue_points;
+                 DROP TABLE track_preparation_loop_regions;
                  DROP TABLE manual_beatgrids;
                  DROP TABLE track_waveforms;
                  PRAGMA user_version = 2;",
@@ -3274,6 +3953,8 @@ mod tests {
         database
             .execute_batch(
                 "DROP TABLE track_phrase_sections;
+                 DROP TABLE track_preparation_cue_points;
+                 DROP TABLE track_preparation_loop_regions;
                  DROP TABLE manual_beatgrids;
                  PRAGMA user_version = 3;",
             )

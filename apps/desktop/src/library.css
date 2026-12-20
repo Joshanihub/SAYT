@@ -1414,6 +1414,31 @@
   border-left-style: dashed;
 }
 
+.library-track-preparation-loop-region {
+  position: absolute;
+  z-index: 0;
+  top: 58%;
+  bottom: 0;
+  min-width: 0;
+  border-bottom: 2px solid #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  pointer-events: none;
+}
+
+.library-track-preparation-cue-marker {
+  position: absolute;
+  z-index: 2;
+  top: 3%;
+  bottom: 3%;
+  width: 0;
+  min-width: 0 !important;
+  padding: 0 !important;
+  border-left: 1px solid #f7c76b;
+  border-radius: 0 !important;
+  background: transparent !important;
+  pointer-events: none;
+}
+
 .library-track-waveform-empty-label {
   position: absolute;
   left: 0.5rem;
@@ -1468,6 +1493,142 @@
   border: 1px solid #2a2e36;
   border-radius: 4px;
   background: #111318;
+}
+
+.library-preparation-marker-panel {
+  display: grid;
+  min-width: 0;
+  gap: 0.55rem;
+  padding: 0.7rem;
+  border: 1px solid #2a2e36;
+  border-radius: 4px;
+  background: #111318;
+}
+
+.library-preparation-marker-status,
+.library-preparation-marker-empty {
+  margin: 0;
+  color: #9ba3aa;
+  font-size: 0.58rem;
+  line-height: 1.45;
+}
+
+.library-preparation-marker-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.55rem;
+}
+
+.library-preparation-marker-group {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 0.45rem;
+  padding: 0.55rem;
+  border: 1px solid #292d35;
+  border-radius: 4px;
+  background: #0c0f13;
+}
+
+.library-preparation-marker-group-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.library-preparation-marker-group-heading h3 {
+  margin: 0;
+  color: #e4e8df;
+  font-size: 0.62rem;
+  font-weight: 650;
+}
+
+.library-preparation-marker-group-heading > span {
+  color: #9ba3aa;
+  font-family: var(--font-mono, "JetBrains Mono", monospace);
+  font-size: 0.52rem;
+}
+
+.library-preparation-marker-list {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.library-preparation-marker-list li {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.4rem;
+  border: 1px solid #292d35;
+  border-radius: 3px;
+  background: #171a20;
+}
+
+.library-preparation-marker-list strong {
+  overflow: hidden;
+  color: #d9ded7;
+  font-size: 0.56rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-preparation-marker-list time {
+  color: #9ba3aa;
+  font-family: var(--font-mono, "JetBrains Mono", monospace);
+  font-size: 0.51rem;
+  white-space: nowrap;
+}
+
+.library-preparation-marker-editor {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.35rem;
+}
+
+.library-preparation-marker-editor label {
+  display: grid;
+  min-width: 0;
+  gap: 0.2rem;
+  color: #aeb5b8;
+  font-size: 0.53rem;
+}
+
+.library-preparation-marker-editor input {
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0.3rem 0.4rem;
+  border: 1px solid #363d43;
+  border-radius: 3px;
+  color: #e4e8df;
+  background: #15191d;
+  font-family: var(--font-mono, "JetBrains Mono", monospace);
+  font-size: 0.62rem;
+}
+
+.library-preparation-marker-editor .library-button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.library-preparation-marker-validation {
+  margin: 0;
+  color: #f2bd80;
+  font-size: 0.58rem;
+  line-height: 1.45;
+}
+
+.library-preparation-marker-panel > small {
+  color: #879097;
+  font-size: 0.55rem;
+  line-height: 1.5;
 }
 
 .library-phrase-status,
@@ -1939,6 +2100,10 @@
   min-height: 40px;
 }
 
+.music-library--preparation .library-preparation-marker-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .library-tempo-presets {
   display: flex;
   flex-wrap: wrap;
@@ -2033,5 +2198,9 @@
   .music-library--preparation .library-track-waveform-state {
     height: 128px;
     min-height: 128px;
+  }
+
+  .music-library--preparation .library-preparation-marker-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

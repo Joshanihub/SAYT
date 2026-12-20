@@ -81,4 +81,50 @@ describe("LibraryWaveformPreview", () => {
     expect(markup).toContain("left:0%;width:25%");
     expect(markup).toContain("left:25%;width:75%");
   });
+
+  it("renders user-authored preparation cues and loop regions over a known duration", () => {
+    const markup = renderToStaticMarkup(
+      <LibraryWaveformPreview
+        trackTitle="Glass Lines"
+        loading={false}
+        peaks={[0.4, 0.8]}
+        durationSeconds={10}
+        beatgrid={null}
+        preparationCuePoints={[{ id: 7, name: "Drop", positionMs: 5_000 }]}
+        preparationLoopRegions={[
+          { id: 8, name: "Build", startMs: 2_000, endMs: 4_000 },
+        ]}
+      />,
+    );
+
+    expect(markup).toContain(
+      'aria-label="Saved waveform for Glass Lines; manual cue points: Drop at 0:05.000; manual loop regions: Build from 0:02.000 to 0:04.000"',
+    );
+    expect(markup).toContain(
+      'class="library-track-preparation-cue-marker" aria-hidden="true" style="left:50%"',
+    );
+    expect(markup).toContain(
+      'class="library-track-preparation-loop-region" aria-hidden="true" style="left:20%;width:20%"',
+    );
+  });
+
+  it("does not draw time markers when duration is unavailable", () => {
+    const markup = renderToStaticMarkup(
+      <LibraryWaveformPreview
+        trackTitle="Unavailable duration"
+        loading={false}
+        peaks={null}
+        durationSeconds={null}
+        beatgrid={null}
+        preparationCuePoints={[{ id: 1, name: "Cue", positionMs: 500 }]}
+        preparationLoopRegions={[
+          { id: 2, name: "Loop", startMs: 1_000, endMs: 2_000 },
+        ]}
+      />,
+    );
+
+    expect(markup).toContain("Cue at 0:00.500");
+    expect(markup).not.toContain("library-track-preparation-cue-marker");
+    expect(markup).not.toContain("library-track-preparation-loop-region");
+  });
 });

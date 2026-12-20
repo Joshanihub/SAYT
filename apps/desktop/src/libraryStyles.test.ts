@@ -89,4 +89,28 @@ describe("library deck load actions", () => {
     expect(phraseSectionSource).toContain("Choose a non-overlapping range.");
     expect(phraseSectionSource).toContain("PHRASE_SECTION_LIMIT = 64");
   });
+
+  it("keeps preparation marker commands bound to the selected catalog track", () => {
+    expect(libraryComponent).toContain(
+      'invoke<unknown>("library_preparation_cue_points", { trackId })',
+    );
+    expect(libraryComponent).toContain(
+      'invoke<unknown>("library_preparation_loop_regions", { trackId })',
+    );
+    expect(libraryComponent).toContain(
+      'invoke<unknown>("library_add_preparation_cue_point",',
+    );
+    expect(libraryComponent).toContain(
+      'invoke<unknown>("library_add_preparation_loop_region",',
+    );
+    expect(libraryComponent).toContain("applyTrackActionResultIfSelected(");
+    expect(libraryComponent).toContain("PREPARATION_CUE_POINT_LIMIT");
+    expect(libraryComponent).toContain("PREPARATION_LOOP_REGION_LIMIT");
+    expect(libraryComponent).toContain("preparationMarkersLoadFailed");
+    expect(libraryComponent).toContain("RETRY MARKER LOAD");
+    expect(libraryComponent).toContain("selectedTrackHasKnownDuration");
+    expect(libraryComponent).toContain(
+      "not applied to deck hot cues or loops.",
+    );
+  });
 });

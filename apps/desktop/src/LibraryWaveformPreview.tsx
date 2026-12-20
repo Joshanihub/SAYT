@@ -5,6 +5,11 @@ import {
   PHRASE_SECTION_LABELS,
   type PhraseSection,
 } from "./libraryPhraseSections";
+import {
+  formatPreparationTime,
+  type PreparationCuePoint,
+  type PreparationLoopRegion,
+} from "./libraryPreparationMarkers";
 
 export type LibraryWaveformPreviewProps = {
   trackTitle: string;
@@ -17,6 +22,8 @@ export type LibraryWaveformPreviewProps = {
     draft: boolean;
   } | null;
   phraseSections?: PhraseSection[];
+  preparationCuePoints?: PreparationCuePoint[];
+  preparationLoopRegions?: PreparationLoopRegion[];
 };
 
 export function LibraryWaveformPreview({
@@ -26,6 +33,8 @@ export function LibraryWaveformPreview({
   durationSeconds,
   beatgrid,
   phraseSections = [],
+  preparationCuePoints = [],
+  preparationLoopRegions = [],
 }: LibraryWaveformPreviewProps) {
   const phraseMapLabel = phraseSections.length
     ? `; manual phrase sections: ${phraseSections
@@ -35,11 +44,33 @@ export function LibraryWaveformPreview({
         )
         .join(", ")}`
     : "";
+  const preparationMarkerLabel = [
+    preparationCuePoints.length
+      ? `; manual cue points: ${preparationCuePoints
+          .map(
+            (cuePoint) =>
+              `${cuePoint.name} at ${formatPreparationTime(cuePoint.positionMs)}`,
+          )
+          .join(", ")}`
+      : "",
+    preparationLoopRegions.length
+      ? `; manual loop regions: ${preparationLoopRegions
+          .map(
+            (loopRegion) =>
+              `${loopRegion.name} from ${formatPreparationTime(loopRegion.startMs)} to ${formatPreparationTime(loopRegion.endMs)}`,
+          )
+          .join(", ")}`
+      : "",
+  ].join("");
   return (
     <div className="library-track-waveform-state">
       {loading ? (
         <span role="status">Loading saved waveform…</span>
-      ) : peaks || beatgrid || phraseSections.length > 0 ? (
+      ) : peaks ||
+        beatgrid ||
+        phraseSections.length > 0 ||
+        preparationCuePoints.length > 0 ||
+        preparationLoopRegions.length > 0 ? (
         <div
           className="library-track-waveform"
           role="img"
@@ -47,7 +78,7 @@ export function LibraryWaveformPreview({
             beatgrid
               ? `${beatgrid.draft ? "Draft" : "Saved"} manual 4/4 beatgrid for ${trackTitle} at ${beatgrid.bpm.toFixed(1)} BPM, with first downbeat at ${(beatgrid.firstDownbeatMs / MILLISECONDS_PER_SECOND).toFixed(3)} seconds`
               : `Saved waveform for ${trackTitle}`
-          }${phraseMapLabel}`}
+          }${phraseMapLabel}${preparationMarkerLabel}`}
         >
           {peaks === null ? (
             <span
@@ -91,6 +122,39 @@ export function LibraryWaveformPreview({
                 );
               })
             : null}
+          {durationSeconds !== null &&
+          Number.isFinite(durationSeconds) &&
+          durationSeconds > 0
+            ? preparationLoopRegions.map((loopRegion) => {
+                const left = Math.min(
+                  100,
+                  Math.max(
+                    0,
+                    (loopRegion.startMs /
+                      (durationSeconds * MILLISECONDS_PER_SECOND)) *
+                      100,
+                  ),
+                );
+                const right = Math.min(
+                  100,
+                  Math.max(
+                    0,
+                    (loopRegion.endMs /
+                      (durationSeconds * MILLISECONDS_PER_SECOND)) *
+                      100,
+                  ),
+                );
+                if (right <= left) return null;
+                return (
+                  <span
+                    className="library-track-preparation-loop-region"
+                    key={`prep-loop-${loopRegion.id}`}
+                    aria-hidden="true"
+                    style={{ left: `${left}%`, width: `${right - left}%` }}
+                  />
+                );
+              })
+            : null}
           {peaks?.map((peak, index) => (
             <span
               className="library-track-waveform-peak"
@@ -114,6 +178,29 @@ export function LibraryWaveformPreview({
                   style={{ left: `${marker.positionPercent}%` }}
                 />
               ))
+            : null}
+          {durationSeconds !== null &&
+          Number.isFinite(durationSeconds) &&
+          durationSeconds > 0
+            ? preparationCuePoints.map((cuePoint) => {
+                const positionPercent = Math.min(
+                  100,
+                  Math.max(
+                    0,
+                    (cuePoint.positionMs /
+                      (durationSeconds * MILLISECONDS_PER_SECOND)) *
+                      100,
+                  ),
+                );
+                return (
+                  <span
+                    className="library-track-preparation-cue-marker"
+                    key={`prep-cue-${cuePoint.id}`}
+                    aria-hidden="true"
+                    style={{ left: `${positionPercent}%` }}
+                  />
+                );
+              })
             : null}
         </div>
       ) : (

@@ -39,6 +39,18 @@ import {
   type PhraseSection,
   type PhraseSectionKind,
 } from "./libraryPhraseSections";
+import {
+  formatPreparationTime,
+  getPreparationCueDraftError,
+  getPreparationLoopDraftError,
+  preparationTimeToMilliseconds,
+  PREPARATION_CUE_POINT_LIMIT,
+  PREPARATION_LOOP_REGION_LIMIT,
+  validatePreparationCuePoints,
+  validatePreparationLoopRegions,
+  type PreparationCuePoint,
+  type PreparationLoopRegion,
+} from "./libraryPreparationMarkers";
 import { applyTrackActionResultIfSelected } from "./libraryTrackAction";
 
 type TrackFilter =
@@ -594,6 +606,25 @@ export function MusicLibrary({
   const [phraseMessage, setPhraseMessage] = useState(
     "Select a track to view its manual phrase map.",
   );
+  const [preparationMarkersState, setPreparationMarkersState] = useState<{
+    trackId: string;
+    cuePoints: PreparationCuePoint[];
+    loopRegions: PreparationLoopRegion[];
+    loading: boolean;
+    failed: boolean;
+  } | null>(null);
+  const [preparationMarkersLoadAttempt, setPreparationMarkersLoadAttempt] =
+    useState(0);
+  const [preparationCueNameDraft, setPreparationCueNameDraft] = useState("");
+  const [preparationCueTimeDraft, setPreparationCueTimeDraft] = useState("");
+  const [preparationLoopNameDraft, setPreparationLoopNameDraft] = useState("");
+  const [preparationLoopStartDraft, setPreparationLoopStartDraft] =
+    useState("");
+  const [preparationLoopEndDraft, setPreparationLoopEndDraft] = useState("");
+  const [preparationMarkersBusy, setPreparationMarkersBusy] = useState(false);
+  const [preparationMarkersMessage, setPreparationMarkersMessage] = useState(
+    "Select a track to prepare manual cue points and loop regions.",
+  );
   const selectedTrackIdRef = useRef<string | null>(null);
   const scanCompletionHandled = useRef(false);
   const bpmCompletionHandled = useRef(false);
@@ -705,6 +736,65 @@ export function MusicLibrary({
     phraseDraftValidationMessage === null &&
     phraseStartMs !== null &&
     phraseEndMs !== null;
+  const selectedPreparationMarkersState =
+    selectedTrack && preparationMarkersState?.trackId === selectedTrack.id
+      ? preparationMarkersState
+      : null;
+  const selectedTrackHasKnownDuration =
+    selectedTrack !== undefined &&
+    selectedTrack.duration_seconds !== null &&
+    Number.isFinite(selectedTrack.duration_seconds) &&
+    selectedTrack.duration_seconds > 0;
+  const preparationMarkersLoading =
+    selectedPreparationMarkersState === null ||
+    selectedPreparationMarkersState.loading;
+  const preparationMarkersLoadFailed =
+    selectedPreparationMarkersState?.failed ?? false;
+  const preparationCuePoints = selectedPreparationMarkersState?.cuePoints ?? [];
+  const preparationLoopRegions =
+    selectedPreparationMarkersState?.loopRegions ?? [];
+  const preparationCuePositionMs = preparationTimeToMilliseconds(
+    preparationCueTimeDraft,
+    selectedTrack?.duration_seconds ?? null,
+  );
+  const preparationCueDraftError =
+    selectedTrack && !preparationMarkersLoading
+      ? getPreparationCueDraftError(
+          preparationCueNameDraft,
+          preparationCueTimeDraft,
+          selectedTrack.duration_seconds,
+          preparationCuePoints,
+        )
+      : null;
+  const preparationLoopStartMs = preparationTimeToMilliseconds(
+    preparationLoopStartDraft,
+    selectedTrack?.duration_seconds ?? null,
+  );
+  const preparationLoopEndMs = preparationTimeToMilliseconds(
+    preparationLoopEndDraft,
+    selectedTrack?.duration_seconds ?? null,
+  );
+  const preparationLoopDraftError =
+    selectedTrack && !preparationMarkersLoading
+      ? getPreparationLoopDraftError(
+          preparationLoopNameDraft,
+          preparationLoopStartDraft,
+          preparationLoopEndDraft,
+          selectedTrack.duration_seconds,
+          preparationLoopRegions,
+        )
+      : null;
+  const preparationCueDraftValid =
+    selectedTrack !== undefined &&
+    !preparationMarkersLoading &&
+    preparationCueDraftError === null &&
+    preparationCuePositionMs !== null;
+  const preparationLoopDraftValid =
+    selectedTrack !== undefined &&
+    !preparationMarkersLoading &&
+    preparationLoopDraftError === null &&
+    preparationLoopStartMs !== null &&
+    preparationLoopEndMs !== null;
   const pageCount = Math.max(1, Math.ceil(tracks.total / PAGE_SIZE));
   const currentPage = Math.floor(offset / PAGE_SIZE) + 1;
   const collectionGroups = useMemo(
@@ -1067,6 +1157,87 @@ export function MusicLibrary({
       active = false;
     };
   }, [selectedTrack?.id]);
+
+  useEffect(() => {
+    if (!selectedTrack) {
+      setPreparationMarkersState(null);
+      setPreparationCueNameDraft("");
+      setPreparationCueTimeDraft("");
+      setPreparationLoopNameDraft("");
+      setPreparationLoopStartDraft("");
+      setPreparationLoopEndDraft("");
+      setPreparationMarkersMessage(
+        "Select a track to prepare manual cue points and loop regions.",
+      );
+      return;
+    }
+
+    let active = true;
+    const trackId = selectedTrack.id;
+    const durationSeconds = selectedTrack.duration_seconds;
+    setPreparationMarkersState({
+      trackId,
+      cuePoints: [],
+      loopRegions: [],
+      loading: true,
+      failed: false,
+    });
+    setPreparationCueNameDraft("");
+    setPreparationCueTimeDraft("");
+    setPreparationLoopNameDraft("");
+    setPreparationLoopStartDraft("");
+    setPreparationLoopEndDraft("");
+    setPreparationMarkersMessage("Loading saved manual cue and loop markers…");
+    void Promise.all([
+      invoke<unknown>("library_preparation_cue_points", { trackId }),
+      invoke<unknown>("library_preparation_loop_regions", { trackId }),
+    ])
+      .then(([cuePayload, loopPayload]) => {
+        if (!active) return;
+        const cuePoints = validatePreparationCuePoints(
+          cuePayload,
+          durationSeconds,
+        );
+        const loopRegions = validatePreparationLoopRegions(
+          loopPayload,
+          durationSeconds,
+        );
+        setPreparationMarkersState({
+          trackId,
+          cuePoints,
+          loopRegions,
+          loading: false,
+          failed: false,
+        });
+        setPreparationMarkersMessage(
+          cuePoints.length === 0 && loopRegions.length === 0
+            ? "No manual cue points or loop regions saved. Enter a time range to add one."
+            : `${cuePoints.length} cue point${cuePoints.length === 1 ? "" : "s"} and ${loopRegions.length} loop region${loopRegions.length === 1 ? "" : "s"} saved for this track.`,
+        );
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setPreparationMarkersState({
+          trackId,
+          cuePoints: [],
+          loopRegions: [],
+          loading: false,
+          failed: true,
+        });
+        setError(errorMessage(cause));
+        setPreparationMarkersMessage(
+          "Manual cue and loop markers could not be loaded. Refresh and retry.",
+        );
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    preparationMarkersLoadAttempt,
+    selectedTrack?.id,
+    selectedTrack?.duration_seconds,
+  ]);
 
   useEffect(() => {
     let active = true;
@@ -1442,6 +1613,234 @@ export function MusicLibrary({
       }
     } finally {
       setPhraseBusy(false);
+    }
+  };
+
+  const retryPreparationMarkerLoad = () => {
+    setError("");
+    setPreparationMarkersLoadAttempt((attempt) => attempt + 1);
+  };
+
+  const addPreparationCuePoint = async () => {
+    if (
+      !selectedTrack ||
+      preparationMarkersLoading ||
+      preparationMarkersLoadFailed ||
+      preparationMarkersBusy ||
+      preparationCuePoints.length >= PREPARATION_CUE_POINT_LIMIT ||
+      !preparationCueDraftValid ||
+      preparationCuePositionMs === null
+    ) {
+      return;
+    }
+    const trackId = selectedTrack.id;
+    setPreparationMarkersBusy(true);
+    setError("");
+    try {
+      await applyTrackActionResultIfSelected(
+        trackId,
+        () => selectedTrackIdRef.current,
+        () =>
+          invoke<unknown>("library_add_preparation_cue_point", {
+            trackId,
+            name: preparationCueNameDraft.trim(),
+            positionMs: preparationCuePositionMs,
+          }),
+        (payload) => {
+          const savedCuePoint = validatePreparationCuePoints(
+            [payload],
+            selectedTrack.duration_seconds,
+          )[0];
+          const cuePoints = validatePreparationCuePoints(
+            [...preparationCuePoints, savedCuePoint],
+            selectedTrack.duration_seconds,
+          );
+          setPreparationMarkersState((current) =>
+            current?.trackId === trackId
+              ? { ...current, cuePoints, loading: false }
+              : current,
+          );
+          setPreparationCueNameDraft("");
+          setPreparationCueTimeDraft("");
+          setPreparationMarkersMessage(
+            `Manual cue point ${savedCuePoint.name} saved at ${formatPreparationTime(savedCuePoint.positionMs)}.`,
+          );
+          setStatusMessage("Manual preparation cue point saved");
+        },
+      );
+    } catch (cause) {
+      if (selectedTrackIdRef.current === trackId) {
+        setError(errorMessage(cause));
+        setPreparationMarkersMessage(
+          "Cue point was not saved. Check its name and time, then retry.",
+        );
+      }
+    } finally {
+      setPreparationMarkersBusy(false);
+    }
+  };
+
+  const removePreparationCuePoint = async (cuePointId: number) => {
+    if (
+      !selectedTrack ||
+      preparationMarkersLoading ||
+      preparationMarkersLoadFailed ||
+      preparationMarkersBusy
+    ) {
+      return;
+    }
+    const trackId = selectedTrack.id;
+    setPreparationMarkersBusy(true);
+    setError("");
+    try {
+      await applyTrackActionResultIfSelected(
+        trackId,
+        () => selectedTrackIdRef.current,
+        async () => {
+          await invoke("library_remove_preparation_cue_point", {
+            trackId,
+            cuePointId,
+          });
+        },
+        () => {
+          const cuePoints = preparationCuePoints.filter(
+            (cuePoint) => cuePoint.id !== cuePointId,
+          );
+          setPreparationMarkersState((current) =>
+            current?.trackId === trackId
+              ? { ...current, cuePoints, loading: false }
+              : current,
+          );
+          setPreparationMarkersMessage(
+            cuePoints.length === 0 && preparationLoopRegions.length === 0
+              ? "No manual cue points or loop regions saved. Enter a time range to add one."
+              : `${cuePoints.length} cue point${cuePoints.length === 1 ? "" : "s"} and ${preparationLoopRegions.length} loop region${preparationLoopRegions.length === 1 ? "" : "s"} saved for this track.`,
+          );
+          setStatusMessage("Manual preparation cue point removed");
+        },
+      );
+    } catch (cause) {
+      if (selectedTrackIdRef.current === trackId) {
+        setError(errorMessage(cause));
+        setPreparationMarkersMessage(
+          "Cue point was not removed. Refresh and retry.",
+        );
+      }
+    } finally {
+      setPreparationMarkersBusy(false);
+    }
+  };
+
+  const addPreparationLoopRegion = async () => {
+    if (
+      !selectedTrack ||
+      preparationMarkersLoading ||
+      preparationMarkersLoadFailed ||
+      preparationMarkersBusy ||
+      preparationLoopRegions.length >= PREPARATION_LOOP_REGION_LIMIT ||
+      !preparationLoopDraftValid ||
+      preparationLoopStartMs === null ||
+      preparationLoopEndMs === null
+    ) {
+      return;
+    }
+    const trackId = selectedTrack.id;
+    setPreparationMarkersBusy(true);
+    setError("");
+    try {
+      await applyTrackActionResultIfSelected(
+        trackId,
+        () => selectedTrackIdRef.current,
+        () =>
+          invoke<unknown>("library_add_preparation_loop_region", {
+            trackId,
+            name: preparationLoopNameDraft.trim(),
+            startMs: preparationLoopStartMs,
+            endMs: preparationLoopEndMs,
+          }),
+        (payload) => {
+          const savedLoopRegion = validatePreparationLoopRegions(
+            [payload],
+            selectedTrack.duration_seconds,
+          )[0];
+          const loopRegions = validatePreparationLoopRegions(
+            [...preparationLoopRegions, savedLoopRegion],
+            selectedTrack.duration_seconds,
+          );
+          setPreparationMarkersState((current) =>
+            current?.trackId === trackId
+              ? { ...current, loopRegions, loading: false }
+              : current,
+          );
+          setPreparationLoopNameDraft("");
+          setPreparationLoopStartDraft("");
+          setPreparationLoopEndDraft("");
+          setPreparationMarkersMessage(
+            `Manual loop region ${savedLoopRegion.name} saved from ${formatPreparationTime(savedLoopRegion.startMs)} to ${formatPreparationTime(savedLoopRegion.endMs)}.`,
+          );
+          setStatusMessage("Manual preparation loop region saved");
+        },
+      );
+    } catch (cause) {
+      if (selectedTrackIdRef.current === trackId) {
+        setError(errorMessage(cause));
+        setPreparationMarkersMessage(
+          "Loop region was not saved. Check its name and range, then retry.",
+        );
+      }
+    } finally {
+      setPreparationMarkersBusy(false);
+    }
+  };
+
+  const removePreparationLoopRegion = async (loopRegionId: number) => {
+    if (
+      !selectedTrack ||
+      preparationMarkersLoading ||
+      preparationMarkersLoadFailed ||
+      preparationMarkersBusy
+    ) {
+      return;
+    }
+    const trackId = selectedTrack.id;
+    setPreparationMarkersBusy(true);
+    setError("");
+    try {
+      await applyTrackActionResultIfSelected(
+        trackId,
+        () => selectedTrackIdRef.current,
+        async () => {
+          await invoke("library_remove_preparation_loop_region", {
+            trackId,
+            loopRegionId,
+          });
+        },
+        () => {
+          const loopRegions = preparationLoopRegions.filter(
+            (loopRegion) => loopRegion.id !== loopRegionId,
+          );
+          setPreparationMarkersState((current) =>
+            current?.trackId === trackId
+              ? { ...current, loopRegions, loading: false }
+              : current,
+          );
+          setPreparationMarkersMessage(
+            preparationCuePoints.length === 0 && loopRegions.length === 0
+              ? "No manual cue points or loop regions saved. Enter a time range to add one."
+              : `${preparationCuePoints.length} cue point${preparationCuePoints.length === 1 ? "" : "s"} and ${loopRegions.length} loop region${loopRegions.length === 1 ? "" : "s"} saved for this track.`,
+          );
+          setStatusMessage("Manual preparation loop region removed");
+        },
+      );
+    } catch (cause) {
+      if (selectedTrackIdRef.current === trackId) {
+        setError(errorMessage(cause));
+        setPreparationMarkersMessage(
+          "Loop region was not removed. Refresh and retry.",
+        );
+      }
+    } finally {
+      setPreparationMarkersBusy(false);
     }
   };
 
@@ -2462,6 +2861,8 @@ export function MusicLibrary({
                     durationSeconds={selectedTrack.duration_seconds}
                     beatgrid={beatgridPreview}
                     phraseSections={phraseSections}
+                    preparationCuePoints={preparationCuePoints}
+                    preparationLoopRegions={preparationLoopRegions}
                     loading={
                       trackWaveform === null ||
                       trackWaveform.trackId !== selectedTrack.id ||
@@ -2834,6 +3235,292 @@ export function MusicLibrary({
                     <small>
                       Time ranges and section names are entered by you. SAYT
                       does not infer phrase structure from BPM or waveform data.
+                    </small>
+                  </section>
+                  <section
+                    className="library-preparation-marker-panel"
+                    aria-label="Manual cue and loop preparation"
+                  >
+                    <div className="library-analysis-heading">
+                      <p className="library-eyebrow">
+                        CUE &amp; LOOP PREPARATION · MANUAL
+                      </p>
+                      <span>
+                        {preparationCuePoints.length}/
+                        {PREPARATION_CUE_POINT_LIMIT} cues ·{" "}
+                        {preparationLoopRegions.length}/
+                        {PREPARATION_LOOP_REGION_LIMIT} loops
+                      </span>
+                    </div>
+                    <p
+                      className="library-preparation-marker-status"
+                      aria-live="polite"
+                    >
+                      {preparationMarkersLoading
+                        ? "Loading saved manual cue and loop markers…"
+                        : preparationMarkersMessage}
+                    </p>
+                    {preparationMarkersLoadFailed ? (
+                      <button
+                        className="library-button secondary compact"
+                        type="button"
+                        onClick={retryPreparationMarkerLoad}
+                      >
+                        RETRY MARKER LOAD
+                      </button>
+                    ) : null}
+                    <div className="library-preparation-marker-grid">
+                      <div className="library-preparation-marker-group">
+                        <div className="library-preparation-marker-group-heading">
+                          <h3>Manual cue points</h3>
+                          <span>
+                            {preparationCuePoints.length}/
+                            {PREPARATION_CUE_POINT_LIMIT}
+                          </span>
+                        </div>
+                        {preparationCuePoints.length > 0 ? (
+                          <ol className="library-preparation-marker-list">
+                            {preparationCuePoints.map((cuePoint) => (
+                              <li key={cuePoint.id}>
+                                <strong>{cuePoint.name}</strong>
+                                <time>
+                                  {formatPreparationTime(cuePoint.positionMs)}
+                                </time>
+                                <button
+                                  className="library-button secondary compact"
+                                  type="button"
+                                  aria-label={`Remove cue point ${cuePoint.name} at ${formatPreparationTime(cuePoint.positionMs)}`}
+                                  disabled={
+                                    preparationMarkersBusy ||
+                                    preparationMarkersLoading ||
+                                    preparationMarkersLoadFailed
+                                  }
+                                  onClick={() =>
+                                    void removePreparationCuePoint(cuePoint.id)
+                                  }
+                                >
+                                  REMOVE
+                                </button>
+                              </li>
+                            ))}
+                          </ol>
+                        ) : (
+                          <p className="library-preparation-marker-empty">
+                            No manual cue points saved.
+                          </p>
+                        )}
+                        <div className="library-preparation-marker-editor">
+                          <label>
+                            Cue name
+                            <input
+                              type="text"
+                              value={preparationCueNameDraft}
+                              onChange={(event) =>
+                                setPreparationCueNameDraft(event.target.value)
+                              }
+                              disabled={
+                                preparationMarkersBusy ||
+                                preparationMarkersLoading ||
+                                preparationMarkersLoadFailed ||
+                                !selectedTrackHasKnownDuration ||
+                                preparationCuePoints.length >=
+                                  PREPARATION_CUE_POINT_LIMIT
+                              }
+                              aria-label="Manual cue point name"
+                            />
+                          </label>
+                          <label>
+                            Cue time (seconds)
+                            <input
+                              type="number"
+                              min={0}
+                              max={selectedTrack.duration_seconds ?? undefined}
+                              step={0.001}
+                              value={preparationCueTimeDraft}
+                              onChange={(event) =>
+                                setPreparationCueTimeDraft(event.target.value)
+                              }
+                              disabled={
+                                preparationMarkersBusy ||
+                                preparationMarkersLoading ||
+                                preparationMarkersLoadFailed ||
+                                !selectedTrackHasKnownDuration ||
+                                preparationCuePoints.length >=
+                                  PREPARATION_CUE_POINT_LIMIT
+                              }
+                              aria-label="Manual cue point time in seconds"
+                            />
+                          </label>
+                          <button
+                            className="library-button primary compact"
+                            type="button"
+                            disabled={
+                              preparationMarkersBusy ||
+                              preparationMarkersLoading ||
+                              preparationMarkersLoadFailed ||
+                              preparationCuePoints.length >=
+                                PREPARATION_CUE_POINT_LIMIT ||
+                              !preparationCueDraftValid
+                            }
+                            onClick={() => void addPreparationCuePoint()}
+                          >
+                            ADD CUE POINT
+                          </button>
+                        </div>
+                        {selectedTrack &&
+                        !preparationMarkersLoading &&
+                        !preparationMarkersLoadFailed &&
+                        preparationCueDraftError ? (
+                          <p
+                            className="library-preparation-marker-validation"
+                            role="status"
+                            aria-live="polite"
+                          >
+                            {preparationCueDraftError}
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="library-preparation-marker-group">
+                        <div className="library-preparation-marker-group-heading">
+                          <h3>Manual loop regions</h3>
+                          <span>
+                            {preparationLoopRegions.length}/
+                            {PREPARATION_LOOP_REGION_LIMIT}
+                          </span>
+                        </div>
+                        {preparationLoopRegions.length > 0 ? (
+                          <ol className="library-preparation-marker-list">
+                            {preparationLoopRegions.map((loopRegion) => (
+                              <li key={loopRegion.id}>
+                                <strong>{loopRegion.name}</strong>
+                                <time>
+                                  {formatPreparationTime(loopRegion.startMs)}
+                                  {" – "}
+                                  {formatPreparationTime(loopRegion.endMs)}
+                                </time>
+                                <button
+                                  className="library-button secondary compact"
+                                  type="button"
+                                  aria-label={`Remove loop region ${loopRegion.name} from ${formatPreparationTime(loopRegion.startMs)} to ${formatPreparationTime(loopRegion.endMs)}`}
+                                  disabled={
+                                    preparationMarkersBusy ||
+                                    preparationMarkersLoading ||
+                                    preparationMarkersLoadFailed
+                                  }
+                                  onClick={() =>
+                                    void removePreparationLoopRegion(
+                                      loopRegion.id,
+                                    )
+                                  }
+                                >
+                                  REMOVE
+                                </button>
+                              </li>
+                            ))}
+                          </ol>
+                        ) : (
+                          <p className="library-preparation-marker-empty">
+                            No manual loop regions saved.
+                          </p>
+                        )}
+                        <div className="library-preparation-marker-editor">
+                          <label>
+                            Loop name
+                            <input
+                              type="text"
+                              value={preparationLoopNameDraft}
+                              onChange={(event) =>
+                                setPreparationLoopNameDraft(event.target.value)
+                              }
+                              disabled={
+                                preparationMarkersBusy ||
+                                preparationMarkersLoading ||
+                                preparationMarkersLoadFailed ||
+                                !selectedTrackHasKnownDuration ||
+                                preparationLoopRegions.length >=
+                                  PREPARATION_LOOP_REGION_LIMIT
+                              }
+                              aria-label="Manual loop-region name"
+                            />
+                          </label>
+                          <label>
+                            Start time (seconds)
+                            <input
+                              type="number"
+                              min={0}
+                              max={selectedTrack.duration_seconds ?? undefined}
+                              step={0.001}
+                              value={preparationLoopStartDraft}
+                              onChange={(event) =>
+                                setPreparationLoopStartDraft(event.target.value)
+                              }
+                              disabled={
+                                preparationMarkersBusy ||
+                                preparationMarkersLoading ||
+                                preparationMarkersLoadFailed ||
+                                !selectedTrackHasKnownDuration ||
+                                preparationLoopRegions.length >=
+                                  PREPARATION_LOOP_REGION_LIMIT
+                              }
+                              aria-label="Manual loop start time in seconds"
+                            />
+                          </label>
+                          <label>
+                            End time (seconds)
+                            <input
+                              type="number"
+                              min={0}
+                              max={selectedTrack.duration_seconds ?? undefined}
+                              step={0.001}
+                              value={preparationLoopEndDraft}
+                              onChange={(event) =>
+                                setPreparationLoopEndDraft(event.target.value)
+                              }
+                              disabled={
+                                preparationMarkersBusy ||
+                                preparationMarkersLoading ||
+                                preparationMarkersLoadFailed ||
+                                !selectedTrackHasKnownDuration ||
+                                preparationLoopRegions.length >=
+                                  PREPARATION_LOOP_REGION_LIMIT
+                              }
+                              aria-label="Manual loop end time in seconds"
+                            />
+                          </label>
+                          <button
+                            className="library-button primary compact"
+                            type="button"
+                            disabled={
+                              preparationMarkersBusy ||
+                              preparationMarkersLoading ||
+                              preparationMarkersLoadFailed ||
+                              preparationLoopRegions.length >=
+                                PREPARATION_LOOP_REGION_LIMIT ||
+                              !preparationLoopDraftValid
+                            }
+                            onClick={() => void addPreparationLoopRegion()}
+                          >
+                            ADD LOOP REGION
+                          </button>
+                        </div>
+                        {selectedTrack &&
+                        !preparationMarkersLoading &&
+                        !preparationMarkersLoadFailed &&
+                        preparationLoopDraftError ? (
+                          <p
+                            className="library-preparation-marker-validation"
+                            role="status"
+                            aria-live="polite"
+                          >
+                            {preparationLoopDraftError}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                    <small>
+                      Cue and loop positions are entered by you and saved with
+                      this local catalog track. They are not inferred from audio
+                      and are not applied to deck hot cues or loops.
                     </small>
                   </section>
                 </section>

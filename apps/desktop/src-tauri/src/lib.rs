@@ -15,8 +15,8 @@ use crate::audio_service::AudioService;
 use sayt_engine::{DeviceInfo, HotCueColor, MixerSnapshot};
 use sayt_library::{
     BpmAnalysisProgress, BpmAnalysisStart, LibraryCatalog, LibraryCollection, LibraryFolder,
-    PhraseSection, PhraseSectionKind, ScanCancellation, ScanProgress, ScanStart, TrackPage,
-    TrackQuery,
+    PhraseSection, PhraseSectionKind, PreparationCuePoint, PreparationLoopRegion, ScanCancellation,
+    ScanProgress, ScanStart, TrackPage, TrackQuery,
 };
 use tauri::{Emitter, Manager};
 use tracing_subscriber::EnvFilter;
@@ -607,6 +607,69 @@ fn library_remove_phrase_section(
         .remove_phrase_section(&track_id, section_id)
 }
 
+#[tauri::command]
+fn library_preparation_cue_points(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+) -> Result<Vec<PreparationCuePoint>, String> {
+    library.catalog()?.preparation_cue_points(&track_id)
+}
+
+#[tauri::command]
+fn library_add_preparation_cue_point(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+    name: String,
+    position_ms: u64,
+) -> Result<PreparationCuePoint, String> {
+    library
+        .catalog()?
+        .add_preparation_cue_point(&track_id, &name, position_ms)
+}
+
+#[tauri::command]
+fn library_remove_preparation_cue_point(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+    cue_point_id: i64,
+) -> Result<(), String> {
+    library
+        .catalog()?
+        .remove_preparation_cue_point(&track_id, cue_point_id)
+}
+
+#[tauri::command]
+fn library_preparation_loop_regions(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+) -> Result<Vec<PreparationLoopRegion>, String> {
+    library.catalog()?.preparation_loop_regions(&track_id)
+}
+
+#[tauri::command]
+fn library_add_preparation_loop_region(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+    name: String,
+    start_ms: u64,
+    end_ms: u64,
+) -> Result<PreparationLoopRegion, String> {
+    library
+        .catalog()?
+        .add_preparation_loop_region(&track_id, &name, start_ms, end_ms)
+}
+
+#[tauri::command]
+fn library_remove_preparation_loop_region(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+    loop_region_id: i64,
+) -> Result<(), String> {
+    library
+        .catalog()?
+        .remove_preparation_loop_region(&track_id, loop_region_id)
+}
+
 impl LibraryService {
     fn end_bpm_analysis(&self) {
         self.bpm_analysis_active.store(false, Ordering::Release);
@@ -1054,6 +1117,12 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             library_phrase_sections,
             library_add_phrase_section,
             library_remove_phrase_section,
+            library_preparation_cue_points,
+            library_add_preparation_cue_point,
+            library_remove_preparation_cue_point,
+            library_preparation_loop_regions,
+            library_add_preparation_loop_region,
+            library_remove_preparation_loop_region,
             library_create_collection,
             library_rename_collection,
             library_delete_collection,
