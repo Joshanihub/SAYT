@@ -1,8 +1,9 @@
 # SAYT — Mochy-Inspired UI/UX Design Direction
 
 **Document type:** Founder-approved design direction and implementation reference  
-**Version:** 1.0.0  
-**Prepared:** 12 December 2026  
+**Version:** 1.0.1<br>
+**Prepared:** 12 December 2026<br>
+**Amended:** 17 December 2026<br>
 **Applies to:** SAYT desktop shell, Home, Search/Discover, Library, Music Hub, Bridge, global listening player, settings/customisation, and the visual/interaction finish across DJ and Studio workspaces.  
 **Status:** Adopt as the primary UX reference; final visual tokens and platform details remain subject to comparison with the supplied Stitch PNGs and founder approval.
 
@@ -12,7 +13,7 @@
 
 SAYT's overall user experience should follow Mochy's product experience **very closely**. The owner is explicitly asking for Mochy's sense of premium polish, ease, visual confidence, fluidity, content presentation, information architecture and interaction design, expressed through SAYT's own visual identity and product language.
 
-This is not a request to borrow one or two visual details. Mochy is now the primary reference for how SAYT should *feel to use*:
+This is not a request to borrow one or two visual details. Mochy is now the primary reference for how SAYT should _feel to use_:
 
 - effortless and inviting rather than technical and intimidating;
 - visually rich without being cluttered;
@@ -24,7 +25,7 @@ This is not a request to borrow one or two visual details. Mochy is now the prim
 
 SAYT must implement the same level of care and many of the same UX patterns, while remaining recognisably SAYT: original brand, colour system, typography, icons, illustrations, labels, assets, product hierarchy and DJ/Studio workflows.
 
-**Core design statement:** *Mochy's UX sensibility and interaction quality, expressed through SAYT's own brand and professional music-workstation capabilities.*
+**Core design statement:** _Mochy's UX sensibility and interaction quality, expressed through SAYT's own brand and professional music-workstation capabilities._
 
 Do not interpret “our own theme” as “keep the current rough UI and just recolour it.” The whole design language, component system, layout behaviour, visual rhythm, motion, feedback and content hierarchy must be brought up to the intended quality level.
 
@@ -39,15 +40,17 @@ The following public materials were inspected on 12 December 2026:
 5. The official desktop overview image: <https://mochy.fun/assets/img/app-desktop.webp>.
 6. Public product images for Home, Flagship player and Turntable player on the official site.
 
+Items 3–4 (source repositories) are historical research inputs only. Implementers must not read, clone, search or quote them; see the master guide §35.6. Current clean-room research uses only permitted public-facing materials.
+
 ### 1.1 Important status limitation
 
-Mochy's official site currently describes Mochy Desktop as an alpha product. Its desktop repository README also warns that it is alpha and says desktop development is paused until version 11 of the main app is released. This does **not** reduce its value as a design reference, but Codex and Claude must not assume the alpha's current implementation is final, stable or suitable for production reuse.
+The official site described Mochy Desktop as an alpha product in the 12 December 2026 research. Historical research also recorded an alpha warning and paused-development statement in the desktop repository README. Those are dated observations, not current stability claims. Implementers must use permitted public-facing references only and must not assume that an alpha implementation is final, stable or suitable for production reuse.
 
-The inspected Mochy Desktop code is a public reference for understanding design intent and layout behaviour. It is not an instruction to copy its source code into SAYT.
+Historical source inspection is recorded for provenance only. It is not an instruction or permission to inspect or copy source code into SAYT.
 
 ### 1.2 High-level interface observations
 
-The public documentation and desktop source expose several strong UX patterns:
+Public-facing documentation and historical desktop research recorded here expose several strong UX patterns. Implementers must not repeat source inspection:
 
 - a clear set of primary destinations rather than many competing navigation items;
 - persistent access to the current player without forcing the user to remain on the player screen;
@@ -183,15 +186,21 @@ The following is the preferred direction to evaluate and implement. It is not pe
 
 ### 4.1 Primary destinations
 
-Use a small, coherent primary navigation system adapted from Mochy's simple destination model to a desktop creative platform. The proposed destinations are:
+Use a small, coherent primary navigation system adapted from Mochy's simple destination model to a desktop creative platform. Apply the following working information architecture only where each destination is implemented:
 
-1. **Home** — personal starting point, recent activity, pinned collections and quick actions.
-2. **Search / Discover** — one clear entry point for finding local tracks and eligible online catalogue results.
-3. **Library** — the user's local files, folders, playlists, crates, imports and collection management.
-4. **DJ** — the performance workspace.
-5. **Studio** — creation/arrangement workspace, when the Studio surface is sufficiently implemented.
+| Stitch screen                   | Destination                               | Entry                                                                                    |
+| ------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 01 DJ Live Performance          | **DJ**                                    | Primary destination                                                                      |
+| 07A Effects Rack, 07B Sampler   | **DJ** (panels/tabs inside the workspace) | Within DJ                                                                                |
+| 04 Track Preparation            | Contextual                                | Library row action; deck “Prepare” action. Not a primary destination                     |
+| 02 Music Library Manager        | **Library**                               | “Manage” view (dense table, inspector, integrity). Library browse is the default landing |
+| 03 Playlist & Collection Bridge | **Library**                               | Bridge/Import section under Library. Deferred to M4                                      |
+| 05 Audio & Device Settings      | **Settings**                              | Category inside the single Settings destination                                          |
+| 06 Appearance & Customisation   | **Settings**                              | Category inside Settings                                                                 |
+| 08A–08D-B Studio                | **Studio**                                | Sub-workspaces                                                                           |
+| Home, Search/Discover           | Primary destinations                      | Deferred from the first slice                                                            |
 
-Bridge should appear as collection/provider workflows under the relevant Library/Music Hub experiences unless a separate Bridge destination proves clearer. Stage and Connect must not appear as fully available modes until defined and implemented. Settings and help should be available consistently without competing with primary workspaces.
+Settings has one consistent entry point in every workspace. Stage and Connect do not appear until defined and implemented. **Proposed default needing founder confirmation:** destinations whose slice is not implemented are omitted from primary navigation; if shown, they must be disabled with a precise reason. Bridge should appear as collection/provider workflows under the relevant Library/Music Hub experiences unless a separate destination proves clearer.
 
 The exact final navigation labels and order require a current code and product-map audit. Avoid the historical inconsistency where each exported screen has a different navigation order or the UI leaks labels such as `08B`, `ENV: 06`, hashes or developer scaffolding.
 
@@ -223,10 +232,14 @@ SAYT may have a global listening/preview player inspired by Mochy's persistent m
 - Provider capabilities and rights must be checked before a track is allowed into a deck, recording route, cache or export workflow.
 - Switching screens must not silently alter deck playback or transport.
 - The UI must clearly indicate whether the user is previewing a song or performing it in a deck.
+- The global player is hidden in DJ and Studio and is not built, wired or exposed in the first UI slice. Before implementation, an ADR must define output routing and isolation, behaviour while decks are playing, cue-bus availability, device selection, decode/resource budgets, hotkey ownership and failure behaviour. Until a cue/preview bus exists, preview audio must not reach the master output.
+- The global player is hidden in DJ and Studio and is not built, wired or exposed in the first UI slice. Before implementation, an ADR must define output routing and isolation, behaviour while decks are playing, cue-bus availability, device selection, decode/resource budgets, hotkey ownership and failure behaviour. Until a cue/preview bus exists, preview audio must not reach the master output.
 
 ## 5. Screen and experience guidance
 
 ### 5.1 Home — welcoming, useful and content-led
+
+**Status: deferred; not in the first UI slice.** The following remains the product direction for a later approved slice.
 
 Follow Mochy's Home pattern closely:
 
@@ -242,12 +255,14 @@ Do not hardcode fake recommendation shelves or sample tracks. When data is missi
 
 ### 5.2 Search / Discover — fast, clear and unified
 
+**Status: deferred; not in the first UI slice.** The following remains the product direction for a later approved slice.
+
 Learn from Mochy's search experience:
 
 - search is discoverable and easy to open from anywhere;
 - an initial state can show useful categories, genres, moods or recent searches when supported by real data;
 - suggestions should appear quickly and be keyboard navigable;
-- after query entry, expose clear type filters such as All, Local, Songs, Albums, Artists, Playlists and Videos only where the relevant provider can really return those categories;
+- after query entry, expose clear type filters such as All, Local, Songs, Albums, Artists and Playlists only where implemented providers can really return those categories. Exclude Videos under the current provider rules;
 - local library results should be available without network access;
 - distinguish source/provider, local availability, account requirements and capabilities;
 - preserve query/filter state when appropriate;
@@ -258,6 +273,8 @@ Learn from Mochy's search experience:
 ### 5.3 Library — the user's music, not a fake catalogue
 
 The Library should feel like a comfortable, well-organised personal collection, not a database admin page.
+
+Library browse is the default landing. Preserve the existing dense Screen 02 manager as a separate “Manage” view; this direction does not replace or remove its reconciliation and management workflows.
 
 Use content-specific filters and views for:
 
@@ -274,6 +291,8 @@ Use well-composed artwork tiles for playlists/collections and an efficient, read
 
 ### 5.4 Now Playing — immersive and emotionally engaging
 
+**Status: deferred; not in the first UI slice. Lyrics additionally require an identified source and licence before design or implementation.**
+
 Borrow Mochy's strongest player principles:
 
 - an immersive player surface with large genuine artwork or relevant media visual;
@@ -289,6 +308,8 @@ Borrow Mochy's strongest player principles:
 Keep the full player focused. Do not add DJ-only controls to the global player. Do not show fake format labels, fake waveforms, fake lyrics or a progress bar disconnected from actual playback position.
 
 ### 5.5 Mini-player / persistent playback dock
+
+**Status: deferred; not in the first UI slice.** It remains a later product direction and is hidden in DJ and Studio pending the routing ADR and cue/preview-bus safety gate in §4.3.
 
 The compact player should remain available across Home, Search and Library when a global preview/listening session exists. It should show only the essential information and actions. It should not consume excessive vertical space or cover content. It should support open full player, play/pause, skip when supported and a truthful current state.
 
@@ -421,10 +442,11 @@ Keyboard and pointer interaction must both be first-class on desktop. Drag-only 
 ### Phase A — collect actual references
 
 - Obtain the original Stitch ZIP and verify its recorded SHA-256.
-- Capture the current SAYT Tauri application at canonical viewports using real app runtime.
-- Capture Home, Search/Discover, Library, global player, Screen 01, Screen 02 and Screen 04 where available.
+- Use only permitted Mochy references: the official website and wiki, official public product images, and recordings supplied by the founder. Record URL, access date and observation. Do not access source repositories.
+- After the founder releases design evidence work, capture the current SAYT Tauri application at canonical viewports using real app runtime.
+- Capture implemented SAYT surfaces and states. Deferred Home, Search/Discover and global-player surfaces are not required evidence for the first slice.
 - Record app commit SHA, build identity, OS, DPI/scaling, viewport, data fixture/real library status and capture timestamp.
-- Obtain current public Mochy desktop/phone reference images and record URLs/date; do not rely on stale cached images.
+- Obtain permitted current public Mochy reference images and record URLs/date; do not rely on stale cached images.
 
 ### Phase B — audit without implementing
 
@@ -442,9 +464,9 @@ Create a structured comparison matrix for each relevant SAYT surface:
 - empty/loading/error/offline states;
 - accessibility and responsive behaviour.
 
-Score each category 1–5 and attach evidence. Scores are review aids, not a substitute for owner judgement. Mark observations as Fact, Inference or Unknown.
+Attach evidence and mark observations as Fact, Inference or Unknown. Claude scores design fidelity from Codex-supplied evidence; Codex supplies measurements and does not score its own implementation.
 
-Claude should perform the independent design review from the captures and source references. Codex must prepare the evidence bundle and implement; Codex must not be the only judge of its own fidelity. ChatGPT can reconcile Claude's findings and the owner decision.
+Claude performs the independent design review from the released captures and permitted reference sources. Codex prepares evidence and implements; the founder decides which findings become requirements.
 
 ### Phase C — establish a canonical SAYT design system
 
@@ -452,21 +474,23 @@ Create or update:
 
 - `docs/DESIGN_SYSTEM.md` — canonical tokens, type, spacing, surfaces, iconography, responsive breakpoints, motion and accessibility;
 - `docs/DESIGN_IMPLEMENTATION_MAP.md` — every page/component and its reference/state/implementation;
-- `docs/DESIGN_AUDIT_MOCHY.md` — observed reference patterns, comparison, gap scores and approved deviations;
+- `docs/DESIGN_AUDIT_EVIDENCE.md` — Codex's factual capture inventory and measurements only; `docs/DESIGN_AUDIT_MOCHY.md` is Claude's report as adopted by the founder;
 - `docs/DECISION_REGISTER.md` — owner choices such as palette mapping, window chrome and nav labels.
 
 Do not use conflicting CSS constants as an informal source of truth.
 
 ### Phase D — rebuild a design vertical slice
 
-Recommended order:
+The first slice is limited to the following after the founder releases Package 2:
 
-1. App shell, navigation rail, header, overlay/menu system and global player dock.
-2. Home hero and shelves using actual data/empty states.
-3. Search and library browsing flow end-to-end.
-4. Full player and transition from mini-player.
-5. Settings shell and Appearance & Customisation.
-6. Apply the shared design system to DJ/Studio specialist surfaces while preserving their functional layout.
+- design-token layer, motion tokens after profiling, and accessibility baseline;
+- `AppShell`, navigation rail, workspace header, consistent overlay/menu primitives, native Windows window chrome, and truthful platform labels/shortcut glyphs;
+- Library browse using real data while preserving the existing dense Manage view;
+- Settings shell with search and categories hosting existing settings;
+- truthful empty, loading, error and disabled-with-reason states;
+- DJ workspace hosted inside the shell without changing its Stitch composition. Any chrome reduction is a logged deviation requiring approval.
+
+Home, Search/Discover, mini-player, immersive player, lyrics, artwork-derived ambient backgrounds, provider-driven content, Studio shell redesign beyond inheriting the shell, and unapproved accent customisation are deferred from this first slice. Do not expose a global player in DJ or Studio before the routing ADR and cue/preview-bus safety gate in §4.3.
 
 Do not replace all screens at once. One vertical slice must be implemented, tested, captured and independently reviewed before applying the pattern broadly.
 
@@ -507,15 +531,15 @@ A visual/interaction reference does not grant SAYT music catalogue, source, cach
 
 ## 13. Required deliverables from Codex before major UI implementation
 
-Codex must produce and update these records after inspecting the live repository:
+After the founder releases design evidence work, Codex produces and updates these records from the live repository and permitted references:
 
-1. `docs/MOCHY_REFERENCE_RESEARCH.md` — current observed product/desktop patterns, URLs, date, screenshots and source provenance.
-2. `docs/DESIGN_AUDIT_MOCHY.md` — comparison of current SAYT Tauri UI against Mochy UX qualities and Stitch requirements.
+1. `docs/MOCHY_REFERENCE_RESEARCH.md` — observations from permitted sources only, with URLs, access date and provenance; no source-code inspection.
+2. `docs/DESIGN_AUDIT_EVIDENCE.md` — Codex's factual capture inventory and measurements only. `docs/DESIGN_AUDIT_MOCHY.md` is Claude's independently scored report as adopted by the founder.
 3. `docs/DESIGN_SYSTEM.md` — one canonical SAYT theme and component language.
 4. `docs/DESIGN_IMPLEMENTATION_MAP.md` — page-to-component-to-domain behaviour/state matrix.
 5. `docs/PROJECT_STATUS.md` and `docs/VERIFICATION_EVIDENCE.md` — exact evidence, capture bundle and remaining work.
 
-Codex must attach a screenshot bundle (or committed evidence paths) for Claude to inspect. Claude should return a severity-ranked design gap report and proposed changes. Only after the owner accepts the design direction should Codex implement the larger UI remediation.
+Codex attaches a screenshot bundle (or committed evidence paths) for Claude after the founder releases Package 1. Claude returns a severity-ranked design gap report and proposed changes. The founder decides whether to accept the findings. Only after Claude's independent audit and founder acceptance may Codex implement Package 2.
 
 ## 14. Acceptance criteria — what “Mochy-level SAYT” means
 
@@ -542,9 +566,9 @@ A SAYT release candidate meets this design direction only when:
 >
 > Do not interpret this as a superficial recolour, a generic dashboard redesign or permission to copy Mochy's source/assets. Mochy is the primary UX/polish reference; Stitch is the specialist DJ/Studio composition reference; SAYT owns its brand and semantics. Preserve the clear distinction between global preview/listening playback and DJ deck playback.
 >
-> First inspect the live repo, current runtime, original Stitch PNGs and actual public Mochy references. Capture the current Tauri UI at exact viewports and produce a screenshot evidence bundle. Do not ask the owner to repeat provided information; do not invent reference screenshots if unavailable. Produce `docs/MOCHY_REFERENCE_RESEARCH.md`, `docs/DESIGN_AUDIT_MOCHY.md`, `docs/DESIGN_SYSTEM.md` and an updated implementation map. Claude is the independent reviewer of the capture bundle; you are not the sole judge of your own visual translation.
+> Follow the package gates in the master guide §29. Do not begin design evidence work until Priorities 0–3 have been reported and the founder releases Package 1. Use only the official Mochy website/wiki, official public product images and founder-supplied recordings; do not read or inspect Mochy source repositories. Codex records factual measurements and prepares actual Tauri captures at exact viewports. Claude independently scores the released evidence bundle; the founder decides which findings become requirements.
 >
-> After the evidence audit, prioritise P0/P1 UX and design mismatches. Implement one vertical slice (shell + Home/Search/Library/player flow) completely with real data and states, run UI/runtime/accessibility/performance checks, capture the actual Tauri app, and prepare it for Claude/owner review. Continue into specialist DJ/Studio surfaces using the same system without flattening their hardware workflow. Keep all current audio/CI/Screen 04 acceptance gates and owner-approved sequencing in force. No `main` merge, no destructive Git actions, no unapproved architecture or licence changes.
+> Package 2 begins only after Claude's independent audit and founder acceptance. Its first slice is limited to the approved design-token layer, motion tokens after profiling, accessibility baseline, `AppShell` and shell primitives, Library browse with the existing Manage view preserved, a Settings shell around existing settings, truthful states, and the DJ workspace hosted without changing its Stitch composition. Native Windows window chrome is a working default. Home, Search/Discover, global player/mini-player, lyrics, artwork-derived ambient backgrounds, provider-driven content, Studio shell redesign beyond inheriting the shell, and unapproved accent customisation are deferred. Do not expose a global player in DJ or Studio before the routing ADR and cue/preview-bus safety gate. Keep audio/CI/Screen 04 acceptance gates and owner-approved sequencing in force. No main merge, no destructive Git actions, no unapproved architecture or licence changes.
 
 ## 16. Reference links and evidence notes
 
@@ -557,7 +581,11 @@ A SAYT release candidate meets this design direction only when:
 - Flagship player image: <https://mochy.fun/assets/img/app-flagship.webp>.
 - Turntable player image: <https://mochy.fun/assets/img/app-turntable.webp>.
 
+The Android and Desktop source-repository URLs above are retained for historical provenance only. Implementers must not access or inspect them; see §12 and the master guide §35.6.
+
 **Research notes (12 December 2026):** the official site describes Mochy Desktop as alpha; the Desktop README also identifies it as alpha and states development is paused until version 11 of the main app. The official wiki describes primary navigation, Home shelves, Search, Library filters, mini/full player, styles, lyrics and settings. The public desktop source demonstrates a desktop rail/content/right-pane strategy, hero/shelf home, search suggestions and filters, library filters and immersive player/settings shells. These are reference observations, not assertions that Mochy is production-ready or that its implementations should be reused.
+
+**1.0.1 — 17 December 2026.** Applied Governance Amendment v2.1.1. Added the information-architecture map and first-slice gates; marked Home, Search, player, lyrics and ambient treatments deferred; retained Library Manager as “Manage”; excluded Videos; assigned scoring to Claude and factual evidence to Codex; formalised clean-room limits and native Windows chrome as a working default. The v1.0.0 baseline remains preserved in Git history. No long-range product scope was removed.
 
 ---
 

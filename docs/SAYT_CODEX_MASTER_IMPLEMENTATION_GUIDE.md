@@ -3,7 +3,7 @@
 **Document type:** Persistent Codex Goal / Product Engineering Master Specification  
 **Product:** SAYT — Open Music Creation & Performance Platform  
 **Owner:** SAYT project owner  
-**Specification version:** 2.1.0 (v1.1 foundation plus v2 continuation and founder-approved Mochy UX direction)  
+**Specification version:** 2.1.1 (v1.1 foundation plus v2 continuation, founder-approved Mochy UX direction, and governance amendment)
 **Foundation baseline:** 26 November 2026; **v2 continuation:** 12 December 2026  
 **Execution model:** One long-running Codex-owned implementation goal, milestone-gated and sequential. Codex is the sole active implementation owner; prior Gemini/Antigravity work is historical input to audit and integrate, not a parallel workstream. This is not a request to produce one enormous unreviewed commit.
 
@@ -87,14 +87,25 @@ Do not wait in repeated status loops. Do not claim that work is running in the b
 
 Use this order of authority:
 
-1. Explicit current founder decision in the conversation or a signed-off product decision.
+1. Explicit current founder decision or signed-off product decision.
 2. Accepted ADRs and current `AGENTS.md` engineering constraints.
-3. Current verified product requirements and architecture.
-4. The latest founder-approved Stitch design archive for the exact screens it contains.
-5. The product vision and milestones in this goal.
-6. Agent interpretation, generated prototype code or assumptions.
+3. Approved SAYT brand identity and functional semantics. Until canonical tokens are reconciled and founder-approved, existing values remain provisional.
+4. Current verified product requirements and architecture.
+5. Reference authority by surface category. This is a partition, not a ranking: a source is authoritative only for the surfaces it governs.
 
-If two authoritative sources conflict, do not silently choose whichever is easiest to code. Record the conflict, propose a resolution and request owner approval if it changes product behaviour, data ownership, licensing, privacy, provider access, persistence or core architecture.
+| Surface category                                                                                                                                                                                 | Authoritative reference                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| App shell, navigation, header, menus/overlays, Home, Search/Discover, Library browsing, Music Hub browsing, Settings structure, appearance customisation structure, global player, motion/finish | Mochy UX as a behavioural and quality reference, implemented clean-room in SAYT's brand                                   |
+| Specialist DJ workspaces: Deck/waveform/mixer composition (01), Track Preparation (04), Effects Rack (07A), Sampler (07B)                                                                        | Stitch PNG and `DESIGN.md`                                                                                                |
+| Studio workspaces: Arrangement (08A), Mixer console (08B), Piano Roll (08C), Clip Launcher (08D-A), Step Sequencer (08D-B)                                                                       | Stitch PNG and `DESIGN.md`                                                                                                |
+| Dense library management (02, the “Manage” view), Bridge reconciliation/resolver (03), Audio device matrix (05)                                                                                  | Stitch PNG for content and density, hosted inside the Mochy-led shell                                                     |
+| Appearance customisation (06)                                                                                                                                                                    | Structure and preview behaviour: Mochy. Controls and semantics: Stitch. Deck A/B identity roles remain fixed (see §35.7). |
+| Brand: name, logo, palette semantics, typography roles, iconography, copy                                                                                                                        | SAYT                                                                                                                      |
+
+6. The product vision and milestones.
+7. Exported HTML, current implementation, generated prototypes and agent assumptions.
+
+If two authoritative sources conflict, do not silently choose whichever is easiest to code. Record the conflict, propose a resolution, and request founder approval if it changes product behaviour, navigation, deck identity, data ownership, licensing, privacy, provider access, persistence, accessibility or audio behaviour.
 
 ### 2.2 Supplied Stitch archive — exact inventory
 
@@ -110,21 +121,21 @@ The inspected archive contains 43 ZIP entries and 13 screen folders, each with `
 
 The screen inventory is:
 
-| ID | Screen folder | Product screen |
-|---|---|---|
-| 01 | `sayt_dj_live_performance_workspace` | SAYT DJ Live Performance Workspace |
-| 02 | `sayt_music_library_manager` | Music Library Manager |
-| 03 | `sayt_playlist_collection_bridge` | Playlist & Collection Bridge |
-| 04 | `sayt_track_preparation_analysis` | Track Preparation & Analysis |
-| 05 | `sayt_audio_device_settings` | Audio & Device Settings |
-| 06 | `sayt_appearance_customisation` | Appearance & Customisation |
-| 07A | `sayt_performance_effects_rack` | Performance Effects Rack |
-| 07B | `sayt_sampler_remix_performance` | Sampler & Remix Performance |
-| 08A | `sayt_studio_arrangement_daw_workspace` | Studio Arrangement / DAW Workspace |
-| 08B | `sayt_studio_professional_mixing_console` | Studio Professional Mixing Console |
-| 08C | `sayt_studio_piano_roll_midi_editor` | Studio Piano Roll & MIDI Editor |
-| 08D-A | `sayt_studio_clip_launcher` | Studio Clip Launcher |
-| 08D-B | `sayt_studio_step_sequencer` | Studio Step Sequencer |
+| ID    | Screen folder                             | Product screen                     |
+| ----- | ----------------------------------------- | ---------------------------------- |
+| 01    | `sayt_dj_live_performance_workspace`      | SAYT DJ Live Performance Workspace |
+| 02    | `sayt_music_library_manager`              | Music Library Manager              |
+| 03    | `sayt_playlist_collection_bridge`         | Playlist & Collection Bridge       |
+| 04    | `sayt_track_preparation_analysis`         | Track Preparation & Analysis       |
+| 05    | `sayt_audio_device_settings`              | Audio & Device Settings            |
+| 06    | `sayt_appearance_customisation`           | Appearance & Customisation         |
+| 07A   | `sayt_performance_effects_rack`           | Performance Effects Rack           |
+| 07B   | `sayt_sampler_remix_performance`          | Sampler & Remix Performance        |
+| 08A   | `sayt_studio_arrangement_daw_workspace`   | Studio Arrangement / DAW Workspace |
+| 08B   | `sayt_studio_professional_mixing_console` | Studio Professional Mixing Console |
+| 08C   | `sayt_studio_piano_roll_midi_editor`      | Studio Piano Roll & MIDI Editor    |
+| 08D-A | `sayt_studio_clip_launcher`               | Studio Clip Launcher               |
+| 08D-B | `sayt_studio_step_sequencer`              | Studio Step Sequencer              |
 
 The archive also contains:
 
@@ -292,21 +303,21 @@ Reported implementation includes the versioned Stitch archive, shared shell, DJ 
 
 Codex performed a runtime verification pass on a clean checkout of `feat/stitch-m1-dj-workspace` at `1c84ad1`. It read `AGENTS.md`, M1 requirements/report/architecture and the Rust-engine ADR. No source change was made because no source defect was reproduced; the checkout remained clean at the same SHA.
 
-| Area | Reported status | Exact evidence / limitation |
-|---|---|---|
-| Tauri desktop launch | PASS | `corepack pnpm desktop dev` built and launched without a crash. DJ workspace rendered in a maximized window at 1920 × 1032. A nonfatal Cargo bin/lib PDB filename-collision warning appeared. |
-| Engine snapshot | PASS | Live app displayed “Engine snapshot connected” with two empty decks. |
-| Native file picker | BLOCKED | No successful picker result observed. Fixture directory `%TEMP%\SAYT-Audio-Fixtures` was absent; UI helper also detected concurrent user input and blocked further interaction. |
-| Deck A / Deck B load | BLOCKED | `deck_a_440hz.wav` and `deck_b_880hz.wav` were unavailable, so neither load was verified. |
-| Tauri IPC command integration | BLOCKED | Source wiring exists, but commands were not exercised through live Tauri IPC. Frontend component tests mock `invoke`. |
-| Independent transport | BLOCKED | No tracks were loaded; transport was not exercised in the live app. |
-| Mixer controls | BLOCKED | Gain, EQ, master and crossfader were not exercised through the live app. |
-| Output device | PARTIAL / BLOCKED | System-default output label was visible; the concrete enumerated device and device switching were not confirmed. |
-| Responsive layouts | BLOCKED | One 1920 × 1032 maximized view looked unclipped. Exact 1920 × 1080, 1440 × 900 and 1280 × 800 views were not inspected. |
-| Automated checks | PASS | Rust format/check/Clippy and 16 Rust tests passed. Pinned Node `24.22.3`/pnpm `12.23.0` install, frontend format, lint, typecheck, 20 tests and build passed. |
-| Physical audible output | NOT RUN | No claim of real audible playback. |
-| Device recovery | NOT RUN | No disconnect/recovery scenario exercised. |
-| Shutdown during playback | NOT RUN | No loaded/playing track existed. Dev session was stopped with Ctrl+C after inspection. |
+| Area                          | Reported status   | Exact evidence / limitation                                                                                                                                                                   |
+| ----------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tauri desktop launch          | PASS              | `corepack pnpm desktop dev` built and launched without a crash. DJ workspace rendered in a maximized window at 1920 × 1032. A nonfatal Cargo bin/lib PDB filename-collision warning appeared. |
+| Engine snapshot               | PASS              | Live app displayed “Engine snapshot connected” with two empty decks.                                                                                                                          |
+| Native file picker            | BLOCKED           | No successful picker result observed. Fixture directory `%TEMP%\SAYT-Audio-Fixtures` was absent; UI helper also detected concurrent user input and blocked further interaction.               |
+| Deck A / Deck B load          | BLOCKED           | `deck_a_440hz.wav` and `deck_b_880hz.wav` were unavailable, so neither load was verified.                                                                                                     |
+| Tauri IPC command integration | BLOCKED           | Source wiring exists, but commands were not exercised through live Tauri IPC. Frontend component tests mock `invoke`.                                                                         |
+| Independent transport         | BLOCKED           | No tracks were loaded; transport was not exercised in the live app.                                                                                                                           |
+| Mixer controls                | BLOCKED           | Gain, EQ, master and crossfader were not exercised through the live app.                                                                                                                      |
+| Output device                 | PARTIAL / BLOCKED | System-default output label was visible; the concrete enumerated device and device switching were not confirmed.                                                                              |
+| Responsive layouts            | BLOCKED           | One 1920 × 1032 maximized view looked unclipped. Exact 1920 × 1080, 1440 × 900 and 1280 × 800 views were not inspected.                                                                       |
+| Automated checks              | PASS              | Rust format/check/Clippy and 16 Rust tests passed. Pinned Node `24.22.3`/pnpm `12.23.0` install, frontend format, lint, typecheck, 20 tests and build passed.                                 |
+| Physical audible output       | NOT RUN           | No claim of real audible playback.                                                                                                                                                            |
+| Device recovery               | NOT RUN           | No disconnect/recovery scenario exercised.                                                                                                                                                    |
+| Shutdown during playback      | NOT RUN           | No loaded/playing track existed. Dev session was stopped with Ctrl+C after inspection.                                                                                                        |
 
 **Next runtime attempt:** Codex must create the fixtures using the reviewed audio-validation toolkit after integrating it into the canonical checkout, then repeat native picker and Tauri IPC testing while the desktop window is not being concurrently manipulated by the owner or another tool. The owner must participate in physical listening/device tests; automation or a screenshot cannot substitute for that evidence.
 
@@ -335,7 +346,9 @@ Never repeat a historical baseline smoke test as evidence from a later build. Li
 
 ---
 
-## 5. Required Visual System — Implement the Stitch Reference Faithfully
+## 5. Required Visual System for Specialist Workspaces — Implement the Stitch Reference Faithfully
+
+This section governs surfaces assigned to Stitch in §2.1. The global shell, Library browsing, Settings and related surfaces are governed by §35 and the Mochy direction document.
 
 The screen references are dense, hardware-inspired dark workspaces. Do not simplify them into generic dashboard cards or a standard admin panel. Preserve the visual hierarchy, density, chassis language, controls and layout proportions visible in the screenshots.
 
@@ -343,19 +356,19 @@ The screen references are dense, hardware-inspired dark workspaces. Do not simpl
 
 Core surfaces and deck signals in the supplied `DESIGN.md`:
 
-| Token | Reference value | Role |
-|---|---|---|
-| Canvas | `#08090B` | Window frame, outer margins, deep background |
-| Primary surface | `#111318` | Rack body, main panels, deck chassis |
-| Secondary surface | `#191D23` | Channel strips, browser panels, waveform beds |
-| Elevated surface | `#242830` | Knobs, active bays, popovers, hover wells |
-| Primary text | `#F5F6F2` | Essential labels and values |
-| Secondary text | `#A7ADB5` | Metadata and supporting labels |
-| Muted text | `#747C86` | Inactive and low-priority information |
-| Deck A / Signal Lime | `#C7F36B` | Deck A, primary transport, active cue/loop states |
-| Deck B / Ice Cyan | `#38BDF8` | Deck B, secondary stream, modulation/high frequency accents |
-| Hot coral | `#F43F5E` | Hot cues, clipping and critical states |
-| Warning amber | `#FB923C` | Cue and warning states |
+| Token                | Reference value | Role                                                        |
+| -------------------- | --------------- | ----------------------------------------------------------- |
+| Canvas               | `#08090B`       | Window frame, outer margins, deep background                |
+| Primary surface      | `#111318`       | Rack body, main panels, deck chassis                        |
+| Secondary surface    | `#191D23`       | Channel strips, browser panels, waveform beds               |
+| Elevated surface     | `#242830`       | Knobs, active bays, popovers, hover wells                   |
+| Primary text         | `#F5F6F2`       | Essential labels and values                                 |
+| Secondary text       | `#A7ADB5`       | Metadata and supporting labels                              |
+| Muted text           | `#747C86`       | Inactive and low-priority information                       |
+| Deck A / Signal Lime | `#C7F36B`       | Deck A, primary transport, active cue/loop states           |
+| Deck B / Ice Cyan    | `#38BDF8`       | Deck B, secondary stream, modulation/high frequency accents |
+| Hot coral            | `#F43F5E`       | Hot cues, clipping and critical states                      |
+| Warning amber        | `#FB923C`       | Cue and warning states                                      |
 
 The archive also lists surface tones such as `#0C0E13`, `#1A1B21`, `#1E2025`, `#282A2F`, `#33353A`, and a lime container `#C6F26A` with surface tint `#ABD551`. Use semantic aliases where these tones are visually needed.
 
@@ -372,18 +385,18 @@ Implement the following roles as close to the archive as legally possible:
 
 Reference styles:
 
-| Style | Font | Size | Weight | Line height | Letter spacing |
-|---|---|---:|---:|---:|---:|
-| headline-xl | Space Grotesk | 28 px | 700 | 34 px | -0.02em |
-| headline-lg | Space Grotesk | 22 px | 600 | 28 px | -0.01em |
-| headline-md | Space Grotesk | 16 px | 600 | 22 px | normal |
-| body-lg | Inter | 14 px | 400 | 20 px | normal |
-| body-md | Inter | 12 px | 400 | 16 px | normal |
-| body-sm | Inter | 11 px | 400 | 14 px | normal |
-| telemetry-lg | JetBrains Mono | 20 px | 700 | 24 px | -0.03em |
-| telemetry-md | JetBrains Mono | 13 px | 600 | 16 px | -0.01em |
-| telemetry-sm | JetBrains Mono | 10 px | 500 | 12 px | 0.02em |
-| hardware label | Space Grotesk | 9 px | 700 | 10 px | 0.08em |
+| Style          | Font           |  Size | Weight | Line height | Letter spacing |
+| -------------- | -------------- | ----: | -----: | ----------: | -------------: |
+| headline-xl    | Space Grotesk  | 28 px |    700 |       34 px |        -0.02em |
+| headline-lg    | Space Grotesk  | 22 px |    600 |       28 px |        -0.01em |
+| headline-md    | Space Grotesk  | 16 px |    600 |       22 px |         normal |
+| body-lg        | Inter          | 14 px |    400 |       20 px |         normal |
+| body-md        | Inter          | 12 px |    400 |       16 px |         normal |
+| body-sm        | Inter          | 11 px |    400 |       14 px |         normal |
+| telemetry-lg   | JetBrains Mono | 20 px |    700 |       24 px |        -0.03em |
+| telemetry-md   | JetBrains Mono | 13 px |    600 |       16 px |        -0.01em |
+| telemetry-sm   | JetBrains Mono | 10 px |    500 |       12 px |         0.02em |
+| hardware label | Space Grotesk  |  9 px |    700 |       10 px |         0.08em |
 
 Provide reliable font fallbacks, correct weights, font-display behaviour and no layout shift. Keep dynamic telemetry monospaced and tabular.
 
@@ -403,15 +416,15 @@ Provide reliable font fallbacks, correct weights, font-display behaviour and no 
 
 ### 5.4 Chassis, shapes and elevation
 
-Use the reference's machined hardware language:
+Use the reference's machined hardware language for hardware controls and specialist surfaces:
 
-- Standard modules: compact 4 px corner radius.
+- Standard specialist modules: compact radius of approximately 4 px.
 - Small control surfaces: 2–6 px radii as appropriate.
 - Performance pads: 4 px chamfered corners and inset perimeter.
 - Rotary knobs: circular, with a 270-degree indicator arc, high-contrast pointer, centre detent and numerical readout.
 - Faders: 6 px recessed track and tactile cap approximately 20 × 12 px.
 - Distinct recessed/elevated surfaces, fine hairline borders and inset shadows.
-- Avoid excessive rounded cards, oversized soft shadows and consumer dashboard styling.
+- Avoid excessive rounded cards, oversized soft shadows and consumer dashboard styling on specialist surfaces. Media tiles and global-shell surfaces may use larger radii defined in the approved `docs/DESIGN_SYSTEM.md`; there is no single global radius.
 - Active cue/sync/loop indicators use a restrained directional glow; inactive states remain readable.
 
 Elevation references:
@@ -446,6 +459,8 @@ Motion rules:
 - Respect `prefers-reduced-motion`, provide a reduced-motion setting and avoid flashing patterns that create accessibility risks.
 - Use motion tokens and document durations/easing. Keep fader/mixer controls responsive; no long easing that makes a value lag behind the user's hand.
 - Profile waveform, spectrum and meters on actual target hardware before adding expensive rendering effects.
+
+Global-shell motion tokens (durations and easing) are defined only after profiling on target hardware and must honour reduced motion.
 
 ### 5.6 Accessibility and usability
 
@@ -489,6 +504,7 @@ Required UI and behaviour:
 - Clear busy/error/retry states for file load, decode, device and command failures.
 
 Acceptance:
+
 - Load two different user-selected audio files.
 - Hear both simultaneously on real output hardware.
 - Prove independent transport and seek.
@@ -517,6 +533,7 @@ Required UI and behaviour:
 - Library indexing must not block the audio callback or UI thread.
 
 Acceptance:
+
 - Import a real user folder, restart SAYT and confirm persisted tracks/collections.
 - Search, sort, filter, inspect and load actual tracks.
 - Test missing/renamed/deleted files, unsupported types, permission errors and interrupted scans.
@@ -541,6 +558,7 @@ Required UI and behaviour:
 - Never download/unwrap protected streaming audio, extract private stream URLs, bypass DRM or promise local playback rights from metadata access alone.
 
 Acceptance:
+
 - Complete at least one real authorised provider flow end to end before marking that provider supported.
 - Test revoked access, expired credentials, duplicate candidates, no match, ambiguous match, partial import, rate limits and retry.
 - Preserve a clean local-only workflow when no provider is connected.
@@ -563,6 +581,7 @@ Required UI and behaviour:
 - Re-analysis should preserve user edits or explain conflicts; never silently overwrite manual cues/grid adjustments.
 
 Acceptance:
+
 - Analyse different real tracks with varied genres and tempos.
 - Verify BPM/beatgrid accuracy against measurable references; record confidence and known error bounds.
 - Test edit/undo/save/reopen, file relinking and analysis cancellation.
@@ -588,6 +607,7 @@ Required UI and behaviour:
 - Real device refresh and retry.
 
 Acceptance:
+
 - Verify device list and output on Windows, macOS and Linux.
 - Test unsupported settings and failed switches.
 - Disconnect/reconnect devices where safe, with evidence that the application does not crash or falsely report recovery.
@@ -611,6 +631,7 @@ Required UI and behaviour:
 - Theme migration across releases and fallback to a safe default if a saved theme is invalid.
 
 Acceptance:
+
 - Change settings, navigate away, restart and confirm persistence.
 - Export/import across profiles; test malformed/old theme files.
 - Check contrast, keyboard operation and reduced-motion behaviour.
@@ -632,6 +653,7 @@ Required UI and behaviour:
 - CPU cost, clipping, latency and overload telemetry must be real.
 
 Acceptance:
+
 - Unit/frequency-response tests per DSP module.
 - Real audio loopback/physical listening tests for each effect and bypass state.
 - Worst-case callback-load and dropout tests with all supported effects active.
@@ -654,6 +676,7 @@ Required UI and behaviour:
 - Resource limits, voice stealing policy, sample memory budgets and deterministic release behaviour.
 
 Acceptance:
+
 - Verify every pad, trigger mode, quantise state, kill-all and preset persistence.
 - Test high polyphony, resource exhaustion, malformed samples and stop/shutdown.
 - Measure timing/jitter and callback load; do not claim low latency without measurement.
@@ -676,6 +699,7 @@ Required UI and behaviour:
 - Undo/redo across project edits, autosave, crash recovery and versioned project schema.
 
 Acceptance:
+
 - Create a project, add real tracks/clips, edit, save, close, reopen and recover.
 - Export and independently inspect rendered output.
 - Verify timing, clip edges, crossfades, warp behaviour and undo/redo.
@@ -696,6 +720,7 @@ Required UI and behaviour:
 - CPU/load handling and deterministic graph changes without unsafe callback allocation or locks.
 
 Acceptance:
+
 - Verify routing with controlled signal fixtures and loopback.
 - Verify EQ response, sends, mute/solo, mono/dim, bus/master gain and automation playback.
 - Test project reopen and missing-route/plugin error recovery.
@@ -717,6 +742,7 @@ Required UI and behaviour:
 - Playback must drive an actual instrument/synth/plugin or permitted external MIDI endpoint. Do not render sound from a visual-only note grid.
 
 Acceptance:
+
 - Create and edit notes, save/reopen, export MIDI and independently inspect the file.
 - Verify timing and controller events through a real instrument or MIDI endpoint.
 
@@ -737,6 +763,7 @@ Required UI and behaviour:
 - Clip colours may aid recognition but cannot substitute for accessible labels/status.
 
 Acceptance:
+
 - Launch/stop clips at quantised boundaries against actual project clock.
 - Verify scene launch, individual clip stop, loop/toggle/gate behaviour, persistence and stop-all safety.
 
@@ -756,6 +783,7 @@ Required UI and behaviour:
 - Pattern and lane persistence in the project.
 
 Acceptance:
+
 - Verify generated patterns and all edit functions, save/reopen and export.
 - Compare scheduled timing against reference ticks/loopback and test jitter under load.
 
@@ -1266,23 +1294,23 @@ The owner has explicitly chosen to carry all SAYT implementation through Codex t
 
 Maintain a decision register for at least these items:
 
-| Decision | Current known state | Required action |
-|---|---|---|
-| SAYT project licence | Undecided | Owner must select before adding licence grant or claiming open-source licensing |
-| BlueOak-1.0.0 npm package licence strings | Two dev packages were reported | Review exact packages and licence provenance |
-| Database/persistence technology | No persistent local library in M1 | Propose ADR, review migrations and recovery |
-| `sayt-render` milestone placement | Conflicting M2/M6 notes | Reconcile before implementation |
-| 4-deck DJ mode | Mentioned by design system, not M1 implementation | Confirm product scope and audio graph requirements |
-| Headphone cue/multi-output | Not implemented | Confirm target device/routing scope |
-| Audio backend/device configuration | CPAL current base; platform variations | Confirm supported backend matrix and truthful UI |
-| Bridge providers | Not selected in this specification | Select by official API permissions and user demand |
-| Recording rights/format | Future capability | Define rights, file formats and failure recovery |
-| Plugin formats | UI reference mentions VST3/AU | Review SDK licences, format/platform support and sandbox model |
-| Stage mode | Mode agreed, behaviour not detailed | Approve requirements/design brief |
-| Connect mode | Mode agreed, behaviour not detailed | Clarify purpose and approve security/architecture brief |
-| Onboarding Screen 09 | Not in supplied archive | Await later Stitch design/approval |
-| Video capabilities | Longer-term direction only | Define scope/codec/legal/performance requirements before work |
-| Web/mobile/accounts/cloud | Later expansion; local-first remains mandatory | Approve product requirements and data/privacy model |
+| Decision                                  | Current known state                               | Required action                                                                 |
+| ----------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------- |
+| SAYT project licence                      | Undecided                                         | Owner must select before adding licence grant or claiming open-source licensing |
+| BlueOak-1.0.0 npm package licence strings | Two dev packages were reported                    | Review exact packages and licence provenance                                    |
+| Database/persistence technology           | No persistent local library in M1                 | Propose ADR, review migrations and recovery                                     |
+| `sayt-render` milestone placement         | Conflicting M2/M6 notes                           | Reconcile before implementation                                                 |
+| 4-deck DJ mode                            | Mentioned by design system, not M1 implementation | Confirm product scope and audio graph requirements                              |
+| Headphone cue/multi-output                | Not implemented                                   | Confirm target device/routing scope                                             |
+| Audio backend/device configuration        | CPAL current base; platform variations            | Confirm supported backend matrix and truthful UI                                |
+| Bridge providers                          | Not selected in this specification                | Select by official API permissions and user demand                              |
+| Recording rights/format                   | Future capability                                 | Define rights, file formats and failure recovery                                |
+| Plugin formats                            | UI reference mentions VST3/AU                     | Review SDK licences, format/platform support and sandbox model                  |
+| Stage mode                                | Mode agreed, behaviour not detailed               | Approve requirements/design brief                                               |
+| Connect mode                              | Mode agreed, behaviour not detailed               | Clarify purpose and approve security/architecture brief                         |
+| Onboarding Screen 09                      | Not in supplied archive                           | Await later Stitch design/approval                                              |
+| Video capabilities                        | Longer-term direction only                        | Define scope/codec/legal/performance requirements before work                   |
+| Web/mobile/accounts/cloud                 | Later expansion; local-first remains mandatory    | Approve product requirements and data/privacy model                             |
 
 Do not block unrelated M1/M2 reliability work on decisions that are not yet needed. Do not make irreversible choices on the owner's behalf.
 
@@ -1453,12 +1481,12 @@ The material above is the preserved v1.1 master specification and historical pro
 
 The owner wants a collaboration between ChatGPT, Anthropic Claude and Codex while avoiding parallel implementation and competing branches. The roles are:
 
-| Participant | Authoritative responsibility | Must not do |
-|---|---|---|
-| Founder / owner | Product vision, scope, priority, business decisions, legal/licence approval, final design approval, owner-only hardware acceptance and merge/release approval | Delegate final ownership of product decisions implicitly to an agent |
-| Claude | Independent co-architect, critic, design reviewer, research analyst and requirements challenger; return comprehensive recommendations and implementation-ready Markdown prompts | Mutate the active repository, create competing implementation branches, or assume its recommendations are approved |
-| ChatGPT | Preserve cross-session context, reconcile evidence and decisions, research changing external constraints, challenge assumptions, convert approved direction into coherent deliverables | Claim direct Claude consultation when no Claude response was actually supplied; invent repository or hardware evidence |
-| Codex | Sole active implementation owner: inspect, design, implement, test, document, commit and update PRs in the canonical active checkout | Delegate overlapping implementation to another coding agent/worktree; merge to `main` or release without owner approval |
+| Participant     | Authoritative responsibility                                                                                                                                                           | Must not do                                                                                                             |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Founder / owner | Product vision, scope, priority, business decisions, legal/licence approval, final design approval, owner-only hardware acceptance and merge/release approval                          | Delegate final ownership of product decisions implicitly to an agent                                                    |
+| Claude          | Independent co-architect, critic, design reviewer, research analyst and requirements challenger; return comprehensive recommendations and implementation-ready Markdown prompts        | Mutate the active repository, create competing implementation branches, or assume its recommendations are approved      |
+| ChatGPT         | Preserve cross-session context, reconcile evidence and decisions, research changing external constraints, challenge assumptions, convert approved direction into coherent deliverables | Claim direct Claude consultation when no Claude response was actually supplied; invent repository or hardware evidence  |
+| Codex           | Sole active implementation owner: inspect, design, implement, test, document, commit and update PRs in the canonical active checkout                                                   | Delegate overlapping implementation to another coding agent/worktree; merge to `main` or release without owner approval |
 
 Claude's review can disagree with the master guide. Codex must not implement a Claude proposal automatically if it changes product behaviour, data ownership, architecture, provider rights, privacy, licence posture or scope. Record it as a proposal and obtain owner approval. Routine implementation choices inside accepted requirements remain Codex's responsibility.
 
@@ -1842,7 +1870,7 @@ For each implementation pass:
 
 ### 24.5 Specific design quality rules
 
-- No generic rounded-card dashboard replacement.
+- No generic rounded-card dashboard replacement of specialist workspaces.
 - Preserve the precision hardware language: dense but readable, compact radii, subtle borders, recessed/elevated wells, tactile controls and restrained active-state glow.
 - Preserve the lime Deck A and cyan Deck B identity from the Stitch spec. Reconcile coral and amber token differences in one semantic token map; no ad-hoc duplicate hues.
 - Keep telemetry monospaced/tabular and stable-width. Avoid layout shifts when BPM/time/values change.
@@ -1851,7 +1879,7 @@ For each implementation pass:
 - Responsive design must rearrange the workspace purposefully: collapse/stack controls, drawers, panels, and tool regions without clipping or sacrificing critical transport visibility.
 - Every visible control must have a real action or an accurate disabled/unavailable state with reason.
 - Distinguish design-only placeholders from production-ready controls. Do not ship decorative buttons as if active.
-- Avoid excessive motion, blur, glowing outlines, animation and shadows if they distort the restrained industrial reference.
+- Avoid excessive motion, blur, glow and shadow on specialist workspaces. Global-shell blur is permitted only within the approved performance budget.
 
 ### 24.6 Visual fidelity sign-off
 
@@ -2087,14 +2115,11 @@ In actual Tauri runtime, verify:
 
 Existing BPM correction/grid checks at 1280×832 need not be repeated unless code changes or failures are discovered. Keep physical playback untested in this phrase map pass.
 
-### Priority 4 — Reconcile design implementation quality before more features
+### Priority 4 — Design evidence and independent audit (after Priorities 0–3 have been reported and the founder releases it)
 
-- Use the original Stitch ZIP/PNG/HTML and current runtime captures.
-- Audit Screen 01 and every other implemented screen with a structured reference-vs-runtime scorecard.
-- Identify the largest mismatches in structure, dimensions, density, typography, panel placement, iconography, controls, visual states and responsiveness.
-- Report which deviations come from design interpretation, engineering constraints or missing feature logic.
-- Propose corrections in priority order. Do not wholesale redesign or silently discard implemented functionality.
-- Fix one visual vertical slice end-to-end and capture evidence before moving the pattern across screens.
+- Codex produces an evidence bundle only: reference custody, runtime captures, factual measurements, token-reconciliation inputs, screen-to-destination inventory and clean-room research notes. Codex does not score design fidelity or change UI during this evidence phase.
+- Claude independently audits the bundle and returns a P0–P3 severity-ranked gap report. The founder decides which findings become requirements.
+- Only then does Codex implement one approved vertical slice, capture runtime evidence and return it for independent review before applying the pattern elsewhere.
 
 ### Priority 5 — Continue full product by dependency order
 
@@ -2189,7 +2214,6 @@ These are primary starting points, not a substitute for rechecking the live term
 
 Competitor research should be used to build a capability checklist and understand user expectations, not to clone an interface. For each competitor claim, prefer its current official documentation. Use community reports only as supplementary evidence and label them accordingly.
 
-
 ## 35. Founder-approved Mochy-inspired UI/UX direction (12 December 2026)
 
 The founder has explicitly directed that SAYT's UI/UX should follow Mochy very closely in its premium feel, navigation, content hierarchy, browsing, Library, persistent mini-player, immersive Now Playing, settings/customisation, transitions, layering and interaction polish — but with SAYT's own brand, theme, palette, typography, icons, product semantics and DJ/Studio capabilities. This is a primary product/design decision, not a casual inspiration note.
@@ -2211,12 +2235,58 @@ Public research on 12 December 2026 found that the official Mochy site describes
 
 ### 35.3 Required design workflow
 
-Before broad UI remediation, Codex must obtain the original Stitch ZIP/PNGs, capture current Tauri screenshots, record commit/build/viewport/DPI/source-data facts, create a page-by-page comparison and produce `docs/MOCHY_REFERENCE_RESEARCH.md`, `docs/DESIGN_AUDIT_MOCHY.md`, `docs/DESIGN_SYSTEM.md` and an updated `docs/DESIGN_IMPLEMENTATION_MAP.md`. Claude independently reviews the bundle and returns P0–P3 severity-ranked gaps. Implement one complete vertical slice (shell + Home/Search/Library/global player) before applying the system across the application. Preserve currently required CI and Screen 04 acceptance gates.
+After Priorities 0–3 have been reported and the founder releases design evidence work, Codex prepares an evidence bundle: reference custody, actual Tauri captures, factual measurements, token-reconciliation inputs, screen-to-destination inventory and clean-room research notes. Codex does not score design fidelity or change UI during this phase. Claude independently reviews the bundle and returns P0–P3 severity-ranked gaps; the founder decides which become requirements. `docs/DESIGN_AUDIT_MOCHY.md` is Claude's report as adopted by the founder. Codex may create `docs/DESIGN_AUDIT_EVIDENCE.md` containing factual measurements only. Only after that decision may Codex implement one approved slice, capture runtime evidence and return it for independent review before broader application.
 
-### 35.4 Acceptance
+### 35.4 Information architecture and first-slice scope
+
+| Stitch screen                   | Destination | Entry                                                           |
+| ------------------------------- | ----------- | --------------------------------------------------------------- |
+| 01 DJ Live Performance          | DJ          | Primary destination                                             |
+| 07A Effects Rack, 07B Sampler   | DJ          | Panels or tabs inside DJ                                        |
+| 04 Track Preparation            | Contextual  | Library row or deck “Prepare” action; not a primary destination |
+| 02 Music Library Manager        | Library     | “Manage” view; Library browse is the default landing            |
+| 03 Playlist & Collection Bridge | Library     | Bridge/Import section; deferred to M4                           |
+| 05 Audio & Device Settings      | Settings    | Category within Settings                                        |
+| 06 Appearance & Customisation   | Settings    | Category within Settings                                        |
+| 08A–08D-B Studio                | Studio      | Sub-workspaces when implemented                                 |
+| Home, Search/Discover           | Deferred    | Not in the first slice                                          |
+
+Settings has one consistent entry point in every workspace. Stage and Connect remain absent until defined and implemented. **Proposed default requiring founder confirmation:** omit unimplemented destinations from primary navigation; if shown, disable them with a precise reason.
+
+### 35.5 Global preview player gate
+
+- The global listening/preview player is separate from Deck A/B and must never share deck transport state.
+- It is hidden in DJ and Studio and is not built, wired or exposed in the first slice.
+- Before future implementation, an ADR must define output routing, isolation from the master bus, interaction with playing decks, cue-bus availability, device selection, decode/resource budgets, hotkey ownership and failure behaviour.
+- Until a cue/preview bus exists, preview audio must not reach the master output. The mini-player, immersive player, lyrics and artwork-ambient backgrounds are deferred from the first slice.
+
+### 35.6 Clean-room protocol
+
+1. Permitted inputs: the official Mochy website and wiki, official public product images, and screen recordings supplied by the founder. Record each URL, access date and observation.
+2. Codex must not read, clone, search or quote Mochy's Android or Desktop source code. Historical inspection noted in the companion direction is not repeated by implementers.
+3. Do not copy Mochy source, shaders, icons, logo, illustrations, artwork, microcopy, theme implementations or screenshots into SAYT, its repository, tests or documentation. Link reference images or keep them outside the repository.
+4. Describe behaviours in SAYT's own words; do not transcribe Mochy copy.
+5. Do not imply affiliation, endorsement or compatibility.
+6. This is an engineering control, not legal advice. Matching a distinctive composition or reusing material requires qualified legal review and an explicit founder decision.
+
+### 35.7 First UI slice and explicit deferrals
+
+**In scope for the first slice (Package 2, not yet authorised):**
+
+- Design-token layer (reconciled and founder-approved), motion tokens after profiling, and an accessibility baseline.
+- `AppShell`, navigation rail, workspace header, consistent overlay/menu primitives, native Windows window chrome, and platform-truthful labels and shortcut glyphs.
+- Library browse view (collections/tiles/filters only where real data exists) with the existing dense Manage view preserved.
+- Settings shell with search and categories hosting existing settings content.
+- Truthful empty, loading, error and disabled-with-reason states for the above.
+- DJ workspace hosted inside the new shell without changing its Stitch composition; chrome reduction is a logged deviation requiring approval.
+
+**Deferred (not authorised):** Home, Search/Discover destinations, mini-player, immersive player, lyrics, artwork-derived ambient backgrounds, provider-driven content, Studio shell redesign beyond inheriting the shell, and accent customisation beyond approved presets.
+
+**Fixed semantics:** Deck A and Deck B identity colours remain fixed across every theme (working default). Warning, error/clipping and focus semantics remain distinct. Blur/ambient effects are excluded from dense specialist surfaces (mixer, decks, Studio editors) and require a measured performance budget and a low-performance fallback elsewhere.
+
+### 35.8 Acceptance
 
 SAYT does not meet this direction through a palette change alone. Acceptance requires coherent navigation, real-data Home/Search/Library, clear global player/deck semantics, immersive full player, searchable organised settings, original and accessible theme, consistent and performant motion, truthful empty/loading/offline/error/disabled/success states, specialist DJ/Studio functionality, actual Tauri screenshot comparison and independent Claude/founder review.
-
 
 ## 36. V2.1 change log
 
@@ -2225,3 +2295,9 @@ SAYT does not meet this direction through a palette change alone. Acceptance req
 This update records the founder's explicit decision to make Mochy the primary reference for SAYT's premium UI/UX and interaction quality, expressed through SAYT's own identity. It adds `SAYT_MOCHY_INSPIRED_UI_UX_DESIGN_DIRECTION.md` as a required companion specification, formalises the Mochy/SAYT/Stitch reference hierarchy, separates global preview/listening playback from DJ deck state, requires an independent Claude screenshot audit, and adds clean-room/IP boundaries and page-specific acceptance criteria.
 
 The product vision and technical architecture remain intact. This is a design-direction update, not a reduction or replacement of the DJ, Music Hub, Bridge, Studio, Stage, Connect or future platform scope.
+
+## 37. V2.1.1 governance amendment
+
+**Version 2.1.1 — 17 December 2026**
+
+Applied the founder-approved Governance Amendment v2.1.1 to the authority hierarchy, specialist-workspace visual rules, design-evidence workflow and Mochy direction. Added the information-architecture mapping, global preview-player safety gate, clean-room protocol, first-slice scope and explicit deferrals. No long-range product scope was removed.
