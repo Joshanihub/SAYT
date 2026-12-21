@@ -3,7 +3,7 @@
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-21<br>
-**Version:** 0.2.26
+**Version:** 0.2.27
 
 This maps every screen in the supplied Stitch archive to the current product boundary. The task handoff identifies the designs as founder-approved; that provenance is recorded here without implying that the Stitch prototype or every screen's behavior was independently re-tested. Prototype simulations are reference material, not evidence of working SAYT features. Surface authority follows the master guide §2.1. Hex values below are Stitch references/current implementation facts. Routine token reconciliation is delegated to Codex: sample the original PNGs, record the semantic mapping and runtime evidence, and retain founder final product acceptance. Escalate a material change to accepted SAYT brand meaning. Clean-room Mochy observations and the local source audit are recorded in [`MOCHY_REFERENCE_RESEARCH.md`](MOCHY_REFERENCE_RESEARCH.md) and [`DESIGN_AUDIT_MOCHY.md`](DESIGN_AUDIT_MOCHY.md).
 
@@ -28,7 +28,7 @@ This maps every screen in the supplied Stitch archive to the current product bou
 - **Required backend:** Engine snapshot and device enumeration/selection.
 - **Current source:** `AppShell` in `apps/desktop/src/App.tsx`; CSS in `apps/desktop/src/styles.css`; `AudioService` in `apps/desktop/src-tauri/src/audio_service.rs`.
 - **Current source:** `AppShell` and `SettingsWorkspace` in `apps/desktop/src/App.tsx`; `settingsSearch.ts`; CSS in `apps/desktop/src/styles.css`; audio commands remain in `AudioService`.
-- **Verification:** The redesigned shell and searchable Settings are implemented in source. Local format, lint, typecheck, 133 frontend tests, and production build pass. The packaged Windows runtime check for this new slice is pending; the earlier 1280×800 observation is historical and does not verify this layout. No matched Stitch visual or accessibility acceptance is claimed.
+- **Verification:** The packaged Windows `b74cee6` candidate was exercised at 1282×832: DJ, Library, and Settings rendered; Library browse/search and Deck A/B loading worked; Settings search filtered to Audio & devices. This branch-candidate runtime evidence is recorded in [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md), not verification of current `main` or a release. Preparation/Studio navigation, output-device operations, keyboard coverage, matched Stitch visuals, and accessibility acceptance remain open.
 - **Manual requirements / limitations:** Exercise all five routes, keyboard navigation, output selection, Settings search/no-results and shortcuts in the packaged app at desktop and narrow client sizes. Device operations still need physical output-device verification.
 
 ### Screen 01 — SAYT DJ Main Performance Workspace
@@ -81,7 +81,7 @@ This maps every screen in the supplied Stitch archive to the current product bou
 - **Required frontend:** Device list/selection, discovery loading, empty and enumeration-error states, refresh, output error, retry, and truthful capabilities.
 - **Required backend:** Existing engine device enumeration/selection and output recovery attempt.
 - **Current source:** `SettingsWorkspace` groups searchable `AudioSettings` and the existing keyboard shortcut editor entry point in `apps/desktop/src/App.tsx`; the header retains the real output-device selector. `AudioService` forwards device commands to the engine thread. Discovery distinguishes loading, loaded, and error states.
-- **Verification:** Existing AudioSettings component coverage still covers discovery loading, empty results, enumeration failure, output errors, and refresh/retry handlers. The new searchable category presentation is source-implemented; the packaged Settings route and real device IPC are not yet runtime-verified. Physical output is not verified.
+- **Verification:** Existing AudioSettings component coverage covers discovery loading, empty results, enumeration failure, output errors, and refresh/retry handlers. The packaged Windows `b74cee6` candidate rendered Settings and verified that searching `output device` filtered to Audio & devices. Device enumeration/selection and recovery were not exercised in that walkthrough; physical output is not verified.
 - **Manual requirements / limitations:** Test physical-device selection, disconnect/reselect, recovery, and shutdown. Sample-rate, buffer, cue, and latency controls are not exposed and must not be implied.
 
 ### Screen 06 — Appearance & Customisation
@@ -174,6 +174,8 @@ This maps every screen in the supplied Stitch archive to the current product bou
 
 ## M1 verification boundary
 
-The UI test suite uses static rendering and direct component callback checks; it does not exercise Tauri IPC or the native picker end to end. The app's DJ and Library empty states rendered at 1280×800. The native library folder picker opened, but no real folder was selected yet. Settings runtime rendering, real catalog IPC/data, 1440×900 and narrow library layouts, matched Stitch comparisons at every target size, and physical output checks remain open. M1 stays **IN PROGRESS** until its CI and physical-device exit gates in `docs/REQUIREMENTS.md` pass.
+The UI test suite uses static rendering and direct component callback checks; it does not exercise Tauri IPC or the native picker end to end. The `b74cee6` packaged walkthrough at 1282×832 verified DJ, Library browse/search/inspector, Deck A/B load, and Settings search using generated fixture WAVs; see [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md). The native folder picker has opened, but owner-selected folder import and personal-library behavior remain open. The 1440×900 and narrow layouts, matched Stitch comparisons, keyboard/screen-reader coverage, device enumeration/recovery, and physical output checks also remain open. M1 stays **IN PROGRESS** until its CI and physical-device exit gates in `docs/REQUIREMENTS.md` pass.
+
+**0.2.27 — 21 December 2026.** Reconciled packaged shell, Library, and Settings evidence with the recorded `b74cee6` walkthrough; kept user-selected folder import and device operations open.
 
 **0.2.24 — 20 December 2026.** Clarified delegated token reconciliation and documented the explicit M1 acceptance gate before M2 in the roadmap and decision register.
