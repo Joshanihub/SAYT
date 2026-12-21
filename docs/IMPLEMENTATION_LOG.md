@@ -2,8 +2,15 @@
 
 **Status:** ACTIVE<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-20<br>
-**Version:** 0.4.17
+**Date:** 2026-12-21<br>
+**Version:** 0.4.18
+
+## 2026-12-21 — Favorite actions in Library Browse
+
+- Added an accessible add/remove favorite button to the selected-track Browse inspector, wired to the existing `library_set_favorite` Tauri command and catalog state. The existing Favorites filter now has a direct action path from Browse; Manage remains supported.
+- A pending favorite write disables both inspector controls. Success announces the updated favorite state; command errors use the existing actionable Library error surface. Source audio remains untouched.
+- `corepack pnpm format:check`, `lint`, `typecheck`, `test` (151 tests across 17 files), and `build` passed. `cargo fmt --all --check`, strict workspace Clippy, workspace tests (122 Rust tests), and locked all-target check passed.
+- Packaged Tauri favorite persistence and Favorites-filter runtime verification remain pending. These local checks do not establish physical audio, accessibility acceptance, or product readiness.
 
 ## 2026-12-20 — Global shell, Library Browse, and searchable Settings slice
 

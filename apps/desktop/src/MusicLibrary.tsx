@@ -213,6 +213,8 @@ export function LibraryBrowseView({
   onInspectTrack,
   onArtworkError,
   onRetryArtwork,
+  onSetFavorite,
+  favoriteBusy,
   onLoadTrack,
   onSortField,
   onToggleSortDirection,
@@ -243,6 +245,8 @@ export function LibraryBrowseView({
   onInspectTrack: (trackId: string) => void;
   onArtworkError: (trackId: string) => void;
   onRetryArtwork: () => void;
+  onSetFavorite: (trackId: string, favorite: boolean) => void;
+  favoriteBusy: boolean;
   onLoadTrack: MusicLibraryProps["onLoadTrack"];
   onSortField: (field: string) => void;
   onToggleSortDirection: () => void;
@@ -548,6 +552,24 @@ export function LibraryBrowseView({
               <div className="library-browse-inspector-heading">
                 <p className="library-eyebrow">TRACK IN FOCUS</p>
                 <span>{selectedTrack.format}</span>
+                <button
+                  className={`library-favorite ${selectedTrack.favorite ? "active" : ""}`}
+                  type="button"
+                  aria-label={
+                    selectedTrack.favorite
+                      ? `Remove ${selectedTrack.title} from favorites`
+                      : `Add ${selectedTrack.title} to favorites`
+                  }
+                  aria-pressed={selectedTrack.favorite}
+                  disabled={favoriteBusy}
+                  onClick={() =>
+                    onSetFavorite(selectedTrack.id, !selectedTrack.favorite)
+                  }
+                >
+                  <span aria-hidden="true">
+                    {selectedTrack.favorite ? "★" : "☆"}
+                  </span>
+                </button>
               </div>
               <LibraryTrackArtwork
                 track={selectedTrack}
@@ -761,6 +783,7 @@ export function MusicLibrary({
     album: "",
   });
   const [actionBusy, setActionBusy] = useState(false);
+  const [favoriteBusy, setFavoriteBusy] = useState(false);
   const [bpmCorrectionDraft, setBpmCorrectionDraft] = useState("");
   const [bpmCorrectionBusy, setBpmCorrectionBusy] = useState(false);
   const [bpmAnalysisProgress, setBpmAnalysisProgress] =
@@ -2196,17 +2219,31 @@ export function MusicLibrary({
     }
   };
 
-  const toggleFavorite = async () => {
-    if (!selectedTrack) return;
+  const setTrackFavorite = async (trackId: string, favorite: boolean) => {
+    if (favoriteBusy) return;
+    setFavoriteBusy(true);
+    setError("");
     try {
       await invoke("library_set_favorite", {
-        trackId: selectedTrack.id,
-        favorite: !selectedTrack.favorite,
+        trackId,
+        favorite,
       });
       refresh();
+      setStatusMessage(
+        favorite
+          ? "Track added to favorites."
+          : "Track removed from favorites.",
+      );
     } catch (cause) {
       setError(errorMessage(cause));
+    } finally {
+      setFavoriteBusy(false);
     }
+  };
+
+  const toggleFavorite = async () => {
+    if (!selectedTrack) return;
+    await setTrackFavorite(selectedTrack.id, !selectedTrack.favorite);
   };
 
   const saveMetadata = async () => {
@@ -2409,6 +2446,10 @@ export function MusicLibrary({
             })
           }
           onRetryArtwork={() => setArtworkLoadAttempt((attempt) => attempt + 1)}
+          onSetFavorite={(trackId, favorite) =>
+            void setTrackFavorite(trackId, favorite)
+          }
+          favoriteBusy={favoriteBusy}
           onLoadTrack={onLoadTrack}
           onSortField={(field) => {
             if (sort !== field) setDescending(false);
@@ -2924,6 +2965,7 @@ export function MusicLibrary({
                   <button
                     className={`library-favorite ${selectedTrack.favorite ? "active" : ""}`}
                     type="button"
+                    disabled={favoriteBusy}
                     aria-pressed={selectedTrack.favorite}
                     onClick={() => void toggleFavorite()}
                   >

@@ -38,6 +38,7 @@ import { StudioWorkspace } from "./StudioWorkspace";
 type TestElementProps = {
   children?: ReactNode;
   "aria-label"?: string;
+  "aria-pressed"?: boolean;
   className?: string;
   disabled?: boolean;
   onBlur?: () => void;
@@ -176,6 +177,8 @@ function createBrowseViewProps(
     onInspectTrack: () => undefined,
     onArtworkError: () => undefined,
     onRetryArtwork: () => undefined,
+    onSetFavorite: () => undefined,
+    favoriteBusy: false,
     onLoadTrack: async () => true,
     onSortField: () => undefined,
     onToggleSortDirection: () => undefined,
@@ -439,6 +442,64 @@ describe("M1 desktop workspace", () => {
       "Open full details for Local Test Track",
     ).props.onClick?.();
     expect(onInspectTrack).toHaveBeenCalledWith(localBrowseTrack.id);
+  });
+
+  it("adds and removes the selected browse track from favorites", () => {
+    const onSetFavorite = vi.fn();
+    const selectedTrackId = localBrowseTrack.id;
+    const unstarredControls = findElements(
+      LibraryBrowseView(
+        createBrowseViewProps({ selectedTrackId, onSetFavorite }),
+      ),
+    );
+    const addFavorite = findByLabel(
+      unstarredControls,
+      "Add Local Test Track to favorites",
+    );
+
+    expect(addFavorite.props["aria-pressed"]).toBe(false);
+    expect(addFavorite.props.disabled).toBe(false);
+    addFavorite.props.onClick?.();
+    expect(onSetFavorite).toHaveBeenCalledWith(selectedTrackId, true);
+
+    const favoriteTrack = { ...localBrowseTrack, favorite: true };
+    const favoriteControls = findElements(
+      LibraryBrowseView(
+        createBrowseViewProps({
+          selectedTrackId,
+          onSetFavorite,
+          tracks: {
+            items: [favoriteTrack],
+            total: 1,
+            offset: 0,
+            limit: 100,
+          },
+        }),
+      ),
+    );
+    const removeFavorite = findByLabel(
+      favoriteControls,
+      "Remove Local Test Track from favorites",
+    );
+
+    expect(removeFavorite.props["aria-pressed"]).toBe(true);
+    removeFavorite.props.onClick?.();
+    expect(onSetFavorite).toHaveBeenLastCalledWith(selectedTrackId, false);
+  });
+
+  it("disables favorite changes while the catalog update is pending", () => {
+    const controls = findElements(
+      LibraryBrowseView(
+        createBrowseViewProps({
+          selectedTrackId: localBrowseTrack.id,
+          favoriteBusy: true,
+        }),
+      ),
+    );
+
+    expect(
+      findByLabel(controls, "Add Local Test Track to favorites").props.disabled,
+    ).toBe(true);
   });
 
   it("shows artwork loading and failure states with an explicit retry", () => {
