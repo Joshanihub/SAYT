@@ -2,12 +2,12 @@
 
 **Status:** PROPOSED operator guide<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-14<br>
-**Version:** 1.8
+**Date:** 2026-12-20<br>
+**Version:** 1.9
 
 ## What the library stores
 
-SAYT stores selected folder paths, file content hashes, detected metadata, missing/loadable state, user-edited catalog metadata, favorites, manual phrase sections, and crate/playlist membership in an app-local SQLite database at `app_local_data_dir/music-library-v1/music-library.sqlite3`. Track audio remains in its source folder. The scanner does not rename, move, delete, or rewrite source files. No provider login, network scanning, or cloud sync is involved.
+SAYT stores selected folder paths, file content hashes, detected metadata, missing/loadable state, user-edited catalog metadata, favorites, manual phrase/cue/loop annotations, and crate/playlist membership in an app-local SQLite database at `app_local_data_dir/music-library-v1/music-library.sqlite3`. Track audio remains in its source folder. The scanner does not rename, move, delete, or rewrite source files. No provider login, network scanning, or cloud sync is involved.
 
 ## Normal use
 
@@ -20,7 +20,7 @@ SAYT stores selected folder paths, file content hashes, detected metadata, missi
 
 ## Local BPM preparation
 
-Preparation actions are bound to the selected catalog track ID. If you change tracks while BPM correction, beatgrid save/reset, or phrase Add/Remove is pending, the write remains attached to its original track and its completion does not replace the newly selected track's draft or feedback. Returning to the original track reloads its persisted values.
+Preparation actions are bound to the selected catalog track ID. If you change tracks while BPM correction, beatgrid save/reset, or phrase/cue/loop Add/Remove is pending, the write remains attached to its original track and its completion does not replace the newly selected track's draft or feedback. Returning to the original track reloads its persisted values.
 
 1. Open **Preparation** and select a track from the catalog list, or use the same controls in the Library inspector. The focused workspace uses the existing catalog selection and does not accept an arbitrary file path.
 2. For a track whose current location is available and marked as supported PCM WAV, use **Analyze local WAV**. The worker reads only the catalog-selected file and does not send PCM samples through Tauri.
@@ -30,8 +30,9 @@ Preparation actions are bound to the selected catalog track ID. If you change tr
 6. After analysis, the inspector displays the saved 160-bin waveform preview. It is a compact peak summary of the PCM samples, not a playback buffer. Reopening the catalog restores it; a changed or rescanned source requires analysis for the new content identity.
 7. For a manual 4/4 alignment guide, use the available effective BPM (saved correction, confident analysis, or in-range file tag) and known duration. Enter the first downbeat position in seconds, or nudge it with **−1 ms** / **+1 ms**. The dashed overlay previews the draft; choose **Set downbeat** to persist it for this catalog content, or **Reset grid** to remove the saved anchor. Changing BPM does not change the anchor. The grid is a visual manual guide only: it does not detect downbeats, quantize transport, or guarantee sample-accurate alignment.
 8. Use **Manual phrase map** to choose Intro, Groove, Build, Drop, Break, Climax, Extension, or Outro, then enter start and end times in seconds to millisecond precision. Choose **Add phrase section** to store it immediately for this catalog track. Sections cannot overlap, must end within the known duration, and are limited to 64 per track. Saved intervals appear as colored regions over the waveform and as ordered cards below it; **Remove** deletes only the selected annotation. These are your labels and timings. SAYT does not infer bar counts or analyze phrase structure. If you select another track while Add or Remove is pending, the write still targets its original track and its completion only updates the editor when that same track remains selected.
+9. In **Cue & loop preparation · manual**, enter a name and time in seconds at millisecond precision for a cue, or a start and end time for a loop region. A known duration is required to add markers. Each track supports up to eight cues and eight loop regions; duplicate cue positions and duplicate loop ranges are rejected. Saved markers appear on the waveform and in the ordered lists. **Remove** deletes only the selected catalog annotation. A marker-load failure disables edits until **Retry marker load** succeeds. Markers are user-authored preparation data only: SAYT does not infer suggestions, assign them to deck hot cues, or activate deck loops. If you select another track while an operation is pending, it remains attached to the original track and cannot replace the newly selected track's feedback.
 
-Preparation is a partial dedicated workspace that reuses the Library's real catalog data and analysis controls. Phrase sections are manual annotations only. Other Screen 04 panels remain unavailable: there is no automatic beat detection, key detection, phrase analysis, loudness analysis, cue suggestion, or loop suggestion.
+Preparation is a partial dedicated workspace that reuses the Library's real catalog data and analysis controls. Phrase, cue, and loop markers are manual annotations only. Other Screen 04 panels remain unavailable: there is no automatic beat detection, key detection, phrase analysis, loudness analysis, cue suggestion, or loop suggestion.
 
 ## Supported-format truth
 
