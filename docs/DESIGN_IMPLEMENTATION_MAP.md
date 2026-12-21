@@ -2,8 +2,8 @@
 
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-20<br>
-**Version:** 0.2.25
+**Date:** 2026-12-21<br>
+**Version:** 0.2.26
 
 This maps every screen in the supplied Stitch archive to the current product boundary. The task handoff identifies the designs as founder-approved; that provenance is recorded here without implying that the Stitch prototype or every screen's behavior was independently re-tested. Prototype simulations are reference material, not evidence of working SAYT features. Surface authority follows the master guide §2.1. Hex values below are Stitch references/current implementation facts. Routine token reconciliation is delegated to Codex: sample the original PNGs, record the semantic mapping and runtime evidence, and retain founder final product acceptance. Escalate a material change to accepted SAYT brand meaning. Clean-room Mochy observations and the local source audit are recorded in [`MOCHY_REFERENCE_RESEARCH.md`](MOCHY_REFERENCE_RESEARCH.md) and [`DESIGN_AUDIT_MOCHY.md`](DESIGN_AUDIT_MOCHY.md).
 
@@ -52,7 +52,7 @@ This maps every screen in the supplied Stitch archive to the current product bou
 - **Manual requirements / limitations:** Owner must choose a genuine music folder in the running app, search a real track, save a crate/playlist, load one accepted WAV into each deck, then restart and confirm catalog/collection restoration. The current deck decoder supports only validated integer PCM WAV; MP3/FLAC/AIFF and other recognized containers are metadata-indexed but not loadable. BPM analysis/correction is also available from the focused Preparation route. Artwork is read from the selected source file on demand and is not copied into the audio or uploaded.
 - **Operator guide:** [`music-library-runbook.md`](music-library-runbook.md) documents local data, format limits, safe scanning, backup, and recovery.
 
-The Browse-first presentation is a new UI slice and has not yet been exercised in the packaged Tauri application. The catalog runtime evidence above applies to the earlier Manager and engine-backed flows, not this new presentation or its responsive layout.
+**Latest runtime update — 2026-12-21:** The portable Windows candidate built from branch source `b74cee6` was exercised at 1282×832. A seven-file generated catalog loaded; filename query `eq low` returned `eq_low_100hz`; selected-track metadata and the absent-art state rendered; generated WAVs loaded into Deck A and Deck B; and Settings search filtered to Audio & devices. No playback was started. This does not verify owner-selected music, physical audio, other viewport sizes, accessibility, restart persistence for this Browse presentation, or missing/moved/permission failure paths. The catalog runtime evidence above remains scoped to its earlier Manager and engine-backed flows.
 
 ### Screen 03 — Playlist & Collection Bridge
 
