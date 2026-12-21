@@ -3,13 +3,13 @@
 **Status:** ACTIVE<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-21<br>
-**Version:** 0.4.20
+**Version:** 0.4.21
 
-## 2026-12-21 — Distinguish imported library folders
+## 2026-12-21 — Keep imported library folder labels readable
 
-- Added compact folder labels that keep unique folder names short and append the shortest parent-path suffix when multiple imported roots share a basename. Folder controls now expose the full path to assistive technology as well as the visual title.
-- Added regression cases for unique labels, same-name roots in separate paths, and exact duplicate paths. The focused Library suite passed 51 tests; the full frontend suite passed 154 tests across 18 files. `corepack pnpm format:check`, `lint`, `typecheck`, and `build` passed.
-- Rebuilding the private portable candidate from the integrated source head and checking both same-named roots in the packaged Tauri UI are still pending. This entry does not claim runtime verification or release readiness.
+- Replaced long parent-path suffixes with a compact segment that uniquely identifies same-named imported roots. Drive letters and package hash suffixes stay legible in the narrow navigation rail; exact duplicate paths fall back to stable folder IDs. Folder controls retain the full path in their accessible description and visual title.
+- The focused label and app tests passed 52/52. The complete frontend suite passed 155 tests across 18 files. `corepack pnpm format:check`, `lint`, `typecheck`, `test`, and `build` passed with Node `24.22.3`.
+- Rebuilding the private portable candidate from this source commit and confirming both same-named roots in the packaged Tauri UI remain pending. This entry does not claim packaged runtime verification or release readiness.
 
 ## 2026-12-21 — Favorite actions in Library Browse
 

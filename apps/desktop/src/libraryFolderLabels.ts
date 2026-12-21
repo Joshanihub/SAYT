@@ -11,6 +11,53 @@ function comparisonKey(value: string): string {
   return value.normalize("NFC").toLowerCase();
 }
 
+function compactPathSegment(segment: string, hashLength: number): string {
+  if (/^[a-z]:$/i.test(segment)) return segment.toUpperCase();
+
+  const hashSuffix = segment.match(/([a-f0-9]{7,40})$/i)?.[1];
+  if (hashSuffix) return hashSuffix.slice(0, hashLength).toLowerCase();
+
+  if (segment.length <= 12) return segment;
+  return `${segment.slice(0, 5)}…${segment.slice(-3)}`;
+}
+
+function compactParentLabels(
+  parentSegments: readonly string[][],
+  folderIds: readonly number[],
+): string[] {
+  const segmentCounts = new Map<string, number>();
+  for (const segments of parentSegments) {
+    for (const segment of segments) {
+      const key = comparisonKey(segment);
+      segmentCounts.set(key, (segmentCounts.get(key) ?? 0) + 1);
+    }
+  }
+
+  const uniqueSegments = parentSegments.map(
+    (segments) =>
+      [...segments]
+        .reverse()
+        .find((segment) => segmentCounts.get(comparisonKey(segment)) === 1) ??
+      null,
+  );
+
+  if (uniqueSegments.some((segment) => segment === null)) {
+    return folderIds.map((id) => `#${id}`);
+  }
+
+  const nonNullSegments = uniqueSegments as string[];
+  for (let hashLength = 7; hashLength <= 40; hashLength += 1) {
+    const compact = nonNullSegments.map((segment) =>
+      compactPathSegment(segment, hashLength),
+    );
+    if (new Set(compact.map(comparisonKey)).size === compact.length) {
+      return compact;
+    }
+  }
+
+  return folderIds.map((id) => `#${id}`);
+}
+
 export function createLibraryFolderDisplayLabels(
   folders: readonly LibraryFolderLabelSource[],
 ): ReadonlyMap<number, string> {
@@ -46,27 +93,16 @@ export function createLibraryFolderDisplayLabels(
     const parentSegments = group.map((folder) =>
       (segmentsById.get(folder.id) ?? []).slice(0, -1),
     );
-    const maxParentDepth = Math.max(
-      ...parentSegments.map((segments) => segments.length),
+    const displaySuffixes = compactParentLabels(
+      parentSegments,
+      group.map((folder) => folder.id),
     );
-    let uniqueSuffixes: string[] | null = null;
-
-    for (let suffixDepth = 1; suffixDepth <= maxParentDepth; suffixDepth += 1) {
-      const suffixes = parentSegments.map((segments) => {
-        const suffix = segments.slice(-suffixDepth);
-        return suffix.length > 0 ? suffix.join(" › ") : "root";
-      });
-      const uniqueSuffixCount = new Set(suffixes.map(comparisonKey)).size;
-
-      if (uniqueSuffixCount === group.length) {
-        uniqueSuffixes = suffixes;
-        break;
-      }
-    }
 
     group.forEach((folder, index) => {
-      const suffix = uniqueSuffixes?.[index] ?? `root ${folder.id}`;
-      labelById.set(folder.id, `${folderNames[index]} · ${suffix}`);
+      labelById.set(
+        folder.id,
+        `${folderNames[index]} · ${displaySuffixes[index]}`,
+      );
     });
   }
 
