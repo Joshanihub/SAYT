@@ -26,6 +26,7 @@ import {
   type LibraryCatalogPage,
 } from "./libraryCatalogQuery";
 import { getLibraryBrowseEmptyState } from "./libraryBrowseState";
+import { createLibraryFolderDisplayLabels } from "./libraryFolderLabels";
 import {
   LibraryTrackArtwork,
   type TrackArtworkPreview,
@@ -101,6 +102,34 @@ type Folder = {
   track_count: number;
   missing_count: number;
 };
+
+function FolderNavigationButton({
+  folder,
+  label,
+  selected,
+  onSelect,
+}: {
+  folder: Folder;
+  label: string;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      className={`library-side-item folder-item ${selected ? "selected" : ""}`}
+      type="button"
+      title={folder.path}
+      aria-label={`${label}, ${folder.track_count} tracks`}
+      aria-description={`Folder location: ${folder.path}`}
+      aria-current={selected ? "page" : undefined}
+      onClick={onSelect}
+    >
+      <span className="folder-dot" aria-hidden="true" />
+      <span className="library-side-item-name">{label}</span>
+      <span className="library-side-count">{folder.track_count}</span>
+    </button>
+  );
+}
 
 type Collection = {
   id: string;
@@ -842,12 +871,12 @@ export function MusicLibrary({
   const activeCollection = collections.find(
     (collection) => collection.id === collectionId,
   );
+  const folderDisplayLabels = useMemo(
+    () => createLibraryFolderDisplayLabels(folders),
+    [folders],
+  );
   const selectedFolderName =
-    folders
-      .find((folder) => folder.id === folderId)
-      ?.path.split(/[\\/]/)
-      .filter(Boolean)
-      .at(-1) ?? null;
+    (folderId === null ? null : folderDisplayLabels.get(folderId)) ?? null;
   const addTargetCollection = collections.find(
     (collection) => collection.id === addTargetCollectionId,
   );
@@ -2547,13 +2576,11 @@ export function MusicLibrary({
                 </button>
               </div>
               {folders.map((folder) => (
-                <button
-                  className={`library-side-item folder-item ${folderId === folder.id ? "selected" : ""}`}
-                  key={folder.id}
-                  type="button"
-                  title={folder.path}
-                  aria-current={folderId === folder.id ? "page" : undefined}
-                  onClick={() => {
+                <FolderNavigationButton
+                  folder={folder}
+                  label={folderDisplayLabels.get(folder.id) ?? folder.path}
+                  selected={folderId === folder.id}
+                  onSelect={() => {
                     setFolderId(folder.id);
                     dispatchCollectionSelection({
                       type: "browse",
@@ -2562,16 +2589,7 @@ export function MusicLibrary({
                     setFilter("all");
                     setOffset(0);
                   }}
-                >
-                  <span className="folder-dot" aria-hidden="true" />
-                  <span className="library-side-item-name">
-                    {folder.path.split(/[\\/]/).filter(Boolean).at(-1) ??
-                      folder.path}
-                  </span>
-                  <span className="library-side-count">
-                    {folder.track_count}
-                  </span>
-                </button>
+                />
               ))}
               {folders.length === 0 && (
                 <p className="library-side-empty">Import a folder to begin</p>
