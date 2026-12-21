@@ -86,6 +86,12 @@ type TrackRecord = {
 
 type TrackPage = LibraryCatalogPage<TrackRecord>;
 
+type ActiveLibraryLoad = {
+  trackId: string;
+  title: string;
+  deck: 0 | 1;
+};
+
 type Folder = {
   id: number;
   path: string;
@@ -137,7 +143,12 @@ type BackgroundProgress<T> = {
 
 type MusicLibraryProps = {
   loadingDeck: number | null;
-  onLoadTrack: (trackId: string, deck: 0 | 1) => Promise<boolean>;
+  loadingTrack?: ActiveLibraryLoad | null;
+  onLoadTrack: (
+    trackId: string,
+    deck: 0 | 1,
+    trackTitle: string,
+  ) => Promise<boolean>;
   workspace?: "library" | "preparation";
 };
 
@@ -188,6 +199,7 @@ export function LibraryBrowseView({
   selectedFolderName,
   hasFolders,
   selectedTrackId,
+  loadingTrack,
   artworkPreview,
   sort,
   descending,
@@ -217,6 +229,7 @@ export function LibraryBrowseView({
   selectedFolderName: string | null;
   hasFolders: boolean;
   selectedTrackId: string | null;
+  loadingTrack: ActiveLibraryLoad | null;
   artworkPreview: TrackArtworkPreview | null;
   sort: string;
   descending: boolean;
@@ -492,7 +505,9 @@ export function LibraryBrowseView({
                               track.missing ||
                               loadingDeck !== null
                             }
-                            onClick={() => void onLoadTrack(track.id, 0)}
+                            onClick={() =>
+                              void onLoadTrack(track.id, 0, track.title)
+                            }
                           >
                             {loadingDeck === 0 ? "Loading…" : "A"}
                           </button>
@@ -505,7 +520,9 @@ export function LibraryBrowseView({
                               track.missing ||
                               loadingDeck !== null
                             }
-                            onClick={() => void onLoadTrack(track.id, 1)}
+                            onClick={() =>
+                              void onLoadTrack(track.id, 1, track.title)
+                            }
                           >
                             {loadingDeck === 1 ? "Loading…" : "B"}
                           </button>
@@ -584,33 +601,50 @@ export function LibraryBrowseView({
                     role="status"
                     aria-live="polite"
                   >
-                    Loading selected track to Deck{" "}
-                    {loadingDeck === 0 ? "A" : "B"}…
+                    {loadingTrack
+                      ? `Loading ${loadingTrack.title} to Deck ${loadingTrack.deck === 0 ? "A" : "B"}…`
+                      : `Loading audio to Deck ${loadingDeck === 0 ? "A" : "B"}…`}
                   </p>
                 )}
                 <button
                   className="library-deck-load library-deck-a"
                   type="button"
-                  aria-label={`${loadingDeck === 0 ? "Loading" : "Load"} ${selectedTrack.title} to Deck A`}
+                  aria-label={
+                    loadingDeck === 0
+                      ? `Loading ${loadingTrack?.title ?? "audio"} to Deck A`
+                      : loadingDeck !== null
+                        ? "Wait for the current deck load to finish"
+                        : `Load ${selectedTrack.title} to Deck A`
+                  }
                   disabled={
                     !selectedTrack.load_supported ||
                     selectedTrack.missing ||
                     loadingDeck !== null
                   }
-                  onClick={() => void onLoadTrack(selectedTrack.id, 0)}
+                  onClick={() =>
+                    void onLoadTrack(selectedTrack.id, 0, selectedTrack.title)
+                  }
                 >
                   {loadingDeck === 0 ? "Loading…" : "Load to Deck A"}
                 </button>
                 <button
                   className="library-deck-load library-deck-b"
                   type="button"
-                  aria-label={`${loadingDeck === 1 ? "Loading" : "Load"} ${selectedTrack.title} to Deck B`}
+                  aria-label={
+                    loadingDeck === 1
+                      ? `Loading ${loadingTrack?.title ?? "audio"} to Deck B`
+                      : loadingDeck !== null
+                        ? "Wait for the current deck load to finish"
+                        : `Load ${selectedTrack.title} to Deck B`
+                  }
                   disabled={
                     !selectedTrack.load_supported ||
                     selectedTrack.missing ||
                     loadingDeck !== null
                   }
-                  onClick={() => void onLoadTrack(selectedTrack.id, 1)}
+                  onClick={() =>
+                    void onLoadTrack(selectedTrack.id, 1, selectedTrack.title)
+                  }
                 >
                   {loadingDeck === 1 ? "Loading…" : "Load to Deck B"}
                 </button>
@@ -676,6 +710,7 @@ export function LibraryBrowseView({
 
 export function MusicLibrary({
   loadingDeck,
+  loadingTrack = null,
   onLoadTrack,
   workspace = "library",
 }: MusicLibraryProps) {
@@ -2183,7 +2218,7 @@ export function MusicLibrary({
       selectedTrack.missing
     )
       return;
-    await onLoadTrack(selectedTrack.id, deck);
+    await onLoadTrack(selectedTrack.id, deck, selectedTrack.title);
   };
 
   const changeSort = (field: string) => {
@@ -2337,6 +2372,7 @@ export function MusicLibrary({
           selectedFolderName={selectedFolderName}
           hasFolders={folders.length > 0}
           selectedTrackId={selectedId}
+          loadingTrack={loadingTrack}
           artworkPreview={artworkPreview}
           sort={sort}
           descending={descending}

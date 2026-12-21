@@ -1683,6 +1683,11 @@ export function App() {
   const [error, setError] = useState("");
   const [outputErrorMessage, setOutputErrorMessage] = useState("");
   const [loadingDeck, setLoadingDeck] = useState<number | null>(null);
+  const [loadingLibraryTrack, setLoadingLibraryTrack] = useState<{
+    trackId: string;
+    title: string;
+    deck: DeckId;
+  } | null>(null);
   const [engineConnected, setEngineConnected] = useState(false);
   const [focusedDeck, setFocusedDeck] = useState<DeckId>(0);
   const [shortcutOverlayOpen, setShortcutOverlayOpen] = useState(false);
@@ -1824,7 +1829,12 @@ export function App() {
     }
   };
 
-  const loadLibraryTrack = async (trackId: string, deck: DeckId) => {
+  const loadLibraryTrack = async (
+    trackId: string,
+    deck: DeckId,
+    title: string,
+  ) => {
+    setLoadingLibraryTrack({ trackId, title, deck });
     setLoadingDeck(deck);
     setError("");
     try {
@@ -1838,6 +1848,7 @@ export function App() {
       setError(getErrorMessage(cause));
       return false;
     } finally {
+      setLoadingLibraryTrack(null);
       setLoadingDeck(null);
     }
   };
@@ -2288,7 +2299,10 @@ export function App() {
             <MusicLibrary
               workspace={page}
               loadingDeck={loadingDeck}
-              onLoadTrack={(trackId, deck) => loadLibraryTrack(trackId, deck)}
+              loadingTrack={loadingLibraryTrack}
+              onLoadTrack={(trackId, deck, trackTitle) =>
+                loadLibraryTrack(trackId, deck, trackTitle)
+              }
             />
           )}
 

@@ -165,6 +165,7 @@ function createBrowseViewProps(
     selectedFolderName: null,
     hasFolders: true,
     selectedTrackId: null,
+    loadingTrack: null,
     artworkPreview: null,
     sort: "title",
     descending: false,
@@ -323,15 +324,41 @@ describe("M1 desktop workspace", () => {
     findByLabel(controls, "Load Local Test Track to Deck A").props.onClick?.();
     findByLabel(controls, "Load Local Test Track to Deck B").props.onClick?.();
 
-    expect(onLoadTrack).toHaveBeenNthCalledWith(1, "local-track-1", 0);
-    expect(onLoadTrack).toHaveBeenNthCalledWith(2, "local-track-1", 1);
+    expect(onLoadTrack).toHaveBeenNthCalledWith(
+      1,
+      "local-track-1",
+      0,
+      "Local Test Track",
+    );
+    expect(onLoadTrack).toHaveBeenNthCalledWith(
+      2,
+      "local-track-1",
+      1,
+      "Local Test Track",
+    );
   });
 
   it("shows which deck is loading in the selected-track inspector", () => {
+    const selectedTrack: BrowseTrack = {
+      ...localBrowseTrack,
+      id: "local-track-selected",
+      title: "Currently Selected Track",
+    };
     const loadingTree = LibraryBrowseView(
       createBrowseViewProps({
-        selectedTrackId: localBrowseTrack.id,
+        tracks: {
+          items: [localBrowseTrack, selectedTrack],
+          total: 2,
+          offset: 0,
+          limit: 100,
+        },
+        selectedTrackId: selectedTrack.id,
         loadingDeck: 0,
+        loadingTrack: {
+          trackId: localBrowseTrack.id,
+          title: localBrowseTrack.title,
+          deck: 0,
+        },
       }),
     );
     const controls = findElements(loadingTree);
@@ -341,11 +368,13 @@ describe("M1 desktop workspace", () => {
       "Loading Local Test Track to Deck A",
     );
 
-    expect(markup).toContain("Loading selected track to Deck A…");
+    expect(markup).toContain("Loading Local Test Track to Deck A…");
+    expect(markup).not.toContain("Loading Currently Selected Track to Deck A");
     expect(loadingButton.props.disabled).toBe(true);
     expect(loadingButton.props.children).toBe("Loading…");
     expect(
-      findByLabel(controls, "Load Local Test Track to Deck B").props.disabled,
+      findByLabel(controls, "Wait for the current deck load to finish").props
+        .disabled,
     ).toBe(true);
   });
 
