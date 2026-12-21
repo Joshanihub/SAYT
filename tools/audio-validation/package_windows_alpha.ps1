@@ -25,7 +25,6 @@ if (-not $OutputRoot) {
     $OutputRoot = Join-Path $env:LOCALAPPDATA 'SAYT\releases'
 }
 $OutputRoot = [System.IO.Path]::GetFullPath($OutputRoot)
-[System.IO.Directory]::CreateDirectory($OutputRoot) | Out-Null
 
 $buildMutexName = 'Local\org.sayt.desktop.alpha.package-build'
 $buildLockWaitMilliseconds = 0
@@ -42,6 +41,27 @@ try {
         throw 'Another Windows alpha package build is running in this Windows user session. Wait for it to finish, then retry.'
     }
 
+    $nodeVersionPinPath = Join-Path $repositoryRoot '.node-version'
+    if (-not (Test-Path -LiteralPath $nodeVersionPinPath -PathType Leaf)) {
+        throw 'The repository .node-version pin is missing; refusing to package without a reproducible Node.js version.'
+    }
+    $expectedNodeVersion = (Get-Content -LiteralPath $nodeVersionPinPath -Raw).Trim()
+    if ($expectedNodeVersion -notmatch '^\d+\.\d+\.\d+$') {
+        throw "The repository .node-version pin is not an exact semantic version: '$expectedNodeVersion'."
+    }
+
+    $nodeVersionOutput = & node --version
+    $nodeVersionExitCode = $LASTEXITCODE
+    Assert-SaytProcessExitCode -ProcessName 'Node.js version check' -ExitCode $nodeVersionExitCode
+    $actualNodeVersion = ($nodeVersionOutput | Out-String).Trim()
+    if ($actualNodeVersion.StartsWith('v')) {
+        $actualNodeVersion = $actualNodeVersion.Substring(1)
+    }
+    if ($actualNodeVersion -ne $expectedNodeVersion) {
+        throw "Node.js version mismatch. Repository .node-version pins '$expectedNodeVersion', but PATH selected '$actualNodeVersion'. Refusing to package."
+    }
+
+    [System.IO.Directory]::CreateDirectory($OutputRoot) | Out-Null
     $provenance = Get-SaytApplicationProvenance -RepositoryRoot $repositoryRoot
     if (@($provenance.dirtyBuildInputPaths).Count -gt 0) {
         throw "Refusing to package with dirty application build inputs: $(@($provenance.dirtyBuildInputPaths) -join ', ')"

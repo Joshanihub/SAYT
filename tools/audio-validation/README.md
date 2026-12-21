@@ -113,10 +113,13 @@ opening the app.
 
 Build the private Windows alpha from the repository root with
 `powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools/audio-validation/package_windows_alpha.ps1`.
-It builds with the isolated alpha Tauri identifier and writes a portable ZIP
-under `%LOCALAPPDATA%\SAYT\releases`. Its per-session mutex serializes alpha
-builds that share Cargo or frontend outputs. The alpha config writes Vite output
-to the ignored `target/windows-alpha/frontend-dist` tree. See
+Use the exact Node.js version in `.node-version`; the packager rejects a PATH
+version mismatch before creating package output. It builds with the isolated
+alpha Tauri identifier and writes a portable ZIP under
+`%LOCALAPPDATA%\SAYT\releases` by default. Pass `-OutputRoot` to choose a
+different artifact directory. Its per-session mutex serializes alpha builds
+that share Cargo or frontend outputs. The alpha config writes Vite output to the
+ignored `target/windows-alpha/frontend-dist` tree. See
 [`docs/alpha/WINDOWS_ALPHA.md`](../../docs/alpha/WINDOWS_ALPHA.md) for scope
 and the founder walkthrough.
 
