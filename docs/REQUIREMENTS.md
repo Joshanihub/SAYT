@@ -3,7 +3,7 @@
 **Status:** PROPOSED acceptance contract<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20<br>
-**Version:** 0.1.18
+**Version:** 0.1.19
 
 ## Functional requirements
 
@@ -67,6 +67,8 @@ The normal user workflow and catalog recovery guidance are in [`music-library-ru
 4. Crate/playlist creation, rename, deletion, membership, and playlist order persist through application restart. Deleting a collection never deletes the source music. A catalog backup is created only at a user-selected native save location.
 5. The library distinguishes metadata-indexed formats from formats supported by the current decoder. Deck loads resolve a saved track through its selected root, invoke the existing engine command, and report success only after the engine returns success.
 6. Metadata, tag artwork, BPM, and key are shown only when actually present. SAYT does not invent analysis results. Artwork preview reads the selected file on demand with explicit size/MIME checks.
+
+The Browse view selects one catalog track for its contextual inspector. It shows metadata returned by the catalog and reads embedded artwork only for that selected track; it does not prefetch artwork for the result page. The inspector exposes the existing Deck A/Deck B load actions and a route to the full Manager. Missing, absent, loading, and unreadable artwork have distinct UI states, with an explicit retry after a read failure. A late artwork response from a previous selection is ignored.
 
 | Scenario                                                                                | Automated evidence                                                             | Live desktop evidence required                                                                                                              |
 | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
