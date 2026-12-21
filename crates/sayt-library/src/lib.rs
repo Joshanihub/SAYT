@@ -687,6 +687,7 @@ impl LibraryCatalog {
         let limit = query.limit.clamp(1, MAX_PAGE_SIZE);
         let offset = query.offset;
         let search = query.search.trim().to_lowercase();
+        let normalized_search = normalize_search_separators(&search);
         let sort = match query.sort.as_str() {
             "artist" => "COALESCE(t.user_artist, t.artist, '')",
             "album" => "COALESCE(t.user_album, t.album, '')",
@@ -702,23 +703,24 @@ impl LibraryCatalog {
         };
         let (order_by, direction) = if query.collection_id.is_some() {
             (
-                "(SELECT ci.position FROM collection_items ci WHERE ci.collection_id = ?3 AND ci.track_id = t.id)",
+                "(SELECT ci.position FROM collection_items ci WHERE ci.collection_id = ?4 AND ci.track_id = t.id)",
                 "ASC",
             )
         } else {
             (sort, if query.descending { "DESC" } else { "ASC" })
         };
-        let where_sql = "(?1 = '' OR instr(t.search_text, ?1) > 0)
-             AND (?2 = 0 OR (?2 = 1 AND t.first_seen_at >= ?5)
-                  OR (?2 = 2 AND t.missing = 1)
-                  OR (?2 = 3 AND t.bpm IS NULL AND t.musical_key IS NULL
+        let where_sql = "(?1 = '' OR instr(t.search_text, ?1) > 0
+             OR (?2 <> '' AND instr(replace(replace(t.search_text, '_', ' '), '-', ' '), ?2) > 0))
+             AND (?3 = 0 OR (?3 = 1 AND t.first_seen_at >= ?6)
+                  OR (?3 = 2 AND t.missing = 1)
+                  OR (?3 = 3 AND t.bpm IS NULL AND t.musical_key IS NULL
                       AND NOT EXISTS (SELECT 1 FROM bpm_analysis analysis WHERE analysis.track_id = t.id))
-                  OR (?2 = 4 AND t.favorite = 1)
-                  OR (?2 = 5 AND t.load_supported = 0))
-             AND (?3 IS NULL OR EXISTS (
-                  SELECT 1 FROM collection_items ci WHERE ci.collection_id = ?3 AND ci.track_id = t.id))
+                  OR (?3 = 4 AND t.favorite = 1)
+                  OR (?3 = 5 AND t.load_supported = 0))
              AND (?4 IS NULL OR EXISTS (
-                  SELECT 1 FROM locations fl WHERE fl.track_id = t.id AND fl.root_id = ?4))";
+                  SELECT 1 FROM collection_items ci WHERE ci.collection_id = ?4 AND ci.track_id = t.id))
+             AND (?5 IS NULL OR EXISTS (
+                  SELECT 1 FROM locations fl WHERE fl.track_id = t.id AND fl.root_id = ?5))";
         let count_sql = format!("SELECT COUNT(*) FROM tracks t WHERE {where_sql}");
         let mut count_statement = connection
             .prepare(&count_sql)
@@ -741,6 +743,7 @@ impl LibraryCatalog {
             .query_row(
                 params![
                     search,
+                    normalized_search,
                     filter_code,
                     collection_parameter,
                     folder_parameter,
@@ -763,7 +766,7 @@ impl LibraryCatalog {
                     t.file_size, t.import_state, t.load_supported, t.load_status, t.missing, t.favorite,
                     (SELECT COUNT(*) FROM locations d WHERE d.track_id = t.id AND d.missing = 0), t.artwork_path IS NOT NULL
              FROM tracks t WHERE {where_sql}
-             ORDER BY {order_by} {direction}, t.id ASC LIMIT ?6 OFFSET ?7"
+             ORDER BY {order_by} {direction}, t.id ASC LIMIT ?7 OFFSET ?8"
         );
         let mut statement = connection
             .prepare(&list_sql)
@@ -772,6 +775,7 @@ impl LibraryCatalog {
             .query_map(
                 params![
                     search,
+                    normalized_search,
                     filter_code,
                     collection_parameter,
                     folder_parameter,
@@ -2716,6 +2720,19 @@ fn searchable_text(
     .to_lowercase()
 }
 
+fn normalize_search_separators(search: &str) -> String {
+    search
+        .chars()
+        .map(|character| match character {
+            '_' | '-' => ' ',
+            character => character,
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn validate_collection_name(name: &str) -> Result<String, String> {
     let name = name.trim();
     let length = name.chars().count();
@@ -3188,6 +3205,30 @@ mod tests {
         let mut folder_query = query_all();
         folder_query.folder_id = Some(folder.id);
         assert_eq!(catalog.list_tracks(&folder_query).unwrap().total, 2);
+    }
+
+    #[test]
+    fn multi_term_search_matches_separated_filename_words_case_insensitively() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_pcm_wav(&root.join("eq_low_100hz.wav"), 100);
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+
+        let mut search = query_all();
+        search.search = "  EQ   low  ".to_string();
+        let matches = catalog.list_tracks(&search).unwrap();
+        assert_eq!(matches.total, 1);
+        assert_eq!(matches.items[0].title, "eq_low_100hz");
+
+        search.search = "eq silent".to_string();
+        assert_eq!(catalog.list_tracks(&search).unwrap().total, 0);
+
+        search.search = "___".to_string();
+        assert_eq!(catalog.list_tracks(&search).unwrap().total, 0);
     }
 
     #[test]
