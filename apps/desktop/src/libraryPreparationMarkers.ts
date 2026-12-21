@@ -21,6 +21,29 @@ export type PreparationLoopRegion = {
   endMs: number;
 };
 
+export type PreparationMarkerLoadStatus = "loading" | "failed" | "loaded";
+export type PreparationMarkerDisplayState =
+  "loading" | "failed" | "empty" | "items";
+
+export function getPreparationMarkerDisplayState(
+  markerCount: number,
+  loadStatus: PreparationMarkerLoadStatus,
+): PreparationMarkerDisplayState {
+  if (loadStatus === "loading") return "loading";
+  if (loadStatus === "failed") return "failed";
+  return markerCount === 0 ? "empty" : "items";
+}
+
+export function formatPreparationMarkerCount(
+  markerCount: number,
+  markerLimit: number,
+  loadStatus: PreparationMarkerLoadStatus,
+): string {
+  return loadStatus === "loaded"
+    ? `${markerCount}/${markerLimit}`
+    : `—/${markerLimit}`;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatPreparationMarkerCount,
+  getPreparationMarkerDisplayState,
   getPreparationCueDraftError,
   getPreparationLoopDraftError,
   preparationTimeToMilliseconds,
@@ -8,6 +10,20 @@ import {
 } from "./libraryPreparationMarkers";
 
 describe("manual track-preparation markers", () => {
+  it("does not present an empty marker list until a load succeeds", () => {
+    expect(getPreparationMarkerDisplayState(0, "loading")).toBe("loading");
+    expect(getPreparationMarkerDisplayState(0, "failed")).toBe("failed");
+    expect(getPreparationMarkerDisplayState(0, "loaded")).toBe("empty");
+    expect(getPreparationMarkerDisplayState(1, "loaded")).toBe("items");
+  });
+
+  it("does not show zero counts while markers are loading or unavailable", () => {
+    expect(formatPreparationMarkerCount(0, 8, "loading")).toBe("—/8");
+    expect(formatPreparationMarkerCount(0, 8, "failed")).toBe("—/8");
+    expect(formatPreparationMarkerCount(0, 8, "loaded")).toBe("0/8");
+    expect(formatPreparationMarkerCount(3, 8, "loaded")).toBe("3/8");
+  });
+
   it("validates and sorts catalog cue points and loop regions", () => {
     expect(
       validatePreparationCuePoints(
