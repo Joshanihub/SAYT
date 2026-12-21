@@ -243,6 +243,35 @@ resolver = "2"
         $packageMutex.Dispose()
     }
 
+    $repositoryNodePin = (Get-Content -LiteralPath (Join-Path $testRepositoryRoot '.node-version') -Raw).Trim()
+    $mismatchedNodeVersion = if ($repositoryNodePin -eq '24.16.0') { '24.22.3' } else { '24.16.0' }
+    $nodeShimDirectory = Join-Path $temporaryRoot 'node-version-mismatch-shim'
+    [System.IO.Directory]::CreateDirectory($nodeShimDirectory) | Out-Null
+    Write-TestFile $nodeShimDirectory 'node.cmd' "@echo off`r`necho v$mismatchedNodeVersion`r`nexit /b 0`r`n"
+    $nodeMismatchOutputRoot = Join-Path $temporaryRoot 'node-mismatch-package-output'
+    $previousPath = $env:Path
+    try {
+        $env:Path = "$nodeShimDirectory;$previousPath"
+        $previousErrorActionPreference = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            $nodeMismatchOutput = & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $packageScript -OutputRoot $nodeMismatchOutputRoot 2>&1
+            $nodeMismatchExitCode = $LASTEXITCODE
+        }
+        finally {
+            $ErrorActionPreference = $previousErrorActionPreference
+        }
+    }
+    finally {
+        $env:Path = $previousPath
+    }
+    Assert-Equal ($nodeMismatchExitCode -ne 0) $true 'The Windows packager must reject a Node.js version that differs from .node-version.'
+    $nodeMismatchText = $nodeMismatchOutput | Out-String
+    if ($nodeMismatchText -notlike '*Node.js version mismatch*' -or $nodeMismatchText -notlike "*$mismatchedNodeVersion*") {
+        throw "The Node.js pin mismatch did not produce its actionable refusal. Output: $nodeMismatchText"
+    }
+    Assert-Equal (Test-Path -LiteralPath $nodeMismatchOutputRoot) $false 'A Node.js pin mismatch must fail before creating the package output directory.'
+
     $directoryFactoryValues = @($existingDirectoryId, 'unique-after-directory-collision')
     $directoryReservationIndex = 0
     $directoryReserved = New-SaytPhysicalSessionReservation -ParentDirectory $sessionParent -SessionIdFactory {
@@ -285,7 +314,7 @@ resolver = "2"
     Assert-Equal $cleanupRefused $true 'Cleanup must refuse a mismatched ownership marker.'
     Assert-Equal (Test-Path -LiteralPath $foreignReservation.SessionRoot -PathType Container) $true 'Mismatched ownership directory must remain intact.'
 
-    Write-Output 'PASS: source and artifact hashing, dirty input attribution, nonzero child-process rejection, exclusive directory and package-build reservation, atomic session collision retry, and owner-scoped cleanup.'
+    Write-Output 'PASS: source and artifact hashing, exact Node.js pin enforcement, dirty input attribution, nonzero child-process rejection, exclusive directory and package-build reservation, atomic session collision retry, and owner-scoped cleanup.'
 }
 catch {
     if ($env:GITHUB_ACTIONS -eq 'true') {

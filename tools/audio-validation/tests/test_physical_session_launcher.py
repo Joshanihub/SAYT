@@ -37,6 +37,8 @@ class PhysicalSessionLauncherTests(unittest.TestCase):
                         "-File",
                         str(LAUNCHER),
                         "-PrepareOnly",
+                        "-ApplicationPath",
+                        str(session_parent / "test-only-no-application.exe"),
                         "-SessionRootParent",
                         str(session_parent),
                     ],

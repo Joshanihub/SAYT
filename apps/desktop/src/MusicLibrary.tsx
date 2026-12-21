@@ -44,12 +44,15 @@ import {
   type PhraseSectionKind,
 } from "./libraryPhraseSections";
 import {
+  formatPreparationMarkerCount,
   formatPreparationTime,
+  getPreparationMarkerDisplayState,
   getPreparationCueDraftError,
   getPreparationLoopDraftError,
   preparationTimeToMilliseconds,
   PREPARATION_CUE_POINT_LIMIT,
   PREPARATION_LOOP_REGION_LIMIT,
+  type PreparationMarkerLoadStatus,
   validatePreparationCuePoints,
   validatePreparationLoopRegions,
   type PreparationCuePoint,
@@ -934,9 +937,23 @@ export function MusicLibrary({
     selectedPreparationMarkersState.loading;
   const preparationMarkersLoadFailed =
     selectedPreparationMarkersState?.failed ?? false;
+  const preparationMarkerLoadStatus: PreparationMarkerLoadStatus =
+    preparationMarkersLoading
+      ? "loading"
+      : preparationMarkersLoadFailed
+        ? "failed"
+        : "loaded";
   const preparationCuePoints = selectedPreparationMarkersState?.cuePoints ?? [];
   const preparationLoopRegions =
     selectedPreparationMarkersState?.loopRegions ?? [];
+  const preparationCueDisplayState = getPreparationMarkerDisplayState(
+    preparationCuePoints.length,
+    preparationMarkerLoadStatus,
+  );
+  const preparationLoopDisplayState = getPreparationMarkerDisplayState(
+    preparationLoopRegions.length,
+    preparationMarkerLoadStatus,
+  );
   const preparationCuePositionMs = preparationTimeToMilliseconds(
     preparationCueTimeDraft,
     selectedTrack?.duration_seconds ?? null,
@@ -3474,10 +3491,18 @@ export function MusicLibrary({
                         CUE &amp; LOOP PREPARATION · MANUAL
                       </p>
                       <span>
-                        {preparationCuePoints.length}/
-                        {PREPARATION_CUE_POINT_LIMIT} cues ·{" "}
-                        {preparationLoopRegions.length}/
-                        {PREPARATION_LOOP_REGION_LIMIT} loops
+                        {formatPreparationMarkerCount(
+                          preparationCuePoints.length,
+                          PREPARATION_CUE_POINT_LIMIT,
+                          preparationMarkerLoadStatus,
+                        )}{" "}
+                        cues ·{" "}
+                        {formatPreparationMarkerCount(
+                          preparationLoopRegions.length,
+                          PREPARATION_LOOP_REGION_LIMIT,
+                          preparationMarkerLoadStatus,
+                        )}{" "}
+                        loops
                       </span>
                     </div>
                     <p
@@ -3502,11 +3527,14 @@ export function MusicLibrary({
                         <div className="library-preparation-marker-group-heading">
                           <h3>Manual cue points</h3>
                           <span>
-                            {preparationCuePoints.length}/
-                            {PREPARATION_CUE_POINT_LIMIT}
+                            {formatPreparationMarkerCount(
+                              preparationCuePoints.length,
+                              PREPARATION_CUE_POINT_LIMIT,
+                              preparationMarkerLoadStatus,
+                            )}
                           </span>
                         </div>
-                        {preparationCuePoints.length > 0 ? (
+                        {preparationCueDisplayState === "items" ? (
                           <ol className="library-preparation-marker-list">
                             {preparationCuePoints.map((cuePoint) => (
                               <li key={cuePoint.id}>
@@ -3532,11 +3560,11 @@ export function MusicLibrary({
                               </li>
                             ))}
                           </ol>
-                        ) : (
+                        ) : preparationCueDisplayState === "empty" ? (
                           <p className="library-preparation-marker-empty">
                             No manual cue points saved.
                           </p>
-                        )}
+                        ) : null}
                         <div className="library-preparation-marker-editor">
                           <label>
                             Cue name
@@ -3613,11 +3641,14 @@ export function MusicLibrary({
                         <div className="library-preparation-marker-group-heading">
                           <h3>Manual loop regions</h3>
                           <span>
-                            {preparationLoopRegions.length}/
-                            {PREPARATION_LOOP_REGION_LIMIT}
+                            {formatPreparationMarkerCount(
+                              preparationLoopRegions.length,
+                              PREPARATION_LOOP_REGION_LIMIT,
+                              preparationMarkerLoadStatus,
+                            )}
                           </span>
                         </div>
-                        {preparationLoopRegions.length > 0 ? (
+                        {preparationLoopDisplayState === "items" ? (
                           <ol className="library-preparation-marker-list">
                             {preparationLoopRegions.map((loopRegion) => (
                               <li key={loopRegion.id}>
@@ -3647,11 +3678,11 @@ export function MusicLibrary({
                               </li>
                             ))}
                           </ol>
-                        ) : (
+                        ) : preparationLoopDisplayState === "empty" ? (
                           <p className="library-preparation-marker-empty">
                             No manual loop regions saved.
                           </p>
-                        )}
+                        ) : null}
                         <div className="library-preparation-marker-editor">
                           <label>
                             Loop name
