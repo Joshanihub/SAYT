@@ -16,10 +16,10 @@ use sayt_engine::{
     render_studio_wav, DeviceInfo, HotCueColor, MixerSnapshot, StudioRenderClip, StudioRenderReport,
 };
 use sayt_library::{
-    BpmAnalysisProgress, BpmAnalysisStart, BridgeImportSummary, BridgeMatchCandidate,
-    BridgePlaylist, BridgePlaylistDetail, LibraryCatalog, LibraryCollection, LibraryFolder,
-    PhraseSection, PhraseSectionKind, PreparationCuePoint, PreparationLoopRegion, ScanCancellation,
-    ScanProgress, ScanStart, TrackPage, TrackQuery,
+    BpmAnalysisProgress, BpmAnalysisStart, BridgeCopySummary, BridgeImportSummary,
+    BridgeMatchCandidate, BridgePlaylist, BridgePlaylistDetail, LibraryCatalog, LibraryCollection,
+    LibraryFolder, PhraseSection, PhraseSectionKind, PreparationCuePoint, PreparationLoopRegion,
+    ScanCancellation, ScanProgress, ScanStart, TrackPage, TrackQuery,
 };
 use tauri::{Emitter, Manager};
 use tracing_subscriber::EnvFilter;
@@ -870,6 +870,18 @@ fn bridge_rename_playlist(
 }
 
 #[tauri::command]
+fn bridge_copy_to_library(
+    library: tauri::State<'_, LibraryService>,
+    id: String,
+    collection_id: Option<String>,
+    new_name: Option<String>,
+) -> Result<BridgeCopySummary, String> {
+    library
+        .catalog()?
+        .copy_bridge_to_collection(&id, collection_id.as_deref(), new_name.as_deref())
+}
+
+#[tauri::command]
 fn bridge_update_item(
     library: tauri::State<'_, LibraryService>,
     id: String,
@@ -1438,6 +1450,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             bridge_playlists,
             bridge_playlist,
             bridge_rename_playlist,
+            bridge_copy_to_library,
             bridge_update_item,
             bridge_move_item,
             bridge_match_candidates,

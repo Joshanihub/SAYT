@@ -12,7 +12,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use crate::{unix_time_millis, LibraryCatalog};
+use crate::{
+    collection_error, new_collection_id, unix_time_millis, validate_collection_name, LibraryCatalog,
+};
 
 mod apple;
 mod rekordbox;
@@ -98,6 +100,15 @@ pub struct BridgeImportSummary {
     pub playlists: u32,
     pub entries: u32,
     pub resolved: u32,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BridgeCopySummary {
+    pub collection_id: String,
+    pub name: String,
+    pub added: u32,
+    pub already_present: u32,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -575,6 +586,132 @@ impl LocalIndex {
 }
 
 impl LibraryCatalog {
+    /// Copy resolved, visible tracks in Bridge order without changing the source.
+    /// Repeating a copy into the same playlist leaves existing entries in place.
+    pub fn copy_bridge_to_collection(
+        &self,
+        playlist_id: &str,
+        collection_id: Option<&str>,
+        new_name: Option<&str>,
+    ) -> Result<BridgeCopySummary, String> {
+        if collection_id.is_some() == new_name.is_some() {
+            return Err("Choose an existing playlist or provide a new playlist name.".into());
+        }
+        let connection = self.connection()?;
+        let transaction = connection
+            .unchecked_transaction()
+            .map_err(|error| format!("Could not start the playlist copy: {error}"))?;
+        let source_exists = transaction
+            .query_row(
+                "SELECT 1 FROM bridge_playlists WHERE id = ?1",
+                [playlist_id],
+                |_| Ok(()),
+            )
+            .optional()
+            .map_err(|error| format!("Could not find the Bridge playlist: {error}"))?
+            .is_some();
+        if !source_exists {
+            return Err(
+                "That Bridge playlist no longer exists. Refresh and select it again.".into(),
+            );
+        }
+        let track_ids = {
+            let mut statement = transaction
+                .prepare(
+                    "SELECT i.local_track_id FROM bridge_items i JOIN tracks t ON t.id = i.local_track_id
+                     WHERE i.playlist_id = ?1 AND i.hidden = 0
+                       AND (i.origin = 'local' OR i.source_present = 1)
+                     ORDER BY i.local_position, i.item_key",
+                )
+                .map_err(|error| format!("Could not read resolved tracks: {error}"))?;
+            let rows = statement
+                .query_map([playlist_id], |row| row.get::<_, String>(0))
+                .map_err(|error| format!("Could not read resolved tracks: {error}"))?;
+            let mut seen = HashSet::new();
+            let mut tracks = Vec::new();
+            for row in rows {
+                let track_id =
+                    row.map_err(|error| format!("Could not read a resolved track: {error}"))?;
+                if seen.insert(track_id.clone()) {
+                    tracks.push(track_id);
+                }
+            }
+            tracks
+        };
+        if track_ids.is_empty() {
+            return Err(
+                "Match at least one visible track to the local Library before copying.".into(),
+            );
+        }
+        let now = unix_time_millis();
+        let (id, name) = if let Some(id) = collection_id {
+            let name = transaction
+                .query_row(
+                    "SELECT name FROM collections WHERE id = ?1 AND kind = 'playlist'",
+                    [id],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional()
+                .map_err(|error| format!("Could not find the destination playlist: {error}"))?
+                .ok_or_else(|| {
+                    "The destination playlist no longer exists. Refresh and choose another."
+                        .to_string()
+                })?;
+            (id.to_string(), name)
+        } else {
+            let name = validate_collection_name(new_name.unwrap_or_default())?;
+            let id = new_collection_id();
+            transaction
+                .execute(
+                    "INSERT INTO collections(id, name, kind, created_at, updated_at) VALUES (?1, ?2, 'playlist', ?3, ?3)",
+                    params![id, name, now],
+                )
+                .map_err(|error| collection_error("create", error))?;
+            (id, name)
+        };
+        let mut position = transaction
+            .query_row(
+                "SELECT COALESCE(MAX(position) + 1, 0) FROM collection_items WHERE collection_id = ?1",
+                [&id],
+                |row| row.get::<_, i64>(0),
+            )
+            .map_err(|error| format!("Could not read the destination order: {error}"))?;
+        let mut added = 0_u32;
+        let mut already_present = 0_u32;
+        for track_id in track_ids {
+            let inserted = transaction
+                .execute(
+                    "INSERT INTO collection_items(collection_id, track_id, position) VALUES (?1, ?2, ?3)
+                     ON CONFLICT(collection_id, track_id) DO NOTHING",
+                    params![id, track_id, position],
+                )
+                .map_err(|error| format!("Could not copy a track to the playlist: {error}"))?;
+            if inserted == 0 {
+                already_present = already_present.saturating_add(1);
+            } else {
+                added = added.saturating_add(1);
+                position = position
+                    .checked_add(1)
+                    .ok_or("The playlist order is full.")?;
+            }
+        }
+        transaction
+            .execute(
+                "UPDATE collections SET updated_at = ?2 WHERE id = ?1",
+                params![id, now],
+            )
+            .map_err(|error| format!("Could not update the destination playlist: {error}"))?;
+        transaction
+            .commit()
+            .map_err(|error| format!("Could not save the playlist copy: {error}"))?;
+        Ok(BridgeCopySummary {
+            collection_id: id,
+            name,
+            added,
+            already_present,
+        })
+    }
+
     /// Import the file explicitly selected in the native picker. Selecting it again refreshes it.
     pub fn import_rekordbox(&self, path: &Path) -> Result<BridgeImportSummary, String> {
         self.import_playlist_export(path, "rekordbox", rekordbox::parse)

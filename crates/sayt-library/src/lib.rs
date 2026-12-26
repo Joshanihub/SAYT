@@ -17,7 +17,8 @@ use std::{
 mod bpm_analysis;
 mod bridge;
 pub use bridge::{
-    BridgeImportSummary, BridgeItem, BridgeMatchCandidate, BridgePlaylist, BridgePlaylistDetail,
+    BridgeCopySummary, BridgeImportSummary, BridgeItem, BridgeMatchCandidate, BridgePlaylist,
+    BridgePlaylistDetail,
 };
 
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};

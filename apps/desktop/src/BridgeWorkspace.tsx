@@ -66,6 +66,13 @@ type MatchCandidate = {
 };
 
 type ImportSummary = { playlists: number; entries: number; resolved: number };
+type LibraryPlaylist = { id: string; name: string; kind: "crate" | "playlist" };
+type CopySummary = {
+  collectionId: string;
+  name: string;
+  added: number;
+  alreadyPresent: number;
+};
 type PickerTarget = { kind: "match"; key: string } | { kind: "add" };
 type LoadTrack = (id: string, deck: 0 | 1, title: string) => Promise<boolean>;
 
@@ -374,9 +381,11 @@ function BridgeRow({
 export function BridgeWorkspace({
   loadingDeck,
   onLoadTrack,
+  onLibraryChanged,
 }: {
   loadingDeck: number | null;
   onLoadTrack: LoadTrack;
+  onLibraryChanged: () => void;
 }) {
   const [playlists, setPlaylists] = useState<BridgePlaylist[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -391,6 +400,10 @@ export function BridgeWorkspace({
   const [message, setMessage] = useState("");
   const [picker, setPicker] = useState<PickerTarget | null>(null);
   const [rename, setRename] = useState<string | null>(null);
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [destinations, setDestinations] = useState<LibraryPlaylist[]>([]);
+  const [copyTarget, setCopyTarget] = useState("new");
+  const [copyName, setCopyName] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -483,6 +496,52 @@ export function BridgeWorkspace({
     }
   }
 
+  async function openCopy() {
+    if (!detail) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const collections = await invoke<LibraryPlaylist[]>(
+        "library_collections",
+      );
+      setDestinations(
+        collections.filter((collection) => collection.kind === "playlist"),
+      );
+      setCopyTarget("new");
+      setCopyName(detail.playlist.name.slice(0, 64));
+      setCopyOpen(true);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyToLibrary(event: FormEvent) {
+    event.preventDefault();
+    if (!selected) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const summary = await invoke<CopySummary>("bridge_copy_to_library", {
+        id: selected,
+        collectionId: copyTarget === "new" ? null : copyTarget,
+        newName: copyTarget === "new" ? copyName : null,
+      });
+      setMessage(
+        `Added ${summary.added} tracks to ${summary.name}. ${summary.alreadyPresent} already present.`,
+      );
+      setCopyOpen(false);
+      onLibraryChanged();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveName(event: FormEvent) {
     event.preventDefault();
     if (
@@ -547,6 +606,7 @@ export function BridgeWorkspace({
               <button
                 key={playlist.id}
                 type="button"
+                disabled={busy}
                 aria-pressed={selected === playlist.id}
                 onClick={() => {
                   if (selected === playlist.id) return;
@@ -555,6 +615,7 @@ export function BridgeWorkspace({
                   setOffset(0);
                   setPicker(null);
                   setRename(null);
+                  setCopyOpen(false);
                 }}
               >
                 <strong>{playlist.name}</strong>
@@ -617,8 +678,65 @@ export function BridgeWorkspace({
                     >
                       Add local track
                     </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void openCopy()}
+                    >
+                      Copy to Library playlist
+                    </button>
                   </div>
                 </div>
+                {copyOpen && (
+                  <form
+                    className="bridge-note"
+                    onSubmit={(event) => void copyToLibrary(event)}
+                  >
+                    <p>
+                      Copy visible tracks with local matches. Unmatched entries
+                      stay in Bridge. Later changes remain independent.
+                    </p>
+                    <label>
+                      Destination playlist
+                      <select
+                        value={copyTarget}
+                        onChange={(event) => setCopyTarget(event.target.value)}
+                      >
+                        <option value="new">Create a new playlist</option>
+                        {destinations.map((destination) => (
+                          <option key={destination.id} value={destination.id}>
+                            {destination.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {copyTarget === "new" && (
+                      <label>
+                        New playlist name
+                        <input
+                          value={copyName}
+                          maxLength={64}
+                          onChange={(event) => setCopyName(event.target.value)}
+                        />
+                      </label>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={
+                        busy || (copyTarget === "new" && !copyName.trim())
+                      }
+                    >
+                      Copy tracks
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setCopyOpen(false)}
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                )}
                 {rename !== null && (
                   <form
                     className="bridge-note"

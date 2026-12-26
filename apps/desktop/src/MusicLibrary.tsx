@@ -2553,7 +2553,11 @@ export function MusicLibrary({
       )}
 
       {workspace === "library" && libraryViewMode === "bridge" ? (
-        <BridgeWorkspace loadingDeck={loadingDeck} onLoadTrack={onLoadTrack} />
+        <BridgeWorkspace
+          loadingDeck={loadingDeck}
+          onLoadTrack={onLoadTrack}
+          onLibraryChanged={refresh}
+        />
       ) : workspace === "library" && libraryViewMode === "browse" ? (
         <LibraryBrowseView
           tracks={tracks}
