@@ -6,6 +6,7 @@ mod dsp;
 mod engine;
 mod hot_cue;
 mod manual_loop;
+mod provider;
 mod stream;
 mod studio_render;
 

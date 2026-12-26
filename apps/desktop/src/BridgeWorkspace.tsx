@@ -86,6 +86,7 @@ type CopySummary = {
 };
 type PickerTarget = { kind: "match"; key: string } | { kind: "add" };
 type LoadTrack = (id: string, deck: 0 | 1, title: string) => Promise<boolean>;
+type LoadProviderTrack = (track: OnlineTrackMetadata, deck: 0 | 1) => Promise<boolean>;
 
 const PAGE_SIZE = 100;
 
@@ -324,8 +325,9 @@ function OnlinePicker({
         </button>
       </div>
       <p>
-        Review the recording and artist. A metadata match does not enable deck
-        playback.
+        Pin the correct recording to make it available for deck loading. The
+        native provider checks current public-stream access and creator
+        restrictions again when the track is loaded.
       </p>
       <form
         className="bridge-note"
@@ -392,6 +394,7 @@ function BridgeRow({
   onReview,
   onReviewOnline,
   onLoad,
+  onLoadProvider,
   note,
   onNoteChange,
   onNoteSaved,
@@ -408,6 +411,7 @@ function BridgeRow({
   onReview: () => void;
   onReviewOnline: () => void;
   onLoad: LoadTrack;
+  onLoadProvider: LoadProviderTrack;
   note: string;
   onNoteChange: (note: string) => void;
   onNoteSaved: () => void;
@@ -440,7 +444,7 @@ function BridgeRow({
             {item.onlineMatch.manual
               ? "Selected manually"
               : item.onlineMatch.reason}{" "}
-            · Deck playback unavailable
+            · Public playback access and license are checked when loaded
           </small>
         )}
         <details>
@@ -548,6 +552,17 @@ function BridgeRow({
             Deck {deck === 0 ? "A" : "B"}
           </button>
         ))}
+        {item.onlineMatch && item.sourcePresent && !item.hidden &&
+          ([0, 1] as const).map((deck) => (
+            <button
+              key={`audius-${deck}`}
+              type="button"
+              disabled={busy || loadingDeck !== null}
+              onClick={() => void onLoadProvider(item.onlineMatch!.track, deck)}
+            >
+              Audius · Deck {deck === 0 ? "A" : "B"}
+            </button>
+          ))}
       </div>
     </li>
   );
@@ -762,6 +777,38 @@ export function BridgeWorkspace({
     try {
       await invoke(command, { id: selected, ...args });
       setRevision((value) => value + 1);
+      return true;
+    } catch (cause) {
+      setError(errorMessage(cause));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadOnlineTrack(
+    track: OnlineTrackMetadata,
+    deck: 0 | 1,
+  ): Promise<boolean> {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const snapshot = await invoke<{
+        deck_a: { stream_state: string | null };
+        deck_b: { stream_state: string | null };
+      }>("load_provider_track", {
+        deck,
+        providerId: "audius",
+        trackId: track.id,
+        title: track.title,
+        creator: track.artist ?? "",
+        durationMs: track.durationMs,
+      });
+      const state = deck === 0 ? snapshot.deck_a.stream_state : snapshot.deck_b.stream_state;
+      setMessage(
+        `Deck ${deck === 0 ? "A" : "B"} is resolving ${track.title} from Audius (${state ?? "starting"}). The native stream worker will reject tracks that are gated or not eligible for public playback.`,
+      );
       return true;
     } catch (cause) {
       setError(errorMessage(cause));
@@ -1144,6 +1191,7 @@ export function BridgeWorkspace({
                         busy={busy}
                         loadingDeck={loadingDeck}
                         onLoad={onLoadTrack}
+                        onLoadProvider={loadOnlineTrack}
                         note={
                           noteDrafts[detail.playlist.id + ":" + item.key] ??
                           item.note

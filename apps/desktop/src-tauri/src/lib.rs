@@ -1301,6 +1301,19 @@ async fn pick_track(app: tauri::AppHandle, deck: usize) -> Result<MixerSnapshot,
 }
 
 #[tauri::command]
+fn load_provider_track(
+    audio: tauri::State<'_, AudioService>,
+    deck: usize,
+    provider_id: String,
+    track_id: String,
+    title: String,
+    creator: String,
+    duration_ms: Option<u64>,
+) -> Result<MixerSnapshot, String> {
+    audio.load_provider_track(deck, &provider_id, &track_id, &title, &creator, duration_ms)
+}
+
+#[tauri::command]
 fn engine_snapshot(audio: tauri::State<'_, AudioService>) -> Result<MixerSnapshot, String> {
     audio.snapshot()
 }
@@ -1481,6 +1494,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             set_deck_control,
             set_mixer,
             pick_track,
+            load_provider_track,
             engine_snapshot,
             set_hot_cue,
             trigger_hot_cue,

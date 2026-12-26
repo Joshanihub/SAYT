@@ -83,8 +83,13 @@ type DeckSnapshot = {
   pitch_percent?: number;
   stream_state?: "buffering" | "ready" | "rebuffering" | "ended" | "failed" | "cancelled" | null;
   stream_error?: string | null;
+  source_provider?: string | null;
+  source_licensor?: string | null;
+  source_copyright_line?: string | null;
+  source_url?: string | null;
+  source_license_notice?: string | null;
   capabilities?: {
-    source_kind: "local_pcm_wav" | "local_mp3";
+    source_kind: "local_pcm_wav" | "local_mp3" | "audius_stream";
     can_play: boolean;
     can_seek: boolean;
     can_jog: boolean;
@@ -1083,10 +1088,12 @@ export function DeckPanel({
             </h2>
             <p>
               {deck.loaded
-                ? deck.capabilities?.source_kind === "local_mp3"
-                  ? "Local audio · MP3 stream"
-                  : "Local audio · PCM WAV"
-                : "Load a local file from the crate below"}
+                ? deck.capabilities?.source_kind === "audius_stream"
+                  ? "Audius · Public MP3 stream"
+                  : deck.capabilities?.source_kind === "local_mp3"
+                    ? "Local audio · MP3 stream"
+                    : "Local audio · PCM WAV"
+                : "Load local or online audio from the crate below"}
             </p>
             <p className="deck-keyboard-hint">
               Focus{" "}
@@ -1113,6 +1120,45 @@ export function DeckPanel({
       </header>
 
       {deck.stream_error && <p role="alert">{deck.stream_error}</p>}
+      {deck.source_provider === "audius" && (
+        <p className="deck-keyboard-hint" aria-label="Audius track attribution">
+          {deck.source_licensor || "Audius creator"}
+          {deck.source_copyright_line ? ` · ${deck.source_copyright_line}` : ""}
+          {deck.source_license_notice ? ` · ${deck.source_license_notice}` : ""}
+          {deck.source_url ? (
+            <>
+              {" · "}
+              <a href={deck.source_url} target="_blank" rel="noopener noreferrer">
+                Open on Audius
+              </a>
+            </>
+          ) : null}
+          {" · "}
+          <a
+            href="https://redirect.audius.co/documents/ApiTerms.pdf"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Audius API Terms
+          </a>
+          {" · "}
+          <a
+            href="https://redirect.audius.co/documents/PrivacyPolicy.pdf"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Audius Privacy Policy
+          </a>
+          {" · "}
+          <a
+            href="https://openaudiofoundation.org/open-music-license.pdf"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open Music License
+          </a>
+        </p>
+      )}
       <div className="waveform-frame">
         <div className="waveform-ruler" aria-hidden="true">
           <span>00:00</span>

@@ -25,6 +25,7 @@ use crate::{
     hot_cue::{empty_hot_cue_slots, validate_hot_cue_slots, HotCueSlots},
     manual_loop::{validate_manual_loop, DEFAULT_MANUAL_LOOP_SIZE_SECONDS},
     stream::{StreamSample, StreamState},
+    provider::ProviderRegistry,
 };
 
 const AUDIO_COMMAND_CAPACITY: usize = 64;
@@ -52,6 +53,7 @@ pub struct DeviceInfo {
 pub enum DeckSourceKind {
     LocalPcmWav,
     LocalMp3,
+    AudiusStream,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -98,6 +100,21 @@ impl DeckCapabilities {
             duration_known: true,
         }
     }
+
+    fn audius_stream(duration_known: bool) -> Self {
+        Self {
+            source_kind: DeckSourceKind::AudiusStream,
+            can_play: true,
+            can_seek: false,
+            can_jog: false,
+            can_scratch: false,
+            can_pitch: true,
+            can_time_stretch: false,
+            can_cue: false,
+            can_loop: false,
+            duration_known,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -129,6 +146,11 @@ pub struct DeckSnapshot {
     pub capabilities: Option<DeckCapabilities>,
     pub stream_state: Option<StreamState>,
     pub stream_error: Option<String>,
+    pub source_provider: Option<String>,
+    pub source_licensor: Option<String>,
+    pub source_copyright_line: Option<String>,
+    pub source_url: Option<String>,
+    pub source_license_notice: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -324,6 +346,56 @@ impl Engine {
         } else {
             decode_track(path)?
         });
+        self.install_track(deck, track)
+    }
+
+    /// Loads an authorised provider stream into the existing deck and mixer.
+    /// The provider owns only its network/decoder workers, never a second player.
+    pub fn load_provider_track(
+        &mut self,
+        deck: usize,
+        provider_id: &str,
+        track_id: &str,
+        title: &str,
+        creator: &str,
+        duration_ms: Option<u64>,
+    ) -> Result<MixerSnapshot, String> {
+        validate_deck(deck)?;
+        self.ensure_output_selected()?;
+        let title = title.trim();
+        let creator = creator.trim();
+        if title.is_empty() || title.len() > 512 || creator.len() > 256 {
+            return Err("Provider track metadata is invalid.".into());
+        }
+        let stream = ProviderRegistry::default().open(provider_id, track_id)?;
+        let filename = if creator.is_empty() {
+            title.to_string()
+        } else {
+            format!("{title} — {creator}")
+        };
+        let track = Arc::new(Track {
+            frames: Arc::from(Vec::<StereoFrame>::new()),
+            sample_rate: 48_000,
+            channels: 2,
+            duration_seconds: duration_ms
+                .map(|milliseconds| milliseconds as f64 / 1000.0)
+                .filter(|seconds| seconds.is_finite() && *seconds > 0.0 && *seconds <= 86_400.0)
+                .unwrap_or(0.0),
+            filename,
+            source_track_id: format!("{provider_id}:{track_id}"),
+            waveform: Arc::from(Vec::<f32>::new()),
+            stream: Some(stream),
+        });
+        self.install_track(deck, track)
+    }
+
+    fn install_track(
+        &mut self,
+        deck: usize,
+        track: Arc<Track>,
+    ) -> Result<MixerSnapshot, String> {
+        validate_deck(deck)?;
+        self.ensure_output_selected()?;
         let generation = self.settings.decks[deck].generation.wrapping_add(1);
         self.enqueue(AudioCommand::LoadTrack {
             deck,
@@ -344,12 +416,27 @@ impl Engine {
         validate_deck(deck)?;
         self.ensure_output_selected()?;
         if playing {
-            let restart_path = self.settings.decks[deck].track.as_ref()
-                .and_then(|track| track.stream.as_ref())
-                .filter(|stream| matches!(stream.state(), StreamState::Cancelled | StreamState::Ended | StreamState::Failed))
-                .map(|stream| stream.path().to_path_buf());
-            if let Some(path) = restart_path {
-                self.load_track(deck, &path)?;
+            let restart = self.settings.decks[deck].track.as_ref().and_then(|track| {
+                let stream = track.stream.as_ref()?;
+                matches!(
+                    stream.state(),
+                    StreamState::Cancelled | StreamState::Ended | StreamState::Failed
+                )
+                .then(|| (Arc::clone(track), stream.reopen()))
+            });
+            if let Some((old_track, reopened)) = restart {
+                let stream = reopened?;
+                let replacement = Arc::new(Track {
+                    frames: Arc::clone(&old_track.frames),
+                    sample_rate: old_track.sample_rate,
+                    channels: old_track.channels,
+                    duration_seconds: old_track.duration_seconds,
+                    filename: old_track.filename.clone(),
+                    source_track_id: old_track.source_track_id.clone(),
+                    waveform: Arc::clone(&old_track.waveform),
+                    stream: Some(stream),
+                });
+                self.install_track(deck, replacement)?;
             }
         }
         if self.settings.decks[deck].track.is_none() && playing {
@@ -766,7 +853,7 @@ impl Engine {
     fn current_position_seconds(&self, deck: usize) -> Result<f64, String> {
         let settings = &self.settings.decks[deck];
         let Some(track) = &settings.track else {
-            return Err("Load a WAV into this deck before setting a loop".to_string());
+            return Err("Load audio into this deck before reading its position".to_string());
         };
         let observed_generation = self.telemetry.track_generation[deck].load(Ordering::Acquire);
         let position_seconds = if observed_generation == settings.generation {
@@ -921,6 +1008,15 @@ impl Engine {
         } else {
             (settings.position_seconds, settings.playing)
         };
+        let stream = track.stream.as_ref();
+        let attribution = stream.and_then(|source| source.attribution());
+        let source_provider = stream.and_then(|source| source.provider_id());
+        let capabilities = match source_provider {
+            Some("audius") => DeckCapabilities::audius_stream(track.duration_seconds > 0.0),
+            Some(_) => DeckCapabilities::audius_stream(track.duration_seconds > 0.0),
+            None if stream.is_some() => DeckCapabilities::local_mp3(),
+            None => DeckCapabilities::local_pcm_wav(),
+        };
         DeckSnapshot {
             loaded: true,
             filename: track.filename.clone(),
@@ -932,8 +1028,8 @@ impl Engine {
                 position_seconds.clamp(0.0, track.duration_seconds)
             },
             playing,
-            sample_rate: track.sample_rate,
-            channels: track.channels,
+            sample_rate: stream.and_then(|source| source.sample_rate()).unwrap_or(track.sample_rate),
+            channels: stream.and_then(|source| source.channels()).unwrap_or(track.channels),
             gain: settings.gain,
             low: settings.low,
             mid: settings.mid,
@@ -959,13 +1055,14 @@ impl Engine {
             },
             manual_bpm: settings.manual_bpm,
             pitch_percent: settings.pitch_percent,
-            capabilities: Some(if track.stream.is_some() {
-                DeckCapabilities::local_mp3()
-            } else {
-                DeckCapabilities::local_pcm_wav()
-            }),
-            stream_state: track.stream.as_ref().map(|stream| stream.state()),
-            stream_error: track.stream.as_ref().and_then(|stream| stream.error()),
+            capabilities: Some(capabilities),
+            stream_state: stream.map(|source| source.state()),
+            stream_error: stream.and_then(|source| source.error()),
+            source_provider: source_provider.map(str::to_string),
+            source_licensor: attribution.as_ref().map(|source| source.licensor.clone()),
+            source_copyright_line: attribution.as_ref().map(|source| source.copyright_line.clone()),
+            source_url: attribution.as_ref().map(|source| source.permalink.clone()),
+            source_license_notice: attribution.as_ref().map(|source| source.license_notice.clone()),
             loop_roll_active: if observed_generation == settings.generation {
                 self.telemetry.loop_roll_active[deck].load(Ordering::Acquire)
             } else {
@@ -1777,10 +1874,15 @@ fn render<T>(
             .loop_roll
             .map(|roll| roll.resume_position_frames)
             .unwrap_or(deck_state.position_frames);
-        let position = deck_state
-            .track
-            .as_ref()
-            .map_or(0.0, |track| position_frames / f64::from(track.sample_rate));
+        let position = deck_state.track.as_ref().map_or(0.0, |track| {
+            let sample_rate = track
+                .stream
+                .as_ref()
+                .and_then(|stream| stream.sample_rate())
+                .unwrap_or(track.sample_rate)
+                .max(1);
+            position_frames / f64::from(sample_rate)
+        });
         let loop_active = deck_state
             .manual_loop
             .is_some_and(|manual_loop| manual_loop.active);
@@ -1832,7 +1934,8 @@ fn next_deck_frame(deck: &mut PlaybackDeck, output_sample_rate: f64) -> StereoFr
     if let Some(stream) = &track.stream {
         let smoothing = (1.0 / (PITCH_SMOOTHING_SECONDS * output_sample_rate)).min(1.0);
         deck.playback_rate += (deck.target_rate - deck.playback_rate) * smoothing;
-        let increment = f64::from(track.sample_rate) / output_sample_rate * deck.playback_rate;
+        let source_rate = stream.sample_rate().unwrap_or(track.sample_rate);
+        let increment = f64::from(source_rate) / output_sample_rate * deck.playback_rate;
         return match stream.next_sample(deck.position_frames, increment) {
             StreamSample::Frame(frame) => {
                 deck.position_frames += increment;

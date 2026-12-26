@@ -2,8 +2,8 @@
 
 **Status:** Direct inventory, pnpm transitive license output, and RustSec scan recorded; owner and legal review pending.<br>
 **Owner:** SAYT project owner<br>
-**Checked:** 2026-12-20<br>
-**Version:** 0.1.4
+**Checked:** 2026-12-26<br>
+**Version:** 0.1.5
 
 Every direct dependency is pinned exactly in its manifest. The lockfiles are the resolution record. CI runs Cargo bans/license/source checks and RustSec advisories separately, plus pnpm's license inventory command. M1 remains partial until the transitive report is reviewed.
 
@@ -22,6 +22,7 @@ The project owner has not selected a license. No SAYT license grant is included 
 | Rust      | `futures-channel`      |                0.3.34 | MIT OR Apache-2.0 | One-shot async bridge from native file-picker callback to Tauri command                                 |
 | Rust      | `rtrb`                 |                 0.4.1 | MIT OR Apache-2.0 | Bounded single-producer/single-consumer command and retired-track queues                                |
 | Rust      | `nanomp3-core`         |                 0.2.0 | MIT OR Apache-2.0 | Incremental MP3 decoding in `sayt-decode` (default features disabled)                                  |
+| Rust      | `reqwest`              |                0.13.5 | MIT OR Apache-2.0 | Audius HTTPS metadata resolution and bounded HTTP Range stream transport (worker-thread blocking client) |
 | Rust      | `hound`                |                 3.5.1 | Apache-2.0        | PCM WAV reader in `sayt-decode` and WAV support in `sayt-engine`                                         |
 | Rust      | `base64`               |                0.23.1 | MIT OR Apache-2.0 | Bounded embedded-artwork data URLs for the selected-track inspector                                     |
 | Rust      | `lofty`                |                0.25.5 | MIT OR Apache-2.0 | Local tag, duration, BPM/key, and on-demand artwork metadata parsing                                    |
@@ -52,6 +53,25 @@ The project owner has not selected a license. No SAYT license grant is included 
 | Python    | `Brotli`               |                 1.2.1 | MIT               | Optional WOFF2 compression dependency for the subset build                                              |
 | CI        | `actions/checkout`     | v7.0.1, commit-pinned | MIT               | Checkout; immutable SHA in workflow                                                                     |
 | CI        | `actions/setup-node`   | v7.1.0, commit-pinned | MIT               | Pinned Node runtime; immutable SHA in workflow                                                          |
+
+## Audius HTTPS transport license notes
+
+The Audius provider adds `reqwest 0.13.5` with its blocking Rustls backend.
+That backend resolves through `rustls-platform-verifier` and AWS-LC.
+The newly required transitive license identifiers include `ISC` and
+`MIT-0`; the AWS-LC low-level package also carries the Apache-2.0, MIT and
+BSD-3-Clause conditions recorded by its package metadata. These permissive
+licenses are now included in `deny.toml` so the dependency policy can
+represent the selected TLS implementation. This is a dependency-policy
+update, not an independent legal compatibility review. The AWS-LC sources
+include third-party-origin components and should remain in the distribution
+SBOM/license review.
+
+Relevant upstream license records:
+- [reqwest 0.13.5](https://crates.io/crates/reqwest/0.13.5)
+- [rustls-platform-verifier 0.7.1](https://crates.io/crates/rustls-platform-verifier/0.7.1)
+- [aws-lc-rs 1.20.0](https://crates.io/crates/aws-lc-rs/1.20.0)
+- [aws-lc-sys 0.48.0](https://crates.io/crates/aws-lc-sys/0.48.0)
 
 ## Exact pnpm transitive overrides
 

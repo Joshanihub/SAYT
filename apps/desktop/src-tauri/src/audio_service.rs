@@ -44,6 +44,7 @@ enum ServiceCommand {
     ),
     SetMixer(Option<f32>, Option<f32>, EngineReply<MixerSnapshot>),
     LoadTrack(usize, std::path::PathBuf, EngineReply<MixerSnapshot>),
+    LoadProviderTrack(usize, String, String, String, String, Option<u64>, EngineReply<MixerSnapshot>),
     LoadPreparedTrack(usize, PathBuf, PreparedPosition, EngineReply<MixerSnapshot>),
     SetHotCue(usize, usize, String, EngineReply<MixerSnapshot>),
     TriggerHotCue(usize, usize, String, EngineReply<MixerSnapshot>),
@@ -165,6 +166,32 @@ impl AudioService {
     pub fn load_track(&self, deck: usize, path: &Path) -> Result<MixerSnapshot, String> {
         let path = path.to_path_buf();
         self.request(|reply| ServiceCommand::LoadTrack(deck, path, reply))
+    }
+
+    pub fn load_provider_track(
+        &self,
+        deck: usize,
+        provider_id: &str,
+        track_id: &str,
+        title: &str,
+        creator: &str,
+        duration_ms: Option<u64>,
+    ) -> Result<MixerSnapshot, String> {
+        let provider_id = provider_id.to_owned();
+        let track_id = track_id.to_owned();
+        let title = title.to_owned();
+        let creator = creator.to_owned();
+        self.request(|reply| {
+            ServiceCommand::LoadProviderTrack(
+                deck,
+                provider_id,
+                track_id,
+                title,
+                creator,
+                duration_ms,
+                reply,
+            )
+        })
     }
 
     pub fn load_prepared_track(
@@ -391,6 +418,19 @@ fn run_engine_actor(
                 reply_with(
                     reply,
                     load_track_with_cues(&mut engine, &hot_cue_store, deck, &path),
+                );
+            }
+            ServiceCommand::LoadProviderTrack(deck, provider_id, track_id, title, creator, duration_ms, reply) => {
+                reply_with(
+                    reply,
+                    engine.load_provider_track(
+                        deck,
+                        &provider_id,
+                        &track_id,
+                        &title,
+                        &creator,
+                        duration_ms,
+                    ),
                 );
             }
             ServiceCommand::LoadPreparedTrack(deck, path, position, reply) => {

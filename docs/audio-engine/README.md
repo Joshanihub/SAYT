@@ -26,6 +26,43 @@ These properties are implemented in source and covered in part by unit tests. No
 
 The engine itself has no BPM analyzer. The separate library crate offers bounded local WAV analysis and corrections, and catalog loading can pass a confident/corrected BPM into the existing deck-local control; the fixed live handoff still needs UI verification. Editable beatgrids, beat quantization, Sync, key lock, headphone cue output, automatic output-device hot-plug recovery, callback-load/xrun telemetry, deterministic offline render, controller input, and a 60-minute soak are not implemented. Stable device IDs prevent list reordering from selecting a different endpoint, but physical selection and reconnection remain unverified. Track samples are held in memory within the limits documented in `REQUIREMENTS.md`. The incremental WAV reader does not yet provide remote decoding or rolling deck buffers.
 
+## Audius provider streaming
+
+The built-in provider registry currently includes Audius. A pinned Audius
+recording can be loaded into either deck through the existing Tauri audio
+actor; it does not create a second player or send PCM through IPC.
+
+Each deck owns an independent network worker, MP3 decoder worker, bounded
+compressed-data queue, and fixed-capacity PCM ring. The callback reads only
+from the PCM ring and never waits for network or decode work. Audius audio is
+requested using the documented public track and stream endpoints, including
+the `no_redirect` stream-URL response and HTTP Range requests. Stream data is
+kept in bounded memory buffers only; SAYT does not write provider audio to its
+music library or persistent cache.
+
+Before resolving audio, SAYT checks that the track is marked streamable,
+available, not deleted/private, not gated or unlisted, and does not declare
+API-key-only or programmable-access restrictions. A public metadata match is
+not proof of access: the provider rechecks the current track before opening
+the stream. Gated, hidden, deleted, private, unavailable and API-restricted
+tracks are rejected rather than bypassed. Only HTTPS Audius-owned hostnames
+are currently accepted for API and resolved stream URLs.
+
+Audius OML/API Terms require session-based caching only. On track replacement,
+stop or application-session termination, the corresponding in-memory stream
+becomes unavailable; no persistent audio copy is retained. Deck snapshots
+include the creator, copyright line, Audius permalink and license notice for
+attribution. The active deck also exposes links to the [Audius API Terms](https://redirect.audius.co/documents/ApiTerms.pdf),
+[Audius Privacy Policy](https://redirect.audius.co/documents/PrivacyPolicy.pdf),
+and [Open Music License](https://openaudiofoundation.org/open-music-license.pdf). Seeking, cues, loops, jog and scratch remain unavailable for this
+source; pitch is varispeed, changing tempo and pitch together. Duration is
+taken from the source metadata when present, but its availability does not
+enable seeking.
+
+This provider has been statically inspected only in this change. Network
+behavior, server Range compliance, decoding, cancellation under real
+interruptions, and audio-device output still require later founder testing.
+
 ## Local checks
 
 ```powershell
