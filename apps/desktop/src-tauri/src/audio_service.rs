@@ -31,6 +31,7 @@ enum ServiceCommand {
     SelectDevice(Option<String>, EngineReply<MixerSnapshot>),
     SetPlaying(usize, bool, EngineReply<MixerSnapshot>),
     StopTrack(usize, EngineReply<MixerSnapshot>),
+    StopAll(EngineReply<MixerSnapshot>),
     SeekTrack(usize, f64, EngineReply<MixerSnapshot>),
     SetDeckControl(
         usize,
@@ -120,6 +121,10 @@ impl AudioService {
 
     pub fn stop_track(&self, deck: usize) -> Result<MixerSnapshot, String> {
         self.request(|reply| ServiceCommand::StopTrack(deck, reply))
+    }
+
+    pub fn stop_all(&self) -> Result<MixerSnapshot, String> {
+        self.request(ServiceCommand::StopAll)
     }
 
     pub fn seek_track(&self, deck: usize, position: f64) -> Result<MixerSnapshot, String> {
@@ -345,6 +350,19 @@ fn run_engine_actor(
                 reply_with(reply, engine.set_playing(deck, playing));
             }
             ServiceCommand::StopTrack(deck, reply) => reply_with(reply, engine.stop(deck)),
+            ServiceCommand::StopAll(reply) => {
+                let first = engine.stop(0);
+                let second = engine.stop(1);
+                let stopped = match (first, second) {
+                    (Ok(_), Ok(snapshot)) => Ok(snapshot),
+                    (Err(error), Ok(_)) => Err(format!("Deck A could not stop: {error}")),
+                    (Ok(_), Err(error)) => Err(format!("Deck B could not stop: {error}")),
+                    (Err(first), Err(second)) => Err(format!(
+                        "Neither deck could stop. Deck A: {first}. Deck B: {second}"
+                    )),
+                };
+                reply_with(reply, stopped);
+            }
             ServiceCommand::SeekTrack(deck, position, reply) => {
                 reply_with(reply, engine.seek(deck, position));
             }

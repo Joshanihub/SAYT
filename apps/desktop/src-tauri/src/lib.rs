@@ -1195,6 +1195,11 @@ fn stop_track(audio: tauri::State<'_, AudioService>, deck: usize) -> Result<Mixe
 }
 
 #[tauri::command]
+fn stop_all(audio: tauri::State<'_, AudioService>) -> Result<MixerSnapshot, String> {
+    audio.stop_all()
+}
+
+#[tauri::command]
 fn seek_track(
     audio: tauri::State<'_, AudioService>,
     deck: usize,
@@ -1422,6 +1427,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             select_device,
             set_playing,
             stop_track,
+            stop_all,
             seek_track,
             set_deck_control,
             set_mixer,

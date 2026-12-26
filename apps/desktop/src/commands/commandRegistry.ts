@@ -7,7 +7,7 @@ export type BeatPerformanceAction =
 export type HotCueColor =
   "coral" | "orange" | "amber" | "lime" | "cyan" | "blue" | "violet" | "pink";
 export type WorkspaceId =
-  "dj" | "library" | "preparation" | "settings" | "studio";
+  "dj" | "library" | "preparation" | "settings" | "studio" | "stage";
 export type DeckControlId = "gain" | "low" | "mid" | "high";
 
 export const COMMAND_ADJUSTMENTS = {
@@ -105,6 +105,7 @@ export type CommandPayloadMap = {
     sourceTrackId: string | null;
   };
   "mixer.setMaster": { value: number };
+  "mixer.stopAll": Record<string, never>;
   "mixer.adjustMaster": { delta: number };
   "mixer.setCrossfader": { value: number };
   "mixer.adjustCrossfader": { delta: number };

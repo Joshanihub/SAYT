@@ -16,6 +16,7 @@ const WORKSPACES: { id: WorkspaceId; label: string }[] = [
   { id: "library", label: "Music Library" },
   { id: "preparation", label: "Track Preparation" },
   { id: "studio", label: "Studio Mixer" },
+  { id: "stage", label: "Stage performance" },
   { id: "settings", label: "Settings" },
 ];
 

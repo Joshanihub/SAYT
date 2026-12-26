@@ -14,6 +14,7 @@ import {
 } from "./settingsSearch";
 import { ShortcutOverlay } from "./ShortcutOverlay";
 import { StudioWorkspace } from "./StudioWorkspace";
+import { StageWorkspace } from "./StageWorkspace";
 import { useStudioArrangement } from "./StudioArrangement";
 import {
   DECK_CONTROL_LIMITS,
@@ -1724,12 +1725,19 @@ export function AppShell({
   const pages: {
     id: Page;
     label: string;
-    icon: "graphic_eq" | "library_music" | "tune" | "piano" | "settings";
+    icon:
+      | "graphic_eq"
+      | "library_music"
+      | "tune"
+      | "piano"
+      | "settings"
+      | "volume_up";
   }[] = [
     { id: "dj", label: "DJ", icon: "graphic_eq" },
     { id: "library", label: "Library", icon: "library_music" },
     { id: "preparation", label: "Preparation", icon: "tune" },
     { id: "studio", label: "Studio", icon: "piano" },
+    { id: "stage", label: "Stage", icon: "volume_up" },
     { id: "settings", label: "Settings", icon: "settings" },
   ];
   const currentPageLabel = pages.find(({ id }) => id === page)?.label ?? "SAYT";
@@ -2257,6 +2265,9 @@ export function App() {
           crossfader: null,
         });
         break;
+      case "mixer.stopAll":
+        runMixerCommand("stop_all", {});
+        break;
       case "mixer.adjustMaster":
         runMixerCommand("set_mixer", {
           master: clampValue(
@@ -2445,15 +2456,17 @@ export function App() {
           <div className="page-heading">
             <div>
               <p className="eyebrow">
-                {page === "preparation"
-                  ? "LOCAL TRACK PREPARATION"
-                  : page === "library"
-                    ? "YOUR LOCAL MUSIC"
-                    : page === "studio"
-                      ? "STUDIO WORKSPACE"
-                      : page === "settings"
-                        ? "PREFERENCES"
-                        : "DJ PERFORMANCE"}
+                {page === "stage"
+                  ? "LIVE PERFORMANCE"
+                  : page === "preparation"
+                    ? "LOCAL TRACK PREPARATION"
+                    : page === "library"
+                      ? "YOUR LOCAL MUSIC"
+                      : page === "studio"
+                        ? "STUDIO WORKSPACE"
+                        : page === "settings"
+                          ? "PREFERENCES"
+                          : "DJ PERFORMANCE"}
               </p>
               <h1>
                 {page === "dj"
@@ -2464,20 +2477,24 @@ export function App() {
                       ? "Track Preparation"
                       : page === "studio"
                         ? "Studio Mixer"
-                        : "Settings"}
+                        : page === "stage"
+                          ? "Stage"
+                          : "Settings"}
               </h1>
             </div>
             <div className="page-context">
               <span className="m1-pill">
                 {page === "library"
                   ? "LOCAL CATALOG"
-                  : page === "preparation"
-                    ? "LOCAL WAV ANALYSIS"
-                    : page === "studio"
-                      ? "M1 · SHARED MIXER STATE"
-                      : page === "settings"
-                        ? "AUDIO + SHORTCUTS"
-                        : "M1 · TWO DECKS"}
+                  : page === "stage"
+                    ? "LIVE · TWO DECKS"
+                    : page === "preparation"
+                      ? "LOCAL WAV ANALYSIS"
+                      : page === "studio"
+                        ? "M1 · SHARED MIXER STATE"
+                        : page === "settings"
+                          ? "AUDIO + SHORTCUTS"
+                          : "M1 · TWO DECKS"}
               </span>
               <span className="output-summary">Output: {outputSummary}</span>
             </div>
@@ -2549,6 +2566,17 @@ export function App() {
               mixer={mixer}
               onCommand={dispatchCommand}
               arrangement={studioArrangement}
+            />
+          )}
+
+          {page === "stage" && (
+            <StageWorkspace
+              mixer={mixer}
+              connected={engineConnected}
+              loading={loadingDeck}
+              queue={playerQueue}
+              onCommand={dispatchCommand}
+              onLoadTrack={loadLibraryTrack}
             />
           )}
 
