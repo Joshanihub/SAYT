@@ -89,7 +89,7 @@ type DeckSnapshot = {
   source_url?: string | null;
   source_license_notice?: string | null;
   capabilities?: {
-    source_kind: "local_pcm_wav" | "local_mp3" | "audius_stream";
+    source_kind: "local_pcm_wav" | "local_mp3" | "audius_stream" | "provider_stream";
     can_play: boolean;
     can_seek: boolean;
     can_jog: boolean;
@@ -1090,8 +1090,10 @@ export function DeckPanel({
               {deck.loaded
                 ? deck.capabilities?.source_kind === "audius_stream"
                   ? "Audius · Public MP3 stream"
-                  : deck.capabilities?.source_kind === "local_mp3"
-                    ? "Local audio · MP3 stream"
+                  : deck.capabilities?.source_kind === "provider_stream"
+                    ? (deck.source_provider || "Provider") + " · Stream"
+                    : deck.capabilities?.source_kind === "local_mp3"
+                      ? "Local audio · MP3 stream"
                     : "Local audio · PCM WAV"
                 : "Load local or online audio from the crate below"}
             </p>
@@ -1120,6 +1122,14 @@ export function DeckPanel({
       </header>
 
       {deck.stream_error && <p role="alert">{deck.stream_error}</p>}
+      {deck.source_provider && deck.source_provider !== "audius" && (
+        <p className="deck-keyboard-hint" aria-label="Source attribution">
+          {deck.source_provider}
+          {deck.source_licensor ? ` · ${deck.source_licensor}` : ""}
+          {deck.source_copyright_line ? ` · ${deck.source_copyright_line}` : ""}
+          {deck.source_license_notice ? ` · ${deck.source_license_notice}` : ""}
+        </p>
+      )}
       {deck.source_provider === "audius" && (
         <p className="deck-keyboard-hint" aria-label="Audius track attribution">
           {deck.source_licensor || "Audius creator"}

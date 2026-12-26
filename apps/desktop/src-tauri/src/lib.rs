@@ -765,6 +765,14 @@ async fn bridge_import_apple_music(
 }
 
 #[tauri::command]
+async fn bridge_import_opensubsonic(
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+) -> Result<Option<BridgeImportSummary>, String> {
+    bridge_pick_export(app, library.inner().clone(), "opensubsonic").await
+}
+
+#[tauri::command]
 async fn bridge_import_spotify(
     app: tauri::AppHandle,
     library: tauri::State<'_, LibraryService>,
@@ -809,6 +817,11 @@ async fn bridge_pick_export(
             "Choose an Apple Music library or playlist XML",
             "Apple Music XML",
             "xml",
+        ),
+        "opensubsonic" => (
+            "Choose an OpenSubsonic JSON response",
+            "OpenSubsonic JSON",
+            "json",
         ),
         "spotify" => (
             "Choose Spotify Playlist or YourLibrary JSON",
@@ -860,6 +873,7 @@ async fn bridge_pick_export(
         match provider.as_str() {
             "traktor" => catalog.import_traktor(&path),
             "apple music" => catalog.import_apple_music(&path),
+            "opensubsonic" => catalog.import_opensubsonic(&path),
             "spotify" => catalog.import_spotify(&path),
             "youtube music" => catalog.import_youtube_music(&path),
             "tidal" => catalog.import_tidal_csv(&path),
@@ -1301,6 +1315,11 @@ async fn pick_track(app: tauri::AppHandle, deck: usize) -> Result<MixerSnapshot,
 }
 
 #[tauri::command]
+fn list_audio_providers() -> Vec<sayt_engine::ProviderDescriptor> {
+    sayt_engine::audio_providers()
+}
+
+#[tauri::command]
 fn load_provider_track(
     audio: tauri::State<'_, AudioService>,
     deck: usize,
@@ -1495,6 +1514,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             set_mixer,
             pick_track,
             load_provider_track,
+            list_audio_providers,
             engine_snapshot,
             set_hot_cue,
             trigger_hot_cue,
@@ -1542,6 +1562,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             bridge_import_rekordbox,
             bridge_import_traktor,
             bridge_import_apple_music,
+            bridge_import_opensubsonic,
             bridge_import_spotify,
             bridge_import_youtube_music,
             bridge_import_tidal_csv,

@@ -232,9 +232,9 @@ impl StreamSource {
         }
     }
 
-    pub(crate) fn provider_id(&self) -> Option<&'static str> {
-        match self.origin {
-            StreamOrigin::Provider { .. } => Some("audius"),
+    pub(crate) fn provider_id(&self) -> Option<&str> {
+        match &self.origin {
+            StreamOrigin::Provider { provider_id, .. } => Some(provider_id.as_str()),
             StreamOrigin::LocalMp3(_) => None,
         }
     }

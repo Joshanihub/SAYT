@@ -54,6 +54,7 @@ pub enum DeckSourceKind {
     LocalPcmWav,
     LocalMp3,
     AudiusStream,
+    ProviderStream,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -101,9 +102,9 @@ impl DeckCapabilities {
         }
     }
 
-    fn audius_stream(duration_known: bool) -> Self {
+    pub(crate) fn provider_stream(duration_known: bool) -> Self {
         Self {
-            source_kind: DeckSourceKind::AudiusStream,
+            source_kind: DeckSourceKind::ProviderStream,
             can_play: true,
             can_seek: false,
             can_jog: false,
@@ -113,6 +114,13 @@ impl DeckCapabilities {
             can_cue: false,
             can_loop: false,
             duration_known,
+        }
+    }
+
+    pub(crate) fn audius_stream(duration_known: bool) -> Self {
+        Self {
+            source_kind: DeckSourceKind::AudiusStream,
+            ..Self::provider_stream(duration_known)
         }
     }
 }
@@ -1012,8 +1020,14 @@ impl Engine {
         let attribution = stream.and_then(|source| source.attribution());
         let source_provider = stream.and_then(|source| source.provider_id());
         let capabilities = match source_provider {
-            Some("audius") => DeckCapabilities::audius_stream(track.duration_seconds > 0.0),
-            Some(_) => DeckCapabilities::audius_stream(track.duration_seconds > 0.0),
+            Some(id) => ProviderRegistry::default()
+                .capabilities(id, track.duration_seconds > 0.0)
+                .unwrap_or_else(|| {
+                    let mut capabilities = DeckCapabilities::provider_stream(false);
+                    capabilities.can_play = false;
+                    capabilities.can_pitch = false;
+                    capabilities
+                }),
             None if stream.is_some() => DeckCapabilities::local_mp3(),
             None => DeckCapabilities::local_pcm_wav(),
         };

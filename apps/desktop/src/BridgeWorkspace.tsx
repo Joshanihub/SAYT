@@ -12,11 +12,23 @@ const IMPORT_OPTIONS = [
   { command: "bridge_import_rekordbox", label: "Import rekordbox XML" },
   { command: "bridge_import_traktor", label: "Import Traktor NML" },
   { command: "bridge_import_apple_music", label: "Import Apple Music XML" },
+  { command: "bridge_import_opensubsonic", label: "Import OpenSubsonic JSON" },
   { command: "bridge_import_spotify", label: "Import Spotify JSON" },
   { command: "bridge_import_youtube_music", label: "Import YouTube Music CSV" },
   { command: "bridge_import_tidal_csv", label: "Import Tidal CSV" },
   { command: "bridge_import_custom_csv", label: "Import other providers CSV" },
 ] as const;
+
+type ProviderDescriptor = {
+  id: string;
+  display_name: string;
+  description: string;
+  features: {
+    metadata_search: boolean;
+    playlist_import: boolean;
+    deck_playback: boolean;
+  };
+};
 
 type BridgePlaylist = {
   id: string;
@@ -577,6 +589,9 @@ export function BridgeWorkspace({
   onLoadTrack: LoadTrack;
   onLibraryChanged: () => void;
 }) {
+  const [providers, setProviders] = useState<ProviderDescriptor[]>([]);
+  const [providerError, setProviderError] = useState("");
+  const [providersLoading, setProvidersLoading] = useState(true);
   const [playlists, setPlaylists] = useState<BridgePlaylist[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<BridgeDetail | null>(null);
@@ -600,6 +615,23 @@ export function BridgeWorkspace({
   const importController = useRef<AbortController | null>(null);
 
   useEffect(() => () => importController.current?.abort(), []);
+
+  useEffect(() => {
+    let active = true;
+    void invoke<ProviderDescriptor[]>("list_audio_providers")
+      .then((items) => {
+        if (active) setProviders(items);
+      })
+      .catch((cause: unknown) => {
+        if (active) setProviderError(errorMessage(cause));
+      })
+      .finally(() => {
+        if (active) setProvidersLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function importLink(event: FormEvent) {
     event.preventDefault();
@@ -920,8 +952,9 @@ export function BridgeWorkspace({
             same link or export to refresh its source entries.
           </p>
           <p>
-            Audius links import metadata over the internet. Deck playback
-            currently requires a supported local file.
+            Imports retain source metadata and local organization. OpenSubsonic
+            JSON responses can be imported from a file. They do not establish a
+            server connection or enable remote playback.
           </p>
         </div>
         <div className="bridge-row-actions">
@@ -938,6 +971,27 @@ export function BridgeWorkspace({
           ))}
         </div>
       </header>
+      <section aria-label="Built-in audio providers">
+        <h3>Built-in audio providers</h3>
+        {providersLoading && <p role="status">Loading provider information…</p>}
+        {providerError && <p role="alert">{providerError}</p>}
+        {!providersLoading && !providerError && providers.length === 0 && (
+          <p>No audio providers are installed.</p>
+        )}
+        {providers.map((provider) => (
+          <article key={provider.id}>
+            <strong>{provider.display_name}</strong>
+            <p>{provider.description}</p>
+            <small>
+              {[
+                provider.features.metadata_search && "Metadata search",
+                provider.features.playlist_import && "Playlist import",
+                provider.features.deck_playback && "Deck playback",
+              ].filter(Boolean).join(" · ")}
+            </small>
+          </article>
+        ))}
+      </section>
       <form
         className="bridge-note"
         onSubmit={(event) => void importLink(event)}

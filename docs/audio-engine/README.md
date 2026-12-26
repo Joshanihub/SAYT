@@ -63,6 +63,28 @@ This provider has been statically inspected only in this change. Network
 behavior, server Range compliance, decoding, cancellation under real
 interruptions, and audio-device output still require later founder testing.
 
+## Provider descriptions and OpenSubsonic metadata
+
+The built-in registry exposes provider identity, display information, and
+integration features to Bridge through the native provider-list command.
+Stream dispatch and deck capability reporting use the same registry. Audius is
+currently the only registered streaming adapter. A provider appearing in the
+list does not establish that every recording is playable.
+
+Bridge can import a user-selected OpenSubsonic JSON response containing
+`getPlaylist`, `getSong`, or `search3` results. Playlist order, song IDs,
+titles, artists, albums, and durations are retained where present. The
+selected file identifies the import source and reimporting it updates its
+local representation. Server filesystem paths are not treated as local files.
+
+OpenSubsonic JSON import is metadata-only. No Navidrome server connection,
+account session, live search, or remote playback is implemented. Imported
+entries can be matched to the local Library using the existing Bridge controls.
+The documented response formats are available from the
+[OpenSubsonic API](https://opensubsonic.github.io/docs/endpoints/getplaylist/),
+[search3](https://opensubsonic.github.io/docs/endpoints/search3/), and
+[getSong](https://opensubsonic.github.io/docs/endpoints/getsong/).
+
 ## Local checks
 
 ```powershell

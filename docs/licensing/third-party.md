@@ -92,6 +92,12 @@ The pnpm resolver license inventory is recorded in [`npm-licenses.txt`](npm-lice
 
 The Rust lockfile contains 532 crate dependencies. On 2026-12-12, `cargo audit` found three advisories for `serde_json 1.0.154` (RUSTSEC-2026-0649, RUSTSEC-2026-0650, and RUSTSEC-2026-0659); the desktop exact pin and lockfile now use `serde_json 1.0.157`. Subsequent full and `--no-fetch` scans reported zero vulnerability advisories, with six unmaintained-package warnings, the existing GLib unsoundness notice for transitive `glib 0.18.5` (`RUSTSEC-2024-0429`), and two yanked-package warnings. The unmaintained notices are `chrono 0.4.45` (`RUSTSEC-2026-0543`), `paste 1.0.15` (`RUSTSEC-2024-0436`), `proc-macro-error 1.0.4` (`RUSTSEC-2024-0370`), `zbus_names 4.3.5` (`RUSTSEC-2026-0371`), `zvariant 5.15.1` (`RUSTSEC-2026-0370`), and `zvariant_derive 5.15.1` (`RUSTSEC-2026-0372`). The GTK-related `glib` finding matters to Linux builds. Reachability of affected APIs was not established by these audits. Do not treat these scans as a security clearance.
 
+## Music source attribution
+
+OpenSubsonic JSON imports do not establish a music license. The importer does
+not infer a license from a server name, a song ID, or a successful response.
+Audius attribution remains specific to its existing playback integration.
+
 ## Policy and remaining checks
 
 - `deny.toml` limits Rust dependencies to the configured license allowlist, including Unicode-3.0 and Apache-2.0 WITH LLVM-exception observed in the current graph. This scanner configuration is not a legal compatibility determination.

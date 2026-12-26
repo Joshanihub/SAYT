@@ -18,6 +18,7 @@ use crate::{
 
 mod apple;
 mod interchange;
+mod opensubsonic;
 mod rekordbox;
 mod spotify;
 mod traktor;
@@ -1054,6 +1055,11 @@ impl LibraryCatalog {
 
     pub fn import_apple_music(&self, path: &Path) -> Result<BridgeImportSummary, String> {
         self.import_playlist_export(path, "apple music", apple::parse)
+    }
+
+    /// Import metadata from a user-selected OpenSubsonic JSON response.
+    pub fn import_opensubsonic(&self, path: &Path) -> Result<BridgeImportSummary, String> {
+        self.import_playlist_export(path, "opensubsonic", opensubsonic::parse)
     }
 
     pub fn import_spotify(&self, path: &Path) -> Result<BridgeImportSummary, String> {
