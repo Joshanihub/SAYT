@@ -175,6 +175,7 @@ type BackgroundProgress<T> = {
 };
 
 type MusicLibraryProps = {
+  initialSelection?: { id: string; title: string };
   loadingDeck: number | null;
   loadingTrack?: ActiveLibraryLoad | null;
   onLoadTrack: (
@@ -802,6 +803,7 @@ export function LibraryBrowseView({
 }
 
 export function MusicLibrary({
+  initialSelection,
   loadingDeck,
   loadingTrack = null,
   onLoadTrack,
@@ -824,15 +826,21 @@ export function MusicLibrary({
   );
   const { viewCollectionId: collectionId, addTargetCollectionId } =
     collectionSelection;
-  const [searchDraft, setSearchDraft] = useState("");
-  const [search, setSearch] = useState("");
+  const [searchDraft, setSearchDraft] = useState(
+    initialSelection?.title.slice(0, MAX_SEARCH_CHARS) ?? "",
+  );
+  const [search, setSearch] = useState(
+    initialSelection?.title.slice(0, MAX_SEARCH_CHARS) ?? "",
+  );
   const [libraryViewMode, setLibraryViewMode] = useState<
     "browse" | "manage" | "bridge"
   >("browse");
   const [sort, setSort] = useState("title");
   const [descending, setDescending] = useState(false);
   const [offset, setOffset] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialSelection?.id ?? null,
+  );
   const [artworkPreview, setArtworkPreview] =
     useState<TrackArtworkPreview | null>(null);
   const [artworkLoadAttempt, setArtworkLoadAttempt] = useState(0);

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { GlobalSearch, type GlobalSearchTrack } from "./GlobalSearch";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MaterialIcon } from "./MaterialIcon";
 import { MusicLibrary } from "./MusicLibrary";
@@ -1703,6 +1704,7 @@ export function AppShell({
   engineConnected,
   onShortcuts,
   shortcutHelpHint,
+  search,
   player,
   children,
 }: {
@@ -1714,6 +1716,7 @@ export function AppShell({
   engineConnected: boolean;
   onShortcuts: () => void;
   shortcutHelpHint: string;
+  search?: ReactNode;
   player?: ReactNode;
   children: ReactNode;
 }) {
@@ -1781,6 +1784,7 @@ export function AppShell({
             <span className="topbar-kicker">SAYT WORKSPACE</span>
             <span className="topbar-current-page">{currentPageLabel}</span>
           </div>
+          {search}
           <div className="topbar-status">
             <span
               className={`engine-indicator ${engineConnected ? "connected" : ""}`}
@@ -1838,6 +1842,10 @@ export function AppShell({
 
 export function App() {
   const playerQueue = usePlayerQueue();
+  const [libraryDestination, setLibraryDestination] = useState<{
+    track: GlobalSearchTrack;
+    request: number;
+  } | null>(null);
   const [mixer, setMixer] = useState<MixerSnapshot>(emptyMixer);
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [deviceListStatus, setDeviceListStatus] =
@@ -2278,6 +2286,7 @@ export function App() {
         });
         break;
       case "workspace.navigate":
+        setLibraryDestination(null);
         setPage(command.payload.workspace);
         break;
       case "output.select":
@@ -2400,6 +2409,23 @@ export function App() {
           dispatchCommand({ id: "shortcuts.open", payload: {} })
         }
         shortcutHelpHint={shortcutText("openShortcutHelp")}
+        search={
+          <GlobalSearch
+            onNavigate={(workspace) =>
+              dispatchCommand({
+                id: "workspace.navigate",
+                payload: { workspace },
+              })
+            }
+            onTrack={(track) => {
+              setLibraryDestination((previous) => ({
+                track,
+                request: (previous?.request ?? 0) + 1,
+              }));
+              setPage("library");
+            }}
+          />
+        }
         player={
           <GlobalPlayer
             mixer={mixer}
@@ -2502,6 +2528,8 @@ export function App() {
 
           {(page === "library" || page === "preparation") && (
             <MusicLibrary
+              key={libraryDestination?.request ?? 0}
+              initialSelection={libraryDestination?.track}
               workspace={page}
               loadingDeck={loadingDeck}
               loadingTrack={loadingLibraryTrack}
