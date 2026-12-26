@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { GlobalSearch, type GlobalSearchTrack } from "./GlobalSearch";
 import { HomeWorkspace } from "./HomeWorkspace";
+import { ConnectWorkspace } from "./ConnectWorkspace";
 import { readSetupStatus, saveSetupStatus, SetupGuide } from "./SetupGuide";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MaterialIcon } from "./MaterialIcon";
@@ -1736,6 +1737,7 @@ export function AppShell({
     label: string;
     icon:
       | "home"
+      | "cable"
       | "graphic_eq"
       | "library_music"
       | "tune"
@@ -1749,6 +1751,7 @@ export function AppShell({
     { id: "preparation", label: "Preparation", icon: "tune" },
     { id: "studio", label: "Studio", icon: "piano" },
     { id: "stage", label: "Stage", icon: "volume_up" },
+    { id: "connect", label: "Connect", icon: "cable" },
     { id: "settings", label: "Settings", icon: "settings" },
   ];
   const currentPageLabel = pages.find(({ id }) => id === page)?.label ?? "SAYT";
@@ -1864,7 +1867,8 @@ export function App() {
   const playerQueue = usePlayerQueue();
   const studioArrangement = useStudioArrangement();
   const [libraryDestination, setLibraryDestination] = useState<{
-    track: GlobalSearchTrack;
+    track?: GlobalSearchTrack;
+    view?: "bridge";
     request: number;
   } | null>(null);
   const [mixer, setMixer] = useState<MixerSnapshot>(emptyMixer);
@@ -2427,6 +2431,14 @@ export function App() {
     setPage("library");
   };
 
+  const openBridge = () => {
+    setLibraryDestination((previous) => ({
+      view: "bridge",
+      request: (previous?.request ?? 0) + 1,
+    }));
+    setPage("library");
+  };
+
   return (
     <>
       <AppShell
@@ -2472,51 +2484,57 @@ export function App() {
           <div className="page-heading">
             <div>
               <p className="eyebrow">
-                {page === "home"
-                  ? "YOUR WORKSPACE"
-                  : page === "stage"
-                    ? "LIVE PERFORMANCE"
-                    : page === "preparation"
-                      ? "LOCAL TRACK PREPARATION"
-                      : page === "library"
-                        ? "YOUR LOCAL MUSIC"
-                        : page === "studio"
-                          ? "STUDIO WORKSPACE"
-                          : page === "settings"
-                            ? "PREFERENCES"
-                            : "DJ PERFORMANCE"}
+                {page === "connect"
+                  ? "LOCAL CONNECTIONS"
+                  : page === "home"
+                    ? "YOUR WORKSPACE"
+                    : page === "stage"
+                      ? "LIVE PERFORMANCE"
+                      : page === "preparation"
+                        ? "LOCAL TRACK PREPARATION"
+                        : page === "library"
+                          ? "YOUR LOCAL MUSIC"
+                          : page === "studio"
+                            ? "STUDIO WORKSPACE"
+                            : page === "settings"
+                              ? "PREFERENCES"
+                              : "DJ PERFORMANCE"}
               </p>
               <h1>
-                {page === "home"
-                  ? "Home"
-                  : page === "dj"
-                    ? "DJ Workspace"
-                    : page === "library"
-                      ? "Music Library"
-                      : page === "preparation"
-                        ? "Track Preparation"
-                        : page === "studio"
-                          ? "Studio Mixer"
-                          : page === "stage"
-                            ? "Stage"
-                            : "Settings"}
+                {page === "connect"
+                  ? "Connect"
+                  : page === "home"
+                    ? "Home"
+                    : page === "dj"
+                      ? "DJ Workspace"
+                      : page === "library"
+                        ? "Music Library"
+                        : page === "preparation"
+                          ? "Track Preparation"
+                          : page === "studio"
+                            ? "Studio Mixer"
+                            : page === "stage"
+                              ? "Stage"
+                              : "Settings"}
               </h1>
             </div>
             <div className="page-context">
               <span className="m1-pill">
-                {page === "home"
-                  ? "LOCAL FIRST"
-                  : page === "library"
-                    ? "LOCAL CATALOG"
-                    : page === "stage"
-                      ? "LIVE · TWO DECKS"
-                      : page === "preparation"
-                        ? "LOCAL WAV ANALYSIS"
-                        : page === "studio"
-                          ? "M1 · SHARED MIXER STATE"
-                          : page === "settings"
-                            ? "AUDIO + SHORTCUTS"
-                            : "M1 · TWO DECKS"}
+                {page === "connect"
+                  ? "AUDIO + IMPORTS"
+                  : page === "home"
+                    ? "LOCAL FIRST"
+                    : page === "library"
+                      ? "LOCAL CATALOG"
+                      : page === "stage"
+                        ? "LIVE · TWO DECKS"
+                        : page === "preparation"
+                          ? "LOCAL WAV ANALYSIS"
+                          : page === "studio"
+                            ? "M1 · SHARED MIXER STATE"
+                            : page === "settings"
+                              ? "AUDIO + SHORTCUTS"
+                              : "M1 · TWO DECKS"}
               </span>
               <span className="output-summary">Output: {outputSummary}</span>
             </div>
@@ -2589,6 +2607,7 @@ export function App() {
             <MusicLibrary
               key={libraryDestination?.request ?? 0}
               initialSelection={libraryDestination?.track}
+              initialView={libraryDestination?.view}
               workspace={page}
               loadingDeck={loadingDeck}
               loadingTrack={loadingLibraryTrack}
@@ -2617,6 +2636,17 @@ export function App() {
               queue={playerQueue}
               onCommand={dispatchCommand}
               onLoadTrack={loadLibraryTrack}
+            />
+          )}
+
+          {page === "connect" && (
+            <ConnectWorkspace
+              devices={devices}
+              selectedDevice={mixer.selected_device}
+              status={deviceListStatus}
+              outputError={mixer.output_error || Boolean(outputErrorMessage)}
+              onCommand={dispatchCommand}
+              onOpenBridge={openBridge}
             />
           )}
 

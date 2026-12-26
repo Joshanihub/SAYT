@@ -176,6 +176,7 @@ type BackgroundProgress<T> = {
 
 type MusicLibraryProps = {
   initialSelection?: { id: string; title: string };
+  initialView?: "bridge";
   loadingDeck: number | null;
   loadingTrack?: ActiveLibraryLoad | null;
   onLoadTrack: (
@@ -831,6 +832,7 @@ export function LibraryBrowseView({
 
 export function MusicLibrary({
   initialSelection,
+  initialView,
   loadingDeck,
   loadingTrack = null,
   onLoadTrack,
@@ -862,7 +864,7 @@ export function MusicLibrary({
   );
   const [libraryViewMode, setLibraryViewMode] = useState<
     "browse" | "manage" | "bridge"
-  >("browse");
+  >(initialView ?? "browse");
   const [sort, setSort] = useState("title");
   const [descending, setDescending] = useState(false);
   const [offset, setOffset] = useState(0);

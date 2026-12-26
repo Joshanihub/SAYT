@@ -1,0 +1,42 @@
+.connect-workspace {
+  display: grid;
+  gap: 1rem;
+}
+.connect-header,
+.connect-card li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.connect-header h2,
+.connect-card h3 {
+  margin: 0;
+  font-family: var(--font-display);
+}
+.connect-header p:not(.eyebrow),
+.connect-card p,
+.connect-card small {
+  color: var(--muted);
+}
+.connect-card {
+  padding: 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.connect-card ul {
+  list-style: none;
+  margin: 1rem 0;
+  padding: 0;
+}
+.connect-card li {
+  border-top: 1px solid var(--line);
+  padding: 0.75rem 0;
+}
+.connect-card li div {
+  display: grid;
+  gap: 0.2rem;
+  overflow-wrap: anywhere;
+}
