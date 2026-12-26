@@ -145,13 +145,21 @@ connections and TIDAL playback are outside this scope.
 
 ## M3 Screen 04 automatic beatgrid - source implementation
 
-The shared WAV analysis now produces a versioned, content-bound beatgrid
-candidate with phase, alternatives and an optional accent-based downbeat.
+The shared WAV analysis produces a versioned, content-bound beatgrid
+candidate with phase and alternatives. Version two estimates bar one only
+when repeated low-frequency attacks and sustained spectral changes
+distinguish a rotation across the recording. Otherwise phase remains available
+with an independent unresolved downbeat reason.
 Preparation exposes cancellation, candidate markers and explicit review actions.
 Manual BPM and anchor data remain separate. The schema-v11 migration is
 additive. Regression coverage was written and is NOT RUN for this change.
 Desktop integration, migration execution, representative music accuracy and
 founder acceptance remain unverified.
+
+Earlier Screen 04 descriptions above record historical runtime states.
+The current source includes manual cue/loop annotations and explicit deck
+handoff as well as automatic beatgrid review. Automatic key, phrase,
+cue/loop suggestions and vocal/stem analysis remain open.
 
 Remaining implementation increments, in order
 

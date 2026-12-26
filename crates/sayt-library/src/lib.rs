@@ -18,7 +18,7 @@ mod beatgrid_analysis;
 mod beatgrid_catalog;
 mod bpm_analysis;
 mod bridge;
-pub use beatgrid_analysis::{GridConfidence, GridEstimate, GridStatus, TempoAlternative};
+pub use beatgrid_analysis::{DownbeatEvidence, GridConfidence, GridEstimate, GridStatus, TempoAlternative};
 pub use beatgrid_catalog::BeatgridAnalysisRecord;
 pub use bridge::{
     AudiusPlaylistInput, BridgeCopySummary, BridgeImportSummary, BridgeItem, BridgeMatchCandidate,
@@ -3889,7 +3889,7 @@ mod tests {
         assert_eq!(migrated.beatgrid_anchor_ms(&id).unwrap(), Some(20));
         let estimate = GridEstimate {
             candidate_bpm: Some(120.0), interval_ms: Some(500.0), phase_ms: Some(125.0),
-            downbeat_ms: Some(625.0), confidence: 0.9, classification: GridConfidence::High,
+            downbeat_ms: Some(625.0), downbeat_evidence: None, confidence: 0.9, classification: GridConfidence::High,
             alternatives: Vec::new(), status: GridStatus::Candidate, reason: "Fixture".into(),
         };
         migrated.connection().unwrap().execute(
@@ -3938,6 +3938,45 @@ mod tests {
         write_pcm_wav(&wav, 2_000);
         assert_eq!(catalog.beatgrid_analysis(&id).unwrap().unwrap().estimate.status, GridStatus::Stale);
         assert!(catalog.analyze_beatgrid(&id, &AtomicBool::new(false), |_| {}).is_err());
+    }
+
+    #[test]
+    fn grid_reanalysis_reopens_without_changing_manual_preparation() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_click_wav(&root.join("Tempo.wav"), 120.0, 16);
+        let data = fixture.path().join("app-data");
+        let catalog = LibraryCatalog::open(&data).unwrap();
+        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
+        let id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
+        catalog.set_bpm_correction(&id, Some(123.0)).unwrap();
+        catalog.set_beatgrid_anchor_ms(&id, Some(20)).unwrap();
+        let phrase = catalog.add_phrase_section(&id, PhraseSectionKind::Intro, 0, 2000).unwrap();
+        let cue = catalog.add_preparation_cue_point(&id, "Intro", 1000).unwrap();
+        let region = catalog.add_preparation_loop_region(&id, "Loop", 2000, 4000).unwrap();
+        catalog.analyze_beatgrid(&id, &AtomicBool::new(false), |_| {}).unwrap().unwrap();
+        catalog.connection().unwrap().execute(
+            "UPDATE automatic_beatgrids SET algorithm_version = 'rms-onset-phase-v1', analyzed_at = 9223372036854775807 WHERE track_id = ?1",
+            [&id],
+        ).unwrap();
+        let stale = catalog.beatgrid_analysis(&id).unwrap().unwrap();
+        assert_eq!(stale.estimate.status, GridStatus::Stale);
+        assert!(stale.estimate.downbeat_ms.is_none());
+        let fresh = catalog.analyze_beatgrid(&id, &AtomicBool::new(false), |_| {}).unwrap().unwrap();
+        drop(catalog);
+        let reopened = LibraryCatalog::open(&data).unwrap();
+        let restored = reopened.beatgrid_analysis(&id).unwrap().unwrap();
+        assert_eq!(restored.algorithm_version, beatgrid_analysis::VERSION);
+        assert_eq!(restored.estimate, fresh.estimate);
+        assert_eq!(reopened.playback_bpm(&id).unwrap(), Some(123.0));
+        assert_eq!(reopened.beatgrid_anchor_ms(&id).unwrap(), Some(20));
+        assert_eq!(reopened.phrase_sections(&id).unwrap(), vec![phrase]);
+        assert_eq!(reopened.preparation_cue_points(&id).unwrap(), vec![cue]);
+        assert_eq!(reopened.preparation_loop_regions(&id).unwrap(), vec![region]);
+        reopened.clear_beatgrid_analysis(&id).unwrap();
+        assert!(reopened.beatgrid_analysis(&id).unwrap().is_none());
+        assert_eq!(reopened.beatgrid_anchor_ms(&id).unwrap(), Some(20));
     }
 
     #[test]

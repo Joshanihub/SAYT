@@ -159,14 +159,46 @@ and occupied beat slots. Up to four alternatives are retained. The score
 combines these heuristics and phase concentration. It is not a probability.
 Weak evidence or similar alternatives yields an uncertain result.
 
-Beat phase is a position within one interval. An optional 4/4 downbeat
-requires repeated accent evidence across all four slots and is still a
-candidate requiring user acceptance. Constant-tempo grids can drift on
-expressive recordings, and intros, sparse percussion, syncopation and changing
-meter can defeat the estimator. Representative independent music evaluation
-is outstanding.
+Beat phase is a position within one interval. Algorithm
+`rms-onset-phase-v2` evaluates bar position separately. During the same PCM
+pass, a per-channel 150 Hz one-pole low pass and its residual produce two
+mean-square energy bands per 10 ms window. No FFT or second decode is used.
+The existing 512 MiB / 32 million frame limits apply. Cancellation is checked
+during decoding and during beat and bar feature extraction.
+
+For each beat, the first 20% of the interval is compared with the preceding
+18% to 4%. A kick-like attack requires at least 65% of positive band-energy
+rise in the low band and low-band rise of at least 15% of attack energy.
+The middle 35% to 85% measures sustained low-band energy as a fraction of
+both bands. For each of four rotations, compare mean texture in the two
+beats before and after the boundary. A rotation scores the absolute change
+only when it is at least 0.18 and the boundary has a kick-like attack.
+The attack and sustained texture are separate observations, not statistically
+independent proof of musical meter.
+
+Each complete four-beat group votes only if its best rotation exceeds the
+runner-up by at least 0.08. At least 12 complete groups, 60% coverage of
+their span, and at least three groups in each chronological third are
+required. The winner needs 70% of all complete groups, 60% in every third,
+an average score margin of 0.08 and a run of three consecutive votes.
+The first boundary in that run is the estimated position. Beat timing must
+also be confident with phase concentration at least 0.80. The metrical
+score is overall agreement times the weakest third's agreement times
+the average margin divided by 0.30 (capped to 0–1). It is a heuristic,
+separate from tempo confidence and not a probability.
+
+Equal rotations, competing kicks, high-band backbeats, sparse evidence or
+changing patterns can leave bar one unresolved while preserving phase.
+Silence and intros do not supply complete bars. A low-frequency sound may
+be non-kick bass, and a texture change may occur away from a musical
+boundary. Repeated arrangements can still favor the wrong rotation.
+This is a constant-tempo 4/4 estimate requiring user review, not a confirmed
+downbeat. Variable tempo, syncopation and meter changes can defeat it.
+Representative independent music evaluation is outstanding.
 
 Schema v11 stores candidates by track, source digest and algorithm version.
+Version-one candidates become stale and require reanalysis. Current-version
+results take precedence over historical versions even if timestamps tie.
 The file is hashed before and after analysis and before restoring or applying
 a candidate. Cancellation rolls back an uncommitted result. Manual corrections
 and anchors are separate. Applying tempo uses the existing manual BPM deck

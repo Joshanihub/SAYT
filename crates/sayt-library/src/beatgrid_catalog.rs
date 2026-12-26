@@ -25,8 +25,9 @@ impl LibraryCatalog {
         let connection = self.connection()?;
         let saved = connection.query_row(
             "SELECT source_sha256, algorithm_version, estimate_json, analyzed_at
-             FROM automatic_beatgrids WHERE track_id = ?1 ORDER BY analyzed_at DESC LIMIT 1",
-            [track_id],
+             FROM automatic_beatgrids WHERE track_id = ?1
+             ORDER BY (algorithm_version = ?2) DESC, analyzed_at DESC LIMIT 1",
+            params![track_id, beatgrid_analysis::VERSION],
             |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?,
                 row.get::<_, String>(2)?, row.get::<_, i64>(3)?)),
         ).optional().map_err(|error| format!("Could not read the beatgrid candidate: {error}"))?;
@@ -43,6 +44,7 @@ impl LibraryCatalog {
         } else {
             GridEstimate {
                 candidate_bpm: None, interval_ms: None, phase_ms: None, downbeat_ms: None,
+                downbeat_evidence: None,
                 confidence: 0.0, classification: GridConfidence::Low, alternatives: Vec::new(),
                 status: GridStatus::Stale,
                 reason: "The file or analyzer version changed. Analyze the track again.".into(),

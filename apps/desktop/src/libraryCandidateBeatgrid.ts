@@ -29,15 +29,26 @@ export function buildCandidateBeatMarkers(durationSeconds: number, grid: Candida
   const count = Math.max(0, Math.ceil((durationMs - grid.phaseMs) / interval));
   if (!Number.isSafeInteger(count)) return [];
   const stride = Math.max(1, Math.ceil(count / (MAX_RENDERED_BEATGRID_BARS * 4)));
-  const downbeatIndex = grid.downbeatMs !== null && Number.isFinite(grid.downbeatMs)
-    ? Math.round((grid.downbeatMs - grid.phaseMs) / interval) : null;
+  const rawDownbeatIndex = grid.downbeatMs !== null && Number.isFinite(grid.downbeatMs)
+    ? (grid.downbeatMs - grid.phaseMs) / interval : null;
+  const downbeatIndex = rawDownbeatIndex !== null && rawDownbeatIndex >= -0.002 &&
+    Math.abs(rawDownbeatIndex - Math.round(rawDownbeatIndex)) <= 0.002 &&
+    Math.round(rawDownbeatIndex) < count ? Math.round(rawDownbeatIndex) : null;
   const markers: { positionPercent: number; downbeat: boolean }[] = [];
   for (let index = 0; index < count; index += stride) {
     const time = grid.phaseMs + index * interval;
     if (time < durationMs) markers.push({
       positionPercent: (time / durationMs) * 100,
-      downbeat: downbeatIndex !== null && (index - downbeatIndex) % 4 === 0,
+      downbeat: downbeatIndex !== null && index >= downbeatIndex && (index - downbeatIndex) % 4 === 0,
     });
+  }
+  if (downbeatIndex !== null && downbeatIndex % stride !== 0) {
+    if (markers.length >= MAX_RENDERED_BEATGRID_BARS * 4) markers.pop();
+    markers.push({
+      positionPercent: ((grid.phaseMs + downbeatIndex * interval) / durationMs) * 100,
+      downbeat: true,
+    });
+    markers.sort((a, b) => a.positionPercent - b.positionPercent);
   }
   return markers;
 }

@@ -82,7 +82,9 @@ export function LibraryWaveformPreview({
             beatgrid
               ? `${beatgrid.draft ? "Draft" : "Saved"} manual 4/4 beatgrid for ${trackTitle} at ${beatgrid.bpm.toFixed(1)} BPM, with first downbeat at ${(beatgrid.firstDownbeatMs / MILLISECONDS_PER_SECOND).toFixed(3)} seconds`
               : `Saved waveform for ${trackTitle}`
-          }${candidateGrid ? "; automatic beat phase candidate" : ""}${phraseMapLabel}${preparationMarkerLabel}`}
+          }${candidateGrid ? (candidateGrid.downbeatMs === null
+            ? "; automatic beat phase candidate, bar one unresolved"
+            : "; automatic beat phase and estimated bar-one candidate, not saved") : ""}${phraseMapLabel}${preparationMarkerLabel}`}
         >
           {peaks === null ? (
             <span

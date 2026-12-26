@@ -8,6 +8,7 @@ type Estimate = {
   intervalMs: number | null;
   phaseMs: number | null;
   downbeatMs: number | null;
+  downbeatEvidence: { score: number; assessedBars: number; agreeingBars: number; reason: string } | null;
   confidence: number;
   classification: string;
   alternatives: { bpm: number; score: number }[];
@@ -208,8 +209,12 @@ export function AutomaticBeatgridControls(props: Props) {
         <small>{estimate.classification} confidence · heuristic score {(estimate.confidence * 100).toFixed(0)} / 100 · {record.algorithmVersion}</small>
         {estimate.candidateBpm != null && <>
           <p>{estimate.candidateBpm.toFixed(2)} BPM · {estimate.intervalMs?.toFixed(2)} ms interval · phase {estimate.phaseMs?.toFixed(2)} ms</p>
-          <p>{estimate.downbeatMs == null ? "Downbeat unresolved · markers show beat phase only" :
-            "Estimated downbeat at " + (estimate.downbeatMs / 1000).toFixed(3) + " s"}</p>
+          <p>{estimate.downbeatMs == null ? "Bar one unresolved · markers show beat phase only" :
+            "Estimated bar-one candidate at " + (estimate.downbeatMs / 1000).toFixed(3) + " s · not saved"}</p>
+          {estimate.downbeatEvidence && <small>
+            {estimate.downbeatEvidence.reason} · {estimate.downbeatEvidence.agreeingBars} / {estimate.downbeatEvidence.assessedBars} agreeing bars
+            {" · metrical score "}{(estimate.downbeatEvidence.score * 100).toFixed(0)} / 100 (heuristic)
+          </small>}
           {estimate.alternatives.length > 0 && <p>Other tempos · {estimate.alternatives.map((alternative) =>
             alternative.bpm.toFixed(2) + " BPM " +
             (tempoRelationship(estimate.candidateBpm!, alternative.bpm) ? tempoRelationship(estimate.candidateBpm!, alternative.bpm) + " " : "") +

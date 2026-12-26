@@ -183,10 +183,13 @@ The 0–1 periodicity score and the 60–200 search range are an initial enginee
   Reopening checks the file digest and algorithm version before showing a
   candidate as current. Changed files require a rescan.
 - Present actual candidate markers over the saved waveform. Phase alone
-  does not identify bar one. A downbeat candidate requires recurring
-  four-beat accent evidence. The user must explicitly apply a confident
+  does not identify bar one. Algorithm v2 requires repeated low-frequency
+  attacks and sustained spectral transitions that distinguish one of four
+  rotations across the recording. Ambiguous rotations remain unresolved
+  independently of beat-phase confidence. The user must explicitly apply a confident
   tempo or save an edited, user-reviewed downbeat. Clearing a candidate
-  leaves all manual corrections and anchors intact.
+  leaves all manual corrections and anchors intact. Version-one results are
+  stale until reanalysis. Reanalysis preserves manual phrases, cues and loops.
 - Keep deck behavior unchanged. An explicitly saved BPM correction uses the
   existing deck handoff. A manual downbeat remains a preparation annotation.
   No automatic cue, loop or quantized transport action follows analysis.

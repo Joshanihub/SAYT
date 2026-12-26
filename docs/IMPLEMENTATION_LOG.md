@@ -187,3 +187,16 @@ Passed on 2026-11-26: `cargo fmt --all --check`, `cargo check --workspace --all-
   cancellation and explicit tempo/downbeat/clear actions in Preparation.
 - Added source-level regression coverage. Tests, builds, formatters, launches
   and CI were NOT RUN for this change. Desktop and real-music acceptance remain open.
+
+## M3 Screen 04 — downbeat evidence hardening
+
+- Replaced strongest-accent inference with low-frequency attack and sustained
+  spectral-boundary comparisons across all four rotations. Require repeated
+  agreement across thirds of the recording and retain phase when unresolved.
+- Incremented the algorithm to `rms-onset-phase-v2`. Schema v11 is unchanged.
+  Older results are stale; manual BPM, anchors, phrases, cues and loops remain
+  separate. Preparation shows the independent metrical score and reason.
+- Added synthetic source-level cases for backbeats, ambiguity, intros,
+  changing patterns, cancellation and persistence. Tests, builds, formatters,
+  launches and CI were NOT RUN. Desktop integration and real-music accuracy
+  remain unverified; founder acceptance remains open.

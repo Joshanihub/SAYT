@@ -23,6 +23,7 @@ const OCTAVE_AMBIGUITY_RATIO: f64 = 0.80;
 const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_AUDIO_FRAMES: u64 = 32_000_000;
 const PROGRESS_FRAME_INTERVAL: u64 = 48_000;
+const GRID_LOW_PASS_HZ: f64 = 150.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum AnalysisAttempt {
@@ -122,6 +123,15 @@ pub(crate) fn analyze_wav_with_grid(
     let mut frame_energy = 0.0_f64;
     let mut frame_peak = 0.0_f32;
     let mut window_energy = 0.0_f64;
+    // Per-channel one-pole low pass. The residual supplies a contrasting
+    // high band without an FFT or a second decode.
+    let low_pass_alpha = 1.0 - (-std::f64::consts::TAU * GRID_LOW_PASS_HZ / f64::from(spec.sample_rate)).exp();
+    let mut low_pass = [0.0_f64; 2];
+    let mut frame_low = 0.0_f64;
+    let mut frame_high = 0.0_f64;
+    let mut window_low = 0.0_f64;
+    let mut window_high = 0.0_f64;
+    let mut bands = Vec::new();
     let mut window_frames = 0_u64;
     let mut processed_frames = 0_u64;
     let mut waveform_peaks = vec![0.0_f32; WAVEFORM_PEAK_COUNT];
@@ -137,6 +147,13 @@ pub(crate) fn analyze_wav_with_grid(
         let sample =
             sample.map_err(|error| format!("Invalid PCM data during BPM analysis: {error}"))?;
         let normalized = f64::from(sample) / scale;
+        if include_grid {
+            let channel = usize::from(frame_samples);
+            low_pass[channel] += low_pass_alpha * (normalized - low_pass[channel]);
+            let residual = normalized - low_pass[channel];
+            frame_low += low_pass[channel] * low_pass[channel];
+            frame_high += residual * residual;
+        }
         frame_energy += normalized * normalized;
         frame_peak = frame_peak.max(normalized.abs() as f32);
         frame_samples += 1;
@@ -159,10 +176,24 @@ pub(crate) fn analyze_wav_with_grid(
         let channel_mean_square = frame_energy / f64::from(spec.channels);
         frame_energy = 0.0;
         window_energy += channel_mean_square;
+        if include_grid {
+            window_low += frame_low / f64::from(spec.channels);
+            window_high += frame_high / f64::from(spec.channels);
+            frame_low = 0.0;
+            frame_high = 0.0;
+        }
         window_frames += 1;
 
         if processed_frames >= next_window_end {
             envelope.push((window_energy / window_frames as f64).sqrt() as f32);
+            if include_grid {
+                bands.push(crate::beatgrid_analysis::BandEnergy {
+                    low: (window_low / window_frames as f64) as f32,
+                    high: (window_high / window_frames as f64) as f32,
+                });
+                window_low = 0.0;
+                window_high = 0.0;
+            }
             window_energy = 0.0;
             window_frames = 0;
             let completed_windows = envelope.len() as u64;
@@ -181,6 +212,12 @@ pub(crate) fn analyze_wav_with_grid(
     }
     if window_frames > 0 {
         envelope.push((window_energy / window_frames as f64).sqrt() as f32);
+        if include_grid {
+            bands.push(crate::beatgrid_analysis::BandEnergy {
+                low: (window_low / window_frames as f64) as f32,
+                high: (window_high / window_frames as f64) as f32,
+            });
+        }
     }
     if cancellation.load(Ordering::Acquire) {
         return Ok(AnalysisAttempt::Cancelled);
@@ -191,7 +228,7 @@ pub(crate) fn analyze_wav_with_grid(
         return Ok(AnalysisAttempt::Cancelled);
     };
     let beatgrid = if include_grid {
-        let Some(grid) = crate::beatgrid_analysis::estimate(&envelope, cancellation) else {
+        let Some(grid) = crate::beatgrid_analysis::estimate(&envelope, &bands, cancellation) else {
             return Ok(AnalysisAttempt::Cancelled);
         };
         Some(grid)
@@ -364,6 +401,34 @@ mod tests {
             writer.write_sample(sample).unwrap();
         }
         writer.finalize().unwrap();
+    }
+
+    #[test]
+    fn loud_backbeats_in_pcm_do_not_confirm_bar_one() {
+        const SAMPLE_RATE: u32 = 16_000;
+        let fixture = WavFixture::new();
+        let mut writer = WavWriter::create(fixture.path(), WavSpec {
+            channels: 2, sample_rate: SAMPLE_RATE, bits_per_sample: 16,
+            sample_format: SampleFormat::Int,
+        }).unwrap();
+        for frame in 0..SAMPLE_RATE * 32 {
+            let beat = frame / (SAMPLE_RATE / 2);
+            let within = frame % (SAMPLE_RATE / 2);
+            let time = f64::from(within) / f64::from(SAMPLE_RATE);
+            let attack = if time < 0.08 {
+                let (frequency, level) = if beat % 2 == 0 { (75.0, 0.35) } else { (1800.0, 0.8) };
+                level * (1.0 - time / 0.08) * (std::f64::consts::TAU * frequency * time).sin()
+            } else { 0.0 };
+            let sample = (attack * f64::from(i16::MAX)) as i16;
+            writer.write_sample(sample).unwrap();
+            writer.write_sample(sample).unwrap();
+        }
+        writer.finalize().unwrap();
+        let attempt = analyze_wav_with_grid(fixture.path(), &AtomicBool::new(false), |_, _| {}, true).unwrap();
+        let AnalysisAttempt::Complete(analysis) = attempt else { panic!("analysis cancelled"); };
+        let grid = analysis.beatgrid.unwrap();
+        assert!(grid.phase_ms.is_some());
+        assert!(grid.downbeat_ms.is_none());
     }
 
     #[test]

@@ -27,6 +27,14 @@ describe("automatic beat phase markers", () => {
     expect(markers.every((marker) => marker.positionPercent >= 0 && marker.positionPercent < 100)).toBe(true);
   });
 
+  it("does not project bar one backwards before the supported section", () => {
+    const markers = buildCandidateBeatMarkers(6, { bpm: 120, phaseMs: 125, downbeatMs: 2625 });
+    expect(markers.filter((marker) => marker.downbeat).every((marker) => marker.positionPercent >= 43.75)).toBe(true);
+    expect(markers.some((marker) => marker.downbeat)).toBe(true);
+    expect(buildCandidateBeatMarkers(6, { bpm: 120, phaseMs: 125, downbeatMs: 700 })
+      .every((marker) => !marker.downbeat)).toBe(true);
+  });
+
   it("rejects invalid input and bounds long timelines", () => {
     expect(buildCandidateBeatMarkers(0, { bpm: 120, phaseMs: 0, downbeatMs: null })).toEqual([]);
     expect(buildCandidateBeatMarkers(5, { bpm: 0, phaseMs: 0, downbeatMs: null })).toEqual([]);

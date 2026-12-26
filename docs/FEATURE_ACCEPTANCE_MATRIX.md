@@ -131,14 +131,15 @@ and the version-10 migration still require execution evidence.
 
 | State | Evidence |
 | --- | --- |
-| Implemented in source | Shared PCM analysis, bounded onset autocorrelation and phase estimation, optional recurring-accent downbeat, versioned catalog storage and review controls. |
-| Automated coverage added | Signal, cancellation, identity/version staleness, migration, manual precedence, explicit acceptance/clear, selection identity and marker bounds. NOT RUN. |
+| Implemented in source | Shared PCM analysis, independent phase and four-rotation spectral-boundary evidence, versioned catalog storage and review controls. |
+| Automated coverage added | Known phase, ambiguous tempos, silence, backbeats, competing rotations, isolated transients, intros, changing rotations, cancellation, source/version staleness, reopening, manual annotations, explicit acceptance/clear, selection identity and marker bounds. NOT RUN. |
 | Automated verification run | NOT RUN for this change. |
 | Desktop integration | NOT VERIFIED for this change. |
 | Real-music evaluation | NOT VERIFIED. Synthetic fixtures cannot establish musical accuracy. |
 | Founder acceptance | OPEN. |
 
 The score is a heuristic, not a probability. The analysis assumes a constant
-60-200 BPM tempo and 4/4 for optional bar accents. It cannot establish variable
-tempo, meter changes or bar one from phase alone. Existing hardware and
+60-200 BPM tempo and 4/4 for optional spectral boundaries. The separate
+metrical score is heuristic. It cannot establish variable tempo, meter
+changes or bar one from phase alone. Existing hardware and
 Screen 04 acceptance gates remain open.
