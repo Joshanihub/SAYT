@@ -2,14 +2,14 @@
 
 **Status:** PROPOSED<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-20<br>
-**Version:** 0.2.12
+**Date:** 2026-12-26<br>
+**Version:** 0.2.14
 
 Milestone dependencies and full M0–M10 exit gates are maintained in [`MASTER_IMPLEMENTATION_ROADMAP.md`](MASTER_IMPLEMENTATION_ROADMAP.md). This file remains the concise current-milestone view.
 
 ## Current delivery: private Windows alpha
 
-M1 remains IN PROGRESS. A private Windows x64 alpha was built from clean merge commit `77bc74ca82cb2bb92461917e76c669e7a2117daf`. The archive is `%LOCALAPPDATA%\SAYT\releases\SAYT-Windows-Alpha-0.1.0-77bc74ca82cb.zip`, SHA-256 `413e4a52e31b8092b82d901f0825e017f9af050c9500216f3c4ccdb84268e6b2`. Its manifest, ZIP CRC, executable hash, source identity, and fixture result were independently checked. The package has not been launched, so M1's hardware/owner acceptance gate is unchanged. Build provenance records Node 24.16.0; this is within `package.json`'s allowed engine range but differs from `.node-version` 24.22.3. The alpha scope and limits are documented in [`alpha/WINDOWS_ALPHA.md`](alpha/WINDOWS_ALPHA.md); detailed evidence is in [`PROJECT_STATUS.md`](PROJECT_STATUS.md) and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md).
+M1 remains IN PROGRESS. PR #18 is latest main at `ba7ff0796eb7d27db6d6845d50f4e0223e75920f`, and post-merge CI #190 passed on Windows, macOS, and Ubuntu. The prior PR #13 private Windows x64 alpha and older Package 0 remain historical artifacts, not a current-main or current-Bridge package. The active Bridge branch adds import-only local playlist formats; its new package/runtime evidence is pending. The alpha scope and limits are documented in [`alpha/WINDOWS_ALPHA.md`](alpha/WINDOWS_ALPHA.md); detailed evidence is in [`PROJECT_STATUS.md`](PROJECT_STATUS.md) and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md).
 
 ## Current milestone: M1 — desktop foundation and two-deck audio
 

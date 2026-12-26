@@ -34,6 +34,7 @@ import { LibraryBrowseView, MusicLibrary } from "./MusicLibrary";
 import { LibraryWaveformPreview } from "./LibraryWaveformPreview";
 import { ShortcutOverlay } from "./ShortcutOverlay";
 import { StudioWorkspace } from "./StudioWorkspace";
+import { BridgeWorkspace } from "./BridgeWorkspace";
 
 type TestElementProps = {
   children?: ReactNode;
@@ -192,6 +193,25 @@ function createBrowseViewProps(
 }
 
 describe("M1 desktop workspace", () => {
+  it("exposes truthful Bridge import formats and capability limits", () => {
+    const markup = renderToStaticMarkup(
+      <BridgeWorkspace loadingDeck={null} onLoadTrack={vi.fn()} />,
+    );
+    for (const label of [
+      "Import rekordbox XML",
+      "Import Traktor NML",
+      "Import Apple Music XML",
+      "Import Spotify JSON",
+      "Import YouTube Music CSV",
+    ]) {
+      expect(markup).toContain(label);
+    }
+    expect(markup).toContain(
+      "Account connections and streaming playback are not available",
+    );
+    expect(markup).toContain("Loading imported playlists");
+  });
+
   it("renders decorative Material Symbols without hiding transport labels", () => {
     const markup = M1_MATERIAL_ICON_NAMES.map((name) =>
       renderToStaticMarkup(<MaterialIcon name={name} />),

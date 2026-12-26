@@ -2,7 +2,7 @@
 
 **Status:** PRIVATE FOUNDER EVALUATION<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-20<br>
+**Date:** 2026-12-26<br>
 **Version:** 0.1.0
 
 This package is a portable Windows x64 build for hands-on evaluation of the existing SAYT desktop application. It provides an executable, build identity, generated sample audio, font/icon notices, a start guide, and a SHA-256 checksum. Its isolated app identity stores alpha data separately from any other SAYT build. It is not an installer and is not a public release.
@@ -24,12 +24,13 @@ For a no-playback software walkthrough, load the two sample WAV files and confir
 - Independent two-deck transport, deck gain and three-band EQ, a shared master level/crossfader, meters, output-device listing and selection, hot cues and bounded manual loops.
 - Local track preparation includes editable BPM correction, waveform preview, manual beatgrid anchors, and user-authored phrase sections. These are editing aids; they are not validated commercial-music analysis.
 - A Stitch-informed DJ surface and a Studio workspace shell connected to the existing two-deck master controls.
+- Local export-only Bridge imports for rekordbox XML, Traktor NML, Apple Music/iTunes XML, Spotify account-export JSON, and Google Takeout YouTube Music CSV. Entries may match the local catalog and load into a deck only when the matched local file is supported. Bridge does not connect to streaming accounts or play streams.
 
 The list describes code present in the app. See `BUILD-INFO.json` for the exact source and executable identity; see the delivery report for which Windows runtime paths were actually exercised.
 
 ## Not available or not accepted
 
-- No streaming services, online accounts, cloud library, mobile app, recording/export of mixes, plugin hosting, or controller support.
+- No streaming services, online accounts, cloud library, Tidal import, Serato crate import, album/artist collection import, mobile app, recording/export of mixes, plugin hosting, or controller support.
 - Studio does not yet provide a multitrack project/arrangement engine, real channel routing, inserts, automation, or per-channel meters.
 - The sample WAVs are synthetic test tones, not songs. SAYT does not provide or extract commercial music.
 - Physical playback quality, latency, dropout/soak behavior, device-loss recovery, gig safety, exact viewport acceptance, M1 acceptance, and production readiness are not established by a successful build or a stopped-deck walk-through.
@@ -51,7 +52,7 @@ The sample WAVs are generated deterministically from the repository's AudioValid
 To build a private package from the repository root on Windows, run:
 
 ```powershell
-powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools/audio-validation/package_windows_alpha.ps1
+powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools/audio-validation/package_windows_alpha.ps1 -OutputRoot C:\Dev\SAYT\target\bridge-packages -CargoTargetRoot C:\Dev\SAYT\target\windows-alpha
 ```
 
-The packager builds the executable with `tauri.alpha.conf.json`, writes the frontend into the ignored `target/windows-alpha/frontend-dist` tree, serializes package builds within the Windows user session, verifies that source and Git identity stayed stable through the build, records source and built-frontend hashes, and creates a portable ZIP and directory beneath `%LOCALAPPDATA%\SAYT\releases`. It refuses dirty application inputs and existing release names. It does not produce an installer because Tauri bundling is disabled.
+The packager builds the executable with `tauri.alpha.conf.json`, writes the frontend into the selected Cargo target tree, serializes package builds within the Windows user session, verifies that source and Git identity stayed stable through the build, records source and built-frontend hashes, and creates a portable ZIP and directory beneath the selected output root. When those paths are omitted, it uses the repository's ignored `target/windows-alpha` tree and `%LOCALAPPDATA%\SAYT\releases`. It refuses dirty application inputs and existing release names. It does not produce an installer because Tauri bundling is disabled.

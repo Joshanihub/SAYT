@@ -15,6 +15,10 @@ use std::{
 };
 
 mod bpm_analysis;
+mod bridge;
+pub use bridge::{
+    BridgeImportSummary, BridgeItem, BridgeMatchCandidate, BridgePlaylist, BridgePlaylistDetail,
+};
 
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use hound::{SampleFormat, WavReader};
@@ -32,7 +36,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use walkdir::WalkDir;
 
-const SCHEMA_VERSION: i32 = 6;
+const SCHEMA_VERSION: i32 = 7;
 const SEARCH_PAGE_SIZE: u32 = 100;
 const MAX_PAGE_SIZE: u32 = 200;
 const MAX_SEARCH_CHARS: usize = 256;
@@ -597,6 +601,50 @@ impl LibraryCatalog {
                 .map_err(|error| {
                     format!("Could not add local track-preparation marker storage: {error}")
                 })?;
+        }
+        if version < 7 {
+            connection
+                .execute_batch(
+                    "BEGIN IMMEDIATE;
+                     CREATE TABLE bridge_playlists (
+                         id TEXT PRIMARY KEY,
+                         provider TEXT NOT NULL,
+                         source_key TEXT NOT NULL,
+                         source_file_key TEXT NOT NULL,
+                         source_name TEXT NOT NULL,
+                         source_file_name TEXT NOT NULL,
+                         source_artwork_url TEXT,
+                         local_name TEXT,
+                         order_customized INTEGER NOT NULL DEFAULT 0,
+                         source_present INTEGER NOT NULL DEFAULT 1,
+                         synced_at INTEGER NOT NULL
+                     );
+                     CREATE TABLE bridge_items (
+                         playlist_id TEXT NOT NULL REFERENCES bridge_playlists(id) ON DELETE CASCADE,
+                         item_key TEXT NOT NULL,
+                         origin TEXT NOT NULL CHECK(origin IN ('source', 'local')),
+                         source_track_id TEXT,
+                         source_location TEXT,
+                         artwork_url TEXT,
+                         title TEXT NOT NULL,
+                         artist TEXT,
+                         album TEXT,
+                         duration_ms INTEGER,
+                         source_position INTEGER,
+                         source_present INTEGER NOT NULL DEFAULT 1,
+                         local_position INTEGER NOT NULL,
+                         local_track_id TEXT REFERENCES tracks(id) ON DELETE SET NULL,
+                         match_kind TEXT NOT NULL,
+                         hidden INTEGER NOT NULL DEFAULT 0,
+                         note TEXT NOT NULL DEFAULT '',
+                         PRIMARY KEY(playlist_id, item_key)
+                     );
+                     CREATE INDEX bridge_items_order_idx ON bridge_items(playlist_id, local_position);
+                     CREATE INDEX bridge_items_local_track_idx ON bridge_items(local_track_id);
+                     PRAGMA user_version = 7;
+                     COMMIT;",
+                )
+                .map_err(|error| format!("Could not add playlist bridge storage: {error}"))?;
         }
         Ok(())
     }
@@ -3028,6 +3076,263 @@ mod tests {
     }
 
     #[test]
+    fn bridge_marks_equivalent_local_matches_across_providers() {
+        let fixture = FixtureDirectory::new();
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        let connection = catalog.connection().unwrap();
+        connection
+            .execute(
+                "INSERT INTO tracks(id, title, artist, album, duration_seconds, format, file_size,
+             import_state, load_supported, load_status, search_text, first_seen_at, last_seen_at)
+             VALUES ('shared-local', 'Same Track', 'Same Artist', 'Same Album', 120.0,
+             'wav', 0, 'indexed', 1, 'ready', '', 0, 0)",
+                [],
+            )
+            .unwrap();
+        drop(connection);
+        let apple = fixture.path().join("Apple Music.xml");
+        fs::write(&apple, r#"<plist><dict>
+            <key>Tracks</key><dict><key>1</key><dict><key>Name</key><string>Same Track</string>
+            <key>Artist</key><string>Same Artist</string><key>Album</key><string>Same Album</string>
+            <key>Persistent ID</key><string>APPLE-1</string><key>Total Time</key><integer>120000</integer>
+            </dict></dict><key>Playlists</key><array><dict><key>Name</key><string>Apple Set</string>
+            <key>Playlist Persistent ID</key><string>LIST-1</string><key>Playlist Items</key><array>
+            <dict><key>Track ID</key><integer>1</integer></dict></array></dict></array>
+            </dict></plist>"#).unwrap();
+        let spotify = fixture.path().join("Spotify.json");
+        fs::write(
+            &spotify,
+            r#"{"playlists":[{"name":"Spotify Set","items":[{"track":{
+            "trackName":"Same Track","artistName":"Same Artist","albumName":"Same Album",
+            "trackUri":"spotify:track:1"}}]}]}"#,
+        )
+        .unwrap();
+        catalog.import_apple_music(&apple).unwrap();
+        catalog.import_spotify(&spotify).unwrap();
+        let lists = catalog.bridge_playlists().unwrap();
+        for list in lists {
+            let item = &catalog.bridge_playlist(&list.id, 0, 10).unwrap().items[0];
+            assert_eq!(item.local_track_id.as_deref(), Some("shared-local"));
+            assert!(item.load_supported);
+            assert_eq!(item.other_provider_count, 1);
+        }
+    }
+
+    #[test]
+    fn bridge_matches_unique_minimal_metadata_but_rejects_new_ambiguity() {
+        let fixture = FixtureDirectory::new();
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        let connection = catalog.connection().unwrap();
+        connection.execute(
+            "INSERT INTO tracks(id, title, artist, format, file_size, import_state, load_supported,
+             load_status, search_text, first_seen_at, last_seen_at)
+             VALUES ('local', 'Unique title', 'Unique artist', 'wav', 0, 'indexed', 0, 'Test only', '', 0, 0)",
+            [],
+        ).unwrap();
+        drop(connection);
+        let export = fixture.path().join("rekordbox.xml");
+        let xml = r#"<DJ_PLAYLISTS><COLLECTION>
+            <TRACK TrackID="1" Name="Unique title" Artist="Unique artist"/>
+            </COLLECTION><PLAYLISTS><NODE Type="1" Name="Set"><TRACK Key="1"/></NODE></PLAYLISTS></DJ_PLAYLISTS>"#;
+        fs::write(&export, xml).unwrap();
+        catalog.import_rekordbox(&export).unwrap();
+        let id = catalog.bridge_playlists().unwrap()[0].id.clone();
+        let item = catalog.bridge_playlist(&id, 0, 10).unwrap().items.remove(0);
+        assert_eq!(item.local_track_id.as_deref(), Some("local"));
+        let connection = catalog.connection().unwrap();
+        connection.execute(
+            "INSERT INTO tracks(id, title, artist, format, file_size, import_state, load_supported,
+             load_status, search_text, first_seen_at, last_seen_at)
+             VALUES ('duplicate', 'Unique title', 'Unique artist', 'wav', 0, 'indexed', 0, 'Test only', '', 0, 0)",
+            [],
+        ).unwrap();
+        drop(connection);
+        catalog.import_rekordbox(&export).unwrap();
+        let item = catalog.bridge_playlist(&id, 0, 10).unwrap().items.remove(0);
+        assert!(item.local_track_id.is_none());
+    }
+
+    #[test]
+    fn bridge_refresh_marks_removed_playlists_and_invalidates_reused_track_ids() {
+        let fixture = FixtureDirectory::new();
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        let connection = catalog.connection().unwrap();
+        connection.execute(
+            "INSERT INTO tracks(id, title, artist, format, file_size, import_state, load_supported,
+             load_status, search_text, first_seen_at, last_seen_at)
+             VALUES ('local', 'Local', 'Artist', 'wav', 0, 'indexed', 0, 'Test only', '', 0, 0)",
+            [],
+        ).unwrap();
+        drop(connection);
+        let export = fixture.path().join("rekordbox.xml");
+        let xml = |title: &str, second: &str| {
+            format!(
+                r#"<DJ_PLAYLISTS><COLLECTION><TRACK TrackID="1" Name="{title}" Artist="Artist"/></COLLECTION>
+            <PLAYLISTS><NODE Type="1" Name="A"><TRACK Key="1"/></NODE>{second}</PLAYLISTS></DJ_PLAYLISTS>"#
+            )
+        };
+        fs::write(&export, xml("Original", r#"<NODE Type="1" Name="B"/>"#)).unwrap();
+        catalog.import_rekordbox(&export).unwrap();
+        let playlists = catalog.bridge_playlists().unwrap();
+        let id = playlists
+            .iter()
+            .find(|playlist| playlist.name == "A")
+            .unwrap()
+            .id
+            .clone();
+        let key = catalog.bridge_playlist(&id, 0, 10).unwrap().items[0]
+            .key
+            .clone();
+        catalog.set_bridge_match(&id, &key, Some("local")).unwrap();
+        fs::write(&export, xml("Different recording", "")).unwrap();
+        catalog.import_rekordbox(&export).unwrap();
+        let playlists = catalog.bridge_playlists().unwrap();
+        assert!(
+            playlists
+                .iter()
+                .find(|playlist| playlist.name == "A")
+                .unwrap()
+                .source_present
+        );
+        assert!(
+            !playlists
+                .iter()
+                .find(|playlist| playlist.name == "B")
+                .unwrap()
+                .source_present
+        );
+        let item = &catalog.bridge_playlist(&id, 0, 10).unwrap().items[0];
+        assert_eq!(item.title, "Different recording");
+        assert_eq!(item.match_kind, "unresolved");
+        assert!(item.local_track_id.is_none());
+    }
+
+    #[test]
+    fn bridge_refresh_follows_source_order_until_locally_reordered() {
+        let fixture = FixtureDirectory::new();
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        let export = fixture.path().join("rekordbox.xml");
+        let xml = |entries: &str| {
+            format!(
+                r#"<DJ_PLAYLISTS><COLLECTION>
+            <TRACK TrackID="1" Name="One"/><TRACK TrackID="2" Name="Two"/>
+            <TRACK TrackID="3" Name="Three"/></COLLECTION>
+            <PLAYLISTS><NODE Type="1" Name="Set" KeyType="0">{entries}</NODE></PLAYLISTS></DJ_PLAYLISTS>"#
+            )
+        };
+        fs::write(&export, xml(r#"<TRACK Key="1"/><TRACK Key="2"/>"#)).unwrap();
+        catalog.import_rekordbox(&export).unwrap();
+        let id = catalog.bridge_playlists().unwrap()[0].id.clone();
+        fs::write(
+            &export,
+            xml(r#"<TRACK Key="2"/><TRACK Key="3"/><TRACK Key="1"/>"#),
+        )
+        .unwrap();
+        catalog.import_rekordbox(&export).unwrap();
+        let items = catalog.bridge_playlist(&id, 0, 100).unwrap().items;
+        assert_eq!(
+            items
+                .iter()
+                .map(|item| item.title.as_str())
+                .collect::<Vec<_>>(),
+            ["Two", "Three", "One"]
+        );
+        catalog.move_bridge_item(&id, &items[2].key, -1).unwrap();
+        fs::write(&export, xml(r#"<TRACK Key="1"/><TRACK Key="2"/>"#)).unwrap();
+        catalog.import_rekordbox(&export).unwrap();
+        let items = catalog.bridge_playlist(&id, 0, 100).unwrap().items;
+        assert_eq!(
+            items
+                .iter()
+                .map(|item| item.title.as_str())
+                .collect::<Vec<_>>(),
+            ["Two", "One", "Three"]
+        );
+        assert!(!items[2].source_present);
+    }
+
+    #[test]
+    fn bridge_refresh_preserves_local_organization_and_ambiguous_matches() {
+        let fixture = FixtureDirectory::new();
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        let connection = catalog.connection().unwrap();
+        for (id, title, duration) in [
+            ("local-one", "One", 123.0),
+            ("local-two", "Two", 100.0),
+            ("local-two-alt", "Two", 100.0),
+        ] {
+            connection.execute(
+                "INSERT INTO tracks(id, title, artist, album, duration_seconds, format,
+                    file_size, import_state, load_supported, load_status, search_text, first_seen_at, last_seen_at)
+                 VALUES (?1, ?2, 'Artist', 'Album', ?3, 'wav', 0, 'indexed', 0, 'Test only', '', 0, 0)",
+                params![id, title, duration],
+            ).unwrap();
+        }
+        drop(connection);
+        let export = fixture.path().join("rekordbox.xml");
+        let xml = |entries: &str| {
+            format!(
+                r#"<DJ_PLAYLISTS><COLLECTION>
+            <TRACK TrackID="1" Name="One" Artist="Artist" Album="Album" TotalTime="123"/>
+            <TRACK TrackID="2" Name="Two" Artist="Artist" Album="Album" TotalTime="100"/>
+            </COLLECTION><PLAYLISTS><NODE Type="0" Name="ROOT">
+            <NODE Type="1" Name="Set" KeyType="0">{entries}</NODE>
+            </NODE></PLAYLISTS></DJ_PLAYLISTS>"#
+            )
+        };
+        fs::write(
+            &export,
+            xml(r#"<TRACK Key="1"/><TRACK Key="2"/><TRACK Key="2"/>"#),
+        )
+        .unwrap();
+        let first = catalog.import_rekordbox(&export).unwrap();
+        assert_eq!((first.playlists, first.entries, first.resolved), (1, 3, 1));
+        let id = catalog.bridge_playlists().unwrap()[0].id.clone();
+        let items = catalog.bridge_playlist(&id, 0, 100).unwrap().items;
+        assert_eq!(items[0].local_track_id.as_deref(), Some("local-one"));
+        assert_eq!(items[1].match_kind, "unresolved");
+        assert_eq!(
+            catalog
+                .bridge_match_candidates(&id, &items[1].key)
+                .unwrap()
+                .len(),
+            2
+        );
+        catalog
+            .update_bridge_item(&id, &items[0].key, true, "Keep this note")
+            .unwrap();
+        catalog
+            .set_bridge_match(&id, &items[1].key, Some("local-two-alt"))
+            .unwrap();
+        catalog.move_bridge_item(&id, &items[2].key, -1).unwrap();
+        catalog.rename_bridge_playlist(&id, "My set").unwrap();
+        catalog.add_bridge_local_track(&id, "local-two").unwrap();
+
+        fs::write(&export, xml(r#"<TRACK Key="2"/><TRACK Key="1"/>"#)).unwrap();
+        let second = catalog.import_rekordbox(&export).unwrap();
+        assert_eq!(
+            (second.playlists, second.entries, second.resolved),
+            (1, 2, 2)
+        );
+        let refreshed = catalog.bridge_playlist(&id, 0, 100).unwrap();
+        assert_eq!(refreshed.playlist.name, "My set");
+        assert_eq!(refreshed.total, 4);
+        assert_eq!(refreshed.playlist.item_count, refreshed.total);
+        assert_eq!(refreshed.items[0].note, "Keep this note");
+        assert!(refreshed.items[0].hidden);
+        assert!(!refreshed.items[1].source_present);
+        assert_eq!(
+            refreshed.items[2].local_track_id.as_deref(),
+            Some("local-two-alt")
+        );
+        assert_eq!(refreshed.items[2].match_kind, "manual");
+        assert_eq!(refreshed.items[3].origin, "local");
+        assert!(catalog.add_bridge_local_track(&id, "local-two").is_err());
+        catalog.import_rekordbox(&export).unwrap();
+        assert_eq!(catalog.bridge_playlist(&id, 0, 100).unwrap().total, 4);
+    }
+
+    #[test]
     fn collections_persist_membership_and_playlist_order_and_never_touch_audio() {
         let fixture = FixtureDirectory::new();
         let root = fixture.path().join("music");
@@ -3773,7 +4078,9 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE track_preparation_cue_points;
+                "DROP TABLE bridge_items;
+                 DROP TABLE bridge_playlists;
+                 DROP TABLE track_preparation_cue_points;
                  DROP TABLE track_preparation_loop_regions;
                  PRAGMA user_version = 5;",
             )
@@ -3823,7 +4130,9 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE track_preparation_cue_points;
+                "DROP TABLE bridge_items;
+                 DROP TABLE bridge_playlists;
+                 DROP TABLE track_preparation_cue_points;
                  DROP TABLE track_preparation_loop_regions;
                  DROP TABLE track_phrase_sections;
                  PRAGMA user_version = 4;",
@@ -3873,7 +4182,9 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE bpm_corrections;
+                "DROP TABLE bridge_items;
+                 DROP TABLE bridge_playlists;
+                 DROP TABLE bpm_corrections;
                  DROP TABLE bpm_analysis;
                  DROP TABLE track_waveforms;
                  DROP TABLE track_preparation_cue_points;
@@ -3946,7 +4257,9 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE track_phrase_sections;
+                "DROP TABLE bridge_items;
+                 DROP TABLE bridge_playlists;
+                 DROP TABLE track_phrase_sections;
                  DROP TABLE track_preparation_cue_points;
                  DROP TABLE track_preparation_loop_regions;
                  DROP TABLE manual_beatgrids;
@@ -3993,7 +4306,9 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE track_phrase_sections;
+                "DROP TABLE bridge_items;
+                 DROP TABLE bridge_playlists;
+                 DROP TABLE track_phrase_sections;
                  DROP TABLE track_preparation_cue_points;
                  DROP TABLE track_preparation_loop_regions;
                  DROP TABLE manual_beatgrids;

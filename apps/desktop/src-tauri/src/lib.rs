@@ -14,7 +14,8 @@ use std::{
 use crate::audio_service::AudioService;
 use sayt_engine::{DeviceInfo, HotCueColor, MixerSnapshot};
 use sayt_library::{
-    BpmAnalysisProgress, BpmAnalysisStart, LibraryCatalog, LibraryCollection, LibraryFolder,
+    BpmAnalysisProgress, BpmAnalysisStart, BridgeImportSummary, BridgeMatchCandidate,
+    BridgePlaylist, BridgePlaylistDetail, LibraryCatalog, LibraryCollection, LibraryFolder,
     PhraseSection, PhraseSectionKind, PreparationCuePoint, PreparationLoopRegion, ScanCancellation,
     ScanProgress, ScanStart, TrackPage, TrackQuery,
 };
@@ -737,6 +738,198 @@ fn library_move_playlist_track(
 }
 
 #[tauri::command]
+async fn bridge_import_rekordbox(
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+) -> Result<Option<BridgeImportSummary>, String> {
+    bridge_pick_export(app, library.inner().clone(), "rekordbox").await
+}
+
+#[tauri::command]
+async fn bridge_import_traktor(
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+) -> Result<Option<BridgeImportSummary>, String> {
+    bridge_pick_export(app, library.inner().clone(), "traktor").await
+}
+
+#[tauri::command]
+async fn bridge_import_apple_music(
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+) -> Result<Option<BridgeImportSummary>, String> {
+    bridge_pick_export(app, library.inner().clone(), "apple music").await
+}
+
+#[tauri::command]
+async fn bridge_import_spotify(
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+) -> Result<Option<BridgeImportSummary>, String> {
+    bridge_pick_export(app, library.inner().clone(), "spotify").await
+}
+
+#[tauri::command]
+async fn bridge_import_youtube_music(
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+) -> Result<Option<BridgeImportSummary>, String> {
+    bridge_pick_export(app, library.inner().clone(), "youtube music").await
+}
+
+async fn bridge_pick_export(
+    app: tauri::AppHandle,
+    library: LibraryService,
+    provider: &str,
+) -> Result<Option<BridgeImportSummary>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let (title, filter, extension) = match provider {
+        "traktor" => ("Choose a Traktor NML playlist export", "Traktor NML", "nml"),
+        "apple music" => (
+            "Choose an Apple Music library or playlist XML",
+            "Apple Music XML",
+            "xml",
+        ),
+        "spotify" => (
+            "Choose Spotify Playlist or YourLibrary JSON",
+            "Spotify JSON",
+            "json",
+        ),
+        "youtube music" => (
+            "Choose a Google Takeout Music CSV",
+            "Google Takeout CSV",
+            "csv",
+        ),
+        _ => (
+            "Choose a rekordbox playlist XML export",
+            "rekordbox XML",
+            "xml",
+        ),
+    };
+    let (sender, receiver) = futures_channel::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_title(title)
+        .add_filter(filter, &[extension])
+        .pick_file(move |selection| {
+            let _ = sender.send(selection);
+        });
+    let selection = receiver
+        .await
+        .map_err(|_| "The file picker closed before returning a selection".to_string())?;
+    let Some(file) = selection else {
+        return Ok(None);
+    };
+    let path = file
+        .as_path()
+        .ok_or_else(|| "Choose a playlist export stored on this computer.".to_string())?
+        .to_path_buf();
+    let provider = provider.to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        let catalog = library.catalog()?;
+        match provider.as_str() {
+            "traktor" => catalog.import_traktor(&path),
+            "apple music" => catalog.import_apple_music(&path),
+            "spotify" => catalog.import_spotify(&path),
+            "youtube music" => catalog.import_youtube_music(&path),
+            _ => catalog.import_rekordbox(&path),
+        }
+    })
+    .await
+    .map_err(|_| "The playlist import could not finish. Try again.".to_string())?
+    .map(Some)
+}
+
+#[tauri::command]
+fn bridge_playlists(
+    library: tauri::State<'_, LibraryService>,
+) -> Result<Vec<BridgePlaylist>, String> {
+    library.catalog()?.bridge_playlists()
+}
+
+#[tauri::command]
+fn bridge_playlist(
+    library: tauri::State<'_, LibraryService>,
+    id: String,
+    offset: u32,
+    limit: u32,
+) -> Result<BridgePlaylistDetail, String> {
+    library.catalog()?.bridge_playlist(&id, offset, limit)
+}
+
+#[tauri::command]
+fn bridge_rename_playlist(
+    library: tauri::State<'_, LibraryService>,
+    id: String,
+    name: String,
+) -> Result<(), String> {
+    library.catalog()?.rename_bridge_playlist(&id, &name)
+}
+
+#[tauri::command]
+fn bridge_update_item(
+    library: tauri::State<'_, LibraryService>,
+    id: String,
+    key: String,
+    hidden: bool,
+    note: String,
+) -> Result<(), String> {
+    library
+        .catalog()?
+        .update_bridge_item(&id, &key, hidden, &note)
+}
+
+#[tauri::command]
+fn bridge_move_item(
+    library: tauri::State<'_, LibraryService>,
+    id: String,
+    key: String,
+    delta: i32,
+) -> Result<(), String> {
+    library.catalog()?.move_bridge_item(&id, &key, delta)
+}
+
+#[tauri::command]
+fn bridge_match_candidates(
+    library: tauri::State<'_, LibraryService>,
+    id: String,
+    key: String,
+) -> Result<Vec<BridgeMatchCandidate>, String> {
+    library.catalog()?.bridge_match_candidates(&id, &key)
+}
+
+#[tauri::command]
+fn bridge_set_match(
+    library: tauri::State<'_, LibraryService>,
+    id: String,
+    key: String,
+    track_id: Option<String>,
+) -> Result<(), String> {
+    library
+        .catalog()?
+        .set_bridge_match(&id, &key, track_id.as_deref())
+}
+
+#[tauri::command]
+fn bridge_retry_match(
+    library: tauri::State<'_, LibraryService>,
+    id: String,
+    key: String,
+) -> Result<(), String> {
+    library.catalog()?.retry_bridge_match(&id, &key)
+}
+
+#[tauri::command]
+fn bridge_add_local_track(
+    library: tauri::State<'_, LibraryService>,
+    id: String,
+    track_id: String,
+) -> Result<(), String> {
+    library.catalog()?.add_bridge_local_track(&id, &track_id)
+}
+
+#[tauri::command]
 fn library_set_favorite(
     library: tauri::State<'_, LibraryService>,
     track_id: String,
@@ -1129,6 +1322,20 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             library_add_track_to_collection,
             library_remove_track_from_collection,
             library_move_playlist_track,
+            bridge_import_rekordbox,
+            bridge_import_traktor,
+            bridge_import_apple_music,
+            bridge_import_spotify,
+            bridge_import_youtube_music,
+            bridge_playlists,
+            bridge_playlist,
+            bridge_rename_playlist,
+            bridge_update_item,
+            bridge_move_item,
+            bridge_match_candidates,
+            bridge_set_match,
+            bridge_retry_match,
+            bridge_add_local_track,
             library_set_favorite,
             library_update_track_metadata,
             library_export_backup,

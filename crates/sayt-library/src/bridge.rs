@@ -1,0 +1,826 @@
+//! Local playlist imports and their independent SAYT organization.
+
+use std::{collections::HashMap, fmt::Write, fs::File, io::Read, path::Path};
+
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+use crate::{unix_time_millis, LibraryCatalog};
+
+mod apple;
+mod rekordbox;
+mod spotify;
+mod traktor;
+mod youtube;
+
+const MAX_EXPORT_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_PAGE_SIZE: u32 = 200;
+const MAX_NOTE_CHARS: usize = 512;
+const MATCH_DURATION_TOLERANCE_MS: i64 = 1_500;
+
+struct SourcePlaylist {
+    key: String,
+    name: String,
+    items: Vec<SourceTrack>,
+}
+
+struct SourceTrack {
+    key: String,
+    source_id: String,
+    title: String,
+    artist: Option<String>,
+    album: Option<String>,
+    duration_ms: Option<i64>,
+    location: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BridgePlaylist {
+    pub id: String,
+    pub provider: String,
+    pub source_key: String,
+    pub source_name: String,
+    pub source_file_name: String,
+    pub source_artwork_url: Option<String>,
+    pub name: String,
+    pub item_count: u32,
+    pub resolved_count: u32,
+    pub source_present: bool,
+    pub synced_at: i64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BridgeItem {
+    pub key: String,
+    pub origin: String,
+    pub source_track_id: Option<String>,
+    pub artwork_url: Option<String>,
+    pub title: String,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub duration_ms: Option<i64>,
+    pub source_position: Option<u32>,
+    pub source_present: bool,
+    pub local_track_id: Option<String>,
+    pub match_kind: String,
+    pub hidden: bool,
+    pub note: String,
+    pub load_supported: bool,
+    pub missing: bool,
+    pub other_provider_count: u32,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BridgePlaylistDetail {
+    pub playlist: BridgePlaylist,
+    pub items: Vec<BridgeItem>,
+    pub total: u32,
+    pub offset: u32,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BridgeImportSummary {
+    pub playlists: u32,
+    pub entries: u32,
+    pub resolved: u32,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BridgeMatchCandidate {
+    pub track_id: String,
+    pub title: String,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub duration_ms: Option<i64>,
+    pub reason: String,
+    pub load_supported: bool,
+}
+
+#[derive(Clone)]
+struct LocalTrack {
+    id: String,
+    title: String,
+    artist: Option<String>,
+    album: Option<String>,
+    duration_ms: Option<i64>,
+    load_supported: bool,
+}
+
+struct LocalIndex {
+    tracks: Vec<LocalTrack>,
+    paths: HashMap<String, String>,
+    names: HashMap<(String, String), Vec<usize>>,
+}
+
+fn identity_hash(parts: &[&str]) -> String {
+    let mut hash = Sha256::new();
+    for part in parts {
+        hash.update((part.len() as u64).to_le_bytes());
+        hash.update(part.as_bytes());
+    }
+    let mut hex = String::with_capacity(64);
+    for byte in hash.finalize() {
+        write!(&mut hex, "{byte:02x}").expect("writing to a String cannot fail");
+    }
+    hex
+}
+
+fn normalized_name(value: &str) -> String {
+    value
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+fn normalized_path(value: &str) -> String {
+    let path = value.replace('\\', "/");
+    let path = path.strip_prefix("//?/").unwrap_or(&path);
+    if cfg!(windows) {
+        path.to_lowercase()
+    } else {
+        path.to_owned()
+    }
+}
+
+fn file_uri_path(uri: &str) -> Option<String> {
+    let encoded = uri
+        .strip_prefix("file://localhost/")
+        .or_else(|| uri.strip_prefix("file:///"))?;
+    let mut bytes = Vec::with_capacity(encoded.len());
+    let mut input = encoded.as_bytes().iter().copied();
+    while let Some(byte) = input.next() {
+        if byte == b'%' {
+            let high = (input.next()? as char).to_digit(16)?;
+            let low = (input.next()? as char).to_digit(16)?;
+            bytes.push((high * 16 + low) as u8);
+        } else {
+            bytes.push(byte);
+        }
+    }
+    let decoded = String::from_utf8(bytes).ok()?;
+    if decoded.as_bytes().get(1) == Some(&b':') {
+        Some(decoded)
+    } else {
+        Some(format!("/{decoded}"))
+    }
+}
+
+fn duration_agrees(left: Option<i64>, right: Option<i64>) -> bool {
+    matches!((left, right), (Some(a), Some(b)) if a.abs_diff(b) <= MATCH_DURATION_TOLERANCE_MS as u64)
+}
+
+impl LocalIndex {
+    fn read(connection: &Connection) -> Result<Self, String> {
+        let mut statement = connection
+            .prepare(
+                "SELECT id, coalesce(user_title, title), coalesce(user_artist, artist),
+                    coalesce(user_album, album), duration_seconds, load_supported
+             FROM tracks WHERE missing = 0 ORDER BY id",
+            )
+            .map_err(|error| format!("Could not read local match candidates: {error}"))?;
+        let tracks = statement
+            .query_map([], |row| {
+                let seconds: Option<f64> = row.get(4)?;
+                Ok(LocalTrack {
+                    id: row.get(0)?,
+                    title: row.get(1)?,
+                    artist: row.get(2)?,
+                    album: row.get(3)?,
+                    duration_ms: seconds
+                        .filter(|value| value.is_finite() && *value > 0.0)
+                        .map(|value| (value * 1_000.0).round() as i64),
+                    load_supported: row.get::<_, i64>(5)? != 0,
+                })
+            })
+            .map_err(|error| format!("Could not read local match candidates: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("Could not read a local match candidate: {error}"))?;
+        let mut names = HashMap::<(String, String), Vec<usize>>::new();
+        for (index, track) in tracks.iter().enumerate() {
+            if let Some(artist) = &track.artist {
+                names
+                    .entry((normalized_name(&track.title), normalized_name(artist)))
+                    .or_default()
+                    .push(index);
+            }
+        }
+        let mut statement = connection
+            .prepare("SELECT path, track_id FROM locations WHERE missing = 0 ORDER BY id")
+            .map_err(|error| format!("Could not read local track locations: {error}"))?;
+        let locations = statement
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(|error| format!("Could not read local track locations: {error}"))?;
+        let mut paths = HashMap::new();
+        for location in locations {
+            let (path, id) =
+                location.map_err(|error| format!("Could not read a track location: {error}"))?;
+            paths.insert(normalized_path(&path), id);
+        }
+        Ok(Self {
+            tracks,
+            paths,
+            names,
+        })
+    }
+
+    fn resolve(&self, source: &SourceTrack) -> (Option<String>, &'static str) {
+        if let Some(id) = source
+            .location
+            .as_deref()
+            .and_then(file_uri_path)
+            .and_then(|path| self.paths.get(&normalized_path(&path)))
+        {
+            return (Some(id.clone()), "path");
+        }
+        let Some(artist) = &source.artist else {
+            return (None, "unresolved");
+        };
+        let key = (normalized_name(&source.title), normalized_name(artist));
+        let mut candidates = self
+            .names
+            .get(&key)
+            .into_iter()
+            .flatten()
+            .map(|index| &self.tracks[*index])
+            .filter(|track| {
+                let same_album = matches!((&source.album, &track.album),
+                    (Some(left), Some(right)) if normalized_name(left) == normalized_name(right));
+                let compatible_album = match (&source.album, &track.album) {
+                    (Some(_), Some(_)) => same_album,
+                    _ => true,
+                };
+                let no_duration_or_album = source.duration_ms.is_none()
+                    && track.duration_ms.is_none()
+                    && source.album.is_none()
+                    && track.album.is_none();
+                compatible_album
+                    && if no_duration_or_album {
+                        true
+                    } else if source.duration_ms.is_some() && track.duration_ms.is_some() {
+                        duration_agrees(source.duration_ms, track.duration_ms)
+                    } else {
+                        same_album
+                    }
+            });
+        let first = candidates.next();
+        if let (Some(track), None) = (first, candidates.next()) {
+            (Some(track.id.clone()), "metadata")
+        } else {
+            (None, "unresolved")
+        }
+    }
+}
+
+impl LibraryCatalog {
+    /// Import the file explicitly selected in the native picker. Selecting it again refreshes it.
+    pub fn import_rekordbox(&self, path: &Path) -> Result<BridgeImportSummary, String> {
+        self.import_playlist_export(path, "rekordbox", rekordbox::parse)
+    }
+
+    /// Import a native-selected Traktor NML export without changing the source file.
+    pub fn import_traktor(&self, path: &Path) -> Result<BridgeImportSummary, String> {
+        self.import_playlist_export(path, "traktor", traktor::parse)
+    }
+
+    pub fn import_apple_music(&self, path: &Path) -> Result<BridgeImportSummary, String> {
+        self.import_playlist_export(path, "apple music", apple::parse)
+    }
+
+    pub fn import_spotify(&self, path: &Path) -> Result<BridgeImportSummary, String> {
+        self.import_playlist_export(path, "spotify", spotify::parse)
+    }
+
+    pub fn import_youtube_music(&self, path: &Path) -> Result<BridgeImportSummary, String> {
+        self.import_playlist_export(path, "youtube music", youtube::parse)
+    }
+
+    fn import_playlist_export(
+        &self,
+        path: &Path,
+        provider: &str,
+        parse: fn(&str) -> Result<Vec<SourcePlaylist>, String>,
+    ) -> Result<BridgeImportSummary, String> {
+        let canonical = path
+            .canonicalize()
+            .map_err(|_| format!("The selected {provider} export is unavailable."))?;
+        let file = File::open(&canonical)
+            .map_err(|_| format!("Could not open the selected {provider} export."))?;
+        let mut bytes = Vec::new();
+        file.take(MAX_EXPORT_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| format!("Could not read the selected {provider} export."))?;
+        if bytes.len() as u64 > MAX_EXPORT_BYTES {
+            return Err(format!(
+                "The {provider} export exceeds the 32 MiB import limit."
+            ));
+        }
+        let xml = std::str::from_utf8(&bytes)
+            .map_err(|_| format!("Export the {provider} playlist file as UTF-8 and try again."))?;
+        let mut playlists = parse(xml.trim_start_matches('\u{feff}'))?;
+        let file_identity = normalized_path(&canonical.to_string_lossy());
+        let file_name = canonical
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("Playlist export");
+        if provider == "youtube music" {
+            for playlist in &mut playlists {
+                if playlist.key == "playlist" {
+                    let stem = canonical
+                        .file_stem()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or("Playlist");
+                    playlist.name = stem.strip_suffix("-videos").unwrap_or(stem).to_owned();
+                }
+            }
+        }
+        let mut connection = self.connection()?;
+        let transaction = connection
+            .transaction()
+            .map_err(|error| format!("Could not start the playlist import: {error}"))?;
+        let local = LocalIndex::read(&transaction)?;
+        let imported_metadata = if provider == "youtube music" {
+            let mut statement = transaction
+                .prepare(
+                    "SELECT i.source_track_id, i.title, i.artist, i.album, i.duration_ms
+                 FROM bridge_items i JOIN bridge_playlists p ON p.id = i.playlist_id
+                 WHERE p.provider = ?1 AND i.source_track_id IS NOT NULL
+                   AND i.title <> 'Unavailable YouTube item' ORDER BY p.synced_at DESC",
+                )
+                .map_err(|error| format!("Could not read imported track metadata: {error}"))?;
+            let rows = statement
+                .query_map([provider], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        (
+                            row.get::<_, String>(1)?,
+                            row.get::<_, Option<String>>(2)?,
+                            row.get::<_, Option<String>>(3)?,
+                            row.get::<_, Option<i64>>(4)?,
+                        ),
+                    ))
+                })
+                .map_err(|error| format!("Could not read imported track metadata: {error}"))?;
+            let mut metadata = HashMap::new();
+            for row in rows {
+                let (key, track) = row
+                    .map_err(|error| format!("Could not read imported track metadata: {error}"))?;
+                metadata.entry(key).or_insert(track);
+            }
+            metadata
+        } else {
+            HashMap::new()
+        };
+        transaction.execute(
+            "UPDATE bridge_playlists SET source_present = 0 WHERE provider = ?1 AND source_file_key = ?2",
+            params![provider, file_identity],
+        ).map_err(|error| format!("Could not refresh the source playlist list: {error}"))?;
+        let mut summary = BridgeImportSummary {
+            playlists: 0,
+            entries: 0,
+            resolved: 0,
+        };
+        for playlist in playlists {
+            let id = identity_hash(&[provider, &file_identity, &playlist.key]);
+            transaction.execute(
+                "INSERT INTO bridge_playlists(id, provider, source_key, source_name, source_file_name, synced_at, source_file_key)
+                 VALUES (?1, ?6, ?2, ?3, ?4, ?5, ?7)
+                 ON CONFLICT(id) DO UPDATE SET source_name = excluded.source_name,
+                     source_file_name = excluded.source_file_name, synced_at = excluded.synced_at, source_present = 1",
+                params![id, playlist.key, playlist.name, file_name, unix_time_millis(), provider, file_identity],
+            ).map_err(|error| format!("Could not save the imported playlist: {error}"))?;
+            transaction.execute(
+                "UPDATE bridge_items SET source_present = 0 WHERE playlist_id = ?1 AND origin = 'source'",
+                [&id],
+            ).map_err(|error| format!("Could not refresh the playlist snapshot: {error}"))?;
+            let next_position: i64 = transaction.query_row(
+                "SELECT coalesce(max(local_position) + 1, 0) FROM bridge_items WHERE playlist_id = ?1",
+                [&id], |row| row.get(0),
+            ).map_err(|error| format!("Could not read the local playlist order: {error}"))?;
+            summary.playlists += 1;
+            for ((next_position, position), mut item) in
+                (next_position..).zip(0_i64..).zip(playlist.items)
+            {
+                if item.title == "Unavailable YouTube item" {
+                    if let Some((title, artist, album, duration)) =
+                        imported_metadata.get(&item.source_id)
+                    {
+                        item.title = title.clone();
+                        item.artist = artist.clone();
+                        item.album = album.clone();
+                        item.duration_ms = *duration;
+                    }
+                }
+                let (track_id, match_kind) = local.resolve(&item);
+                transaction.execute(
+                    "INSERT INTO bridge_items(playlist_id, item_key, origin, source_track_id,
+                         source_location, title, artist, album, duration_ms, source_position,
+                         source_present, local_position, local_track_id, match_kind)
+                     VALUES (?1, ?2, 'source', ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1, ?10, ?11, ?12)
+                     ON CONFLICT(playlist_id, item_key) DO UPDATE SET
+                         source_track_id = excluded.source_track_id, source_location = excluded.source_location,
+                         title = excluded.title, artist = excluded.artist, album = excluded.album,
+                         duration_ms = excluded.duration_ms, source_position = excluded.source_position,
+                         source_present = 1,
+                         local_track_id = CASE WHEN bridge_items.match_kind IN ('manual', 'ignored')
+                             AND bridge_items.title IS excluded.title AND bridge_items.artist IS excluded.artist
+                             AND bridge_items.album IS excluded.album AND bridge_items.duration_ms IS excluded.duration_ms
+                             THEN bridge_items.local_track_id ELSE excluded.local_track_id END,
+                         match_kind = CASE WHEN bridge_items.match_kind IN ('manual', 'ignored')
+                             AND bridge_items.title IS excluded.title AND bridge_items.artist IS excluded.artist
+                             AND bridge_items.album IS excluded.album AND bridge_items.duration_ms IS excluded.duration_ms
+                             THEN bridge_items.match_kind ELSE excluded.match_kind END",
+                    params![id, item.key, item.source_id, item.location, item.title, item.artist,
+                        item.album, item.duration_ms, position, next_position, track_id, match_kind],
+                ).map_err(|error| format!("Could not save an imported playlist entry: {error}"))?;
+                summary.entries += 1;
+            }
+            let customized: bool = transaction
+                .query_row(
+                    "SELECT order_customized FROM bridge_playlists WHERE id = ?1",
+                    [&id],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("Could not read playlist order preferences: {error}"))?;
+            if !customized {
+                follow_source_order(&transaction, &id)?;
+            }
+            let resolved: u32 = transaction
+                .query_row(
+                    "SELECT count(*) FROM bridge_items WHERE playlist_id = ?1
+                 AND origin = 'source' AND source_present = 1 AND local_track_id IS NOT NULL",
+                    [&id],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("Could not count matched playlist entries: {error}"))?;
+            summary.resolved += resolved;
+        }
+        transaction
+            .commit()
+            .map_err(|error| format!("Could not finish the playlist import: {error}"))?;
+        Ok(summary)
+    }
+
+    pub fn bridge_playlists(&self) -> Result<Vec<BridgePlaylist>, String> {
+        let connection = self.connection()?;
+        let mut statement = connection.prepare(
+            "SELECT p.id, p.provider, p.source_key, p.source_name, p.source_file_name,
+                    p.source_artwork_url, coalesce(p.local_name, p.source_name), count(i.item_key),
+                    coalesce(sum(CASE WHEN i.local_track_id IS NOT NULL THEN 1 ELSE 0 END), 0), p.synced_at,
+                    p.source_present
+             FROM bridge_playlists p LEFT JOIN bridge_items i ON i.playlist_id = p.id
+             GROUP BY p.id ORDER BY coalesce(p.local_name, p.source_name) COLLATE NOCASE, p.id"
+        ).map_err(|error| format!("Could not read imported playlists: {error}"))?;
+        let rows = statement
+            .query_map([], playlist_from_row)
+            .map_err(|error| format!("Could not read imported playlists: {error}"))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("Could not read an imported playlist: {error}"))
+    }
+
+    pub fn bridge_playlist(
+        &self,
+        id: &str,
+        offset: u32,
+        limit: u32,
+    ) -> Result<BridgePlaylistDetail, String> {
+        let playlist = self
+            .bridge_playlists()?
+            .into_iter()
+            .find(|playlist| playlist.id == id)
+            .ok_or_else(|| "This imported playlist is no longer available.".to_string())?;
+        let connection = self.connection()?;
+        let total: u32 = connection
+            .query_row(
+                "SELECT count(*) FROM bridge_items WHERE playlist_id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("Could not count playlist entries: {error}"))?;
+        let mut statement = connection.prepare(
+            "SELECT i.item_key, i.origin, i.source_track_id, i.artwork_url, i.title, i.artist, i.album,
+                    i.duration_ms, i.source_position, i.source_present, i.local_track_id, i.match_kind,
+                    i.hidden, i.note, coalesce(t.load_supported, 0), coalesce(t.missing, 1),
+                    (SELECT count(DISTINCT p2.provider) FROM bridge_items i2
+                     JOIN bridge_playlists p2 ON p2.id = i2.playlist_id
+                     WHERE i2.local_track_id = i.local_track_id AND i2.origin = 'source'
+                       AND i2.source_present = 1 AND p2.source_present = 1 AND p2.provider <> p.provider)
+             FROM bridge_items i JOIN bridge_playlists p ON p.id = i.playlist_id
+             LEFT JOIN tracks t ON t.id = i.local_track_id
+             WHERE i.playlist_id = ?1 ORDER BY i.local_position, i.item_key LIMIT ?2 OFFSET ?3"
+        ).map_err(|error| format!("Could not read playlist entries: {error}"))?;
+        let rows = statement
+            .query_map(params![id, limit.clamp(1, MAX_PAGE_SIZE), offset], |row| {
+                Ok(BridgeItem {
+                    key: row.get(0)?,
+                    origin: row.get(1)?,
+                    source_track_id: row.get(2)?,
+                    artwork_url: row.get(3)?,
+                    title: row.get(4)?,
+                    artist: row.get(5)?,
+                    album: row.get(6)?,
+                    duration_ms: row.get(7)?,
+                    source_position: row.get(8)?,
+                    source_present: row.get::<_, i64>(9)? != 0,
+                    local_track_id: row.get(10)?,
+                    match_kind: row.get(11)?,
+                    hidden: row.get::<_, i64>(12)? != 0,
+                    note: row.get(13)?,
+                    load_supported: row.get::<_, i64>(14)? != 0,
+                    missing: row.get::<_, i64>(15)? != 0,
+                    other_provider_count: row.get(16)?,
+                })
+            })
+            .map_err(|error| format!("Could not read playlist entries: {error}"))?;
+        let items = rows
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("Could not read a playlist entry: {error}"))?;
+        Ok(BridgePlaylistDetail {
+            playlist,
+            items,
+            total,
+            offset,
+        })
+    }
+
+    pub fn rename_bridge_playlist(&self, id: &str, name: &str) -> Result<(), String> {
+        let name = super::validate_collection_name(name)?;
+        let changed = self
+            .connection()?
+            .execute(
+                "UPDATE bridge_playlists SET local_name = ?2 WHERE id = ?1",
+                params![id, name],
+            )
+            .map_err(|error| format!("Could not rename the local playlist: {error}"))?;
+        require_changed(changed)
+    }
+
+    pub fn update_bridge_item(
+        &self,
+        id: &str,
+        key: &str,
+        hidden: bool,
+        note: &str,
+    ) -> Result<(), String> {
+        if note.chars().count() > MAX_NOTE_CHARS {
+            return Err(format!(
+                "Playlist notes must be {MAX_NOTE_CHARS} characters or fewer."
+            ));
+        }
+        let changed = self.connection()?.execute(
+            "UPDATE bridge_items SET hidden = ?3, note = ?4 WHERE playlist_id = ?1 AND item_key = ?2",
+            params![id, key, i64::from(hidden), note],
+        ).map_err(|error| format!("Could not update the local playlist entry: {error}"))?;
+        require_changed(changed)
+    }
+
+    pub fn set_bridge_match(
+        &self,
+        id: &str,
+        key: &str,
+        track_id: Option<&str>,
+    ) -> Result<(), String> {
+        let connection = self.connection()?;
+        if let Some(track_id) = track_id {
+            let exists: bool = connection
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM tracks WHERE id = ?1 AND missing = 0)",
+                    [track_id],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("Could not check the selected local track: {error}"))?;
+            if !exists {
+                return Err("The selected local track is unavailable.".into());
+            }
+        }
+        let changed = connection
+            .execute(
+                "UPDATE bridge_items SET local_track_id = ?3, match_kind = ?4
+             WHERE playlist_id = ?1 AND item_key = ?2 AND origin = 'source'",
+                params![
+                    id,
+                    key,
+                    track_id,
+                    if track_id.is_some() {
+                        "manual"
+                    } else {
+                        "ignored"
+                    }
+                ],
+            )
+            .map_err(|error| format!("Could not save the playlist match: {error}"))?;
+        require_changed(changed)
+    }
+
+    pub fn retry_bridge_match(&self, id: &str, key: &str) -> Result<(), String> {
+        let connection = self.connection()?;
+        let source = connection.query_row(
+            "SELECT coalesce(source_track_id, ''), title, artist, album, duration_ms, source_location
+             FROM bridge_items WHERE playlist_id = ?1 AND item_key = ?2 AND origin = 'source'",
+            params![id, key], |row| Ok(SourceTrack {
+                key: key.to_owned(), source_id: row.get(0)?, title: row.get(1)?,
+                artist: row.get(2)?, album: row.get(3)?, duration_ms: row.get(4)?, location: row.get(5)?,
+            }),
+        ).optional().map_err(|error| format!("Could not read the imported entry: {error}"))?
+            .ok_or_else(|| "This imported entry is no longer available.".to_string())?;
+        let (track_id, kind) = LocalIndex::read(&connection)?.resolve(&source);
+        let changed = connection
+            .execute(
+                "UPDATE bridge_items SET local_track_id = ?3, match_kind = ?4
+             WHERE playlist_id = ?1 AND item_key = ?2 AND origin = 'source'",
+                params![id, key, track_id, kind],
+            )
+            .map_err(|error| format!("Could not retry the playlist match: {error}"))?;
+        require_changed(changed)
+    }
+
+    pub fn bridge_match_candidates(
+        &self,
+        id: &str,
+        key: &str,
+    ) -> Result<Vec<BridgeMatchCandidate>, String> {
+        let connection = self.connection()?;
+        let source: (String, Option<String>, Option<i64>) = connection
+            .query_row(
+                "SELECT title, artist, duration_ms FROM bridge_items
+             WHERE playlist_id = ?1 AND item_key = ?2 AND origin = 'source'",
+                params![id, key],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(|error| format!("Could not read the imported entry: {error}"))?
+            .ok_or_else(|| "This imported entry is no longer available.".to_string())?;
+        let index = LocalIndex::read(&connection)?;
+        let mut candidates = Vec::new();
+        for track in index.tracks {
+            let title = normalized_name(&source.0) == normalized_name(&track.title);
+            let artist = matches!((&source.1, &track.artist),
+                (Some(a), Some(b)) if normalized_name(a) == normalized_name(b));
+            if !title {
+                continue;
+            }
+            let duration = duration_agrees(source.2, track.duration_ms);
+            let mut reasons = Vec::new();
+            if title {
+                reasons.push("same title");
+            }
+            if artist {
+                reasons.push("same artist");
+            }
+            if duration {
+                reasons.push("similar duration");
+            }
+            let score = u8::from(title) * 4 + u8::from(artist) * 2 + u8::from(duration);
+            candidates.push((
+                score,
+                BridgeMatchCandidate {
+                    track_id: track.id,
+                    title: track.title,
+                    artist: track.artist,
+                    album: track.album,
+                    duration_ms: track.duration_ms,
+                    reason: reasons.join(", "),
+                    load_supported: track.load_supported,
+                },
+            ));
+        }
+        candidates.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then_with(|| a.1.title.cmp(&b.1.title))
+                .then_with(|| a.1.track_id.cmp(&b.1.track_id))
+        });
+        Ok(candidates
+            .into_iter()
+            .take(20)
+            .map(|(_, candidate)| candidate)
+            .collect())
+    }
+
+    pub fn add_bridge_local_track(&self, id: &str, track_id: &str) -> Result<(), String> {
+        let connection = self.connection()?;
+        let track: (String, Option<String>, Option<String>, Option<f64>) = connection
+            .query_row(
+                "SELECT coalesce(user_title, title), coalesce(user_artist, artist),
+                    coalesce(user_album, album), duration_seconds FROM tracks WHERE id = ?1",
+                [track_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .optional()
+            .map_err(|error| format!("Could not read the local track: {error}"))?
+            .ok_or_else(|| "That track is no longer in the library.".to_string())?;
+        let exists: bool = connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM bridge_items WHERE playlist_id = ?1 AND local_track_id = ?2 AND hidden = 0)",
+            params![id, track_id], |row| row.get(0),
+        ).map_err(|error| format!("Could not check playlist membership: {error}"))?;
+        if exists {
+            return Err("This local track is already in the playlist.".into());
+        }
+        let key = format!("local:{track_id}");
+        connection.execute(
+            "INSERT INTO bridge_items(playlist_id, item_key, origin, title, artist, album, duration_ms,
+                 source_present, local_position, local_track_id, match_kind)
+             VALUES (?1, ?2, 'local', ?3, ?4, ?5, ?6, 1,
+                 (SELECT coalesce(max(local_position) + 1, 0) FROM bridge_items WHERE playlist_id = ?1), ?7, 'local')
+             ON CONFLICT(playlist_id, item_key) DO UPDATE SET hidden = 0, local_track_id = excluded.local_track_id",
+            params![id, key, track.0, track.1, track.2, track.3.map(|seconds| (seconds * 1_000.0).round() as i64), track_id],
+        ).map_err(|error| format!("Could not add the local track to the playlist: {error}"))?;
+        Ok(())
+    }
+
+    pub fn move_bridge_item(&self, id: &str, key: &str, delta: i32) -> Result<(), String> {
+        if !matches!(delta, -1 | 1) {
+            return Err("Move an entry one position up or down.".into());
+        }
+        let mut connection = self.connection()?;
+        let transaction = connection
+            .transaction()
+            .map_err(|error| format!("Could not start reordering the playlist: {error}"))?;
+        let mut statement = transaction.prepare(
+            "SELECT item_key FROM bridge_items WHERE playlist_id = ?1 ORDER BY local_position, item_key"
+        ).map_err(|error| format!("Could not read playlist order: {error}"))?;
+        let mut keys = statement
+            .query_map([id], |row| row.get::<_, String>(0))
+            .map_err(|error| format!("Could not read playlist order: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("Could not read a playlist entry: {error}"))?;
+        drop(statement);
+        let index = keys
+            .iter()
+            .position(|entry| entry == key)
+            .ok_or_else(|| "This playlist entry is no longer available.".to_string())?;
+        let target = index as i64 + i64::from(delta);
+        if target < 0 || target >= keys.len() as i64 {
+            return Err("The entry is already at the end of the playlist.".into());
+        }
+        keys.swap(index, target as usize);
+        transaction
+            .execute(
+                "UPDATE bridge_playlists SET order_customized = 1 WHERE id = ?1",
+                [id],
+            )
+            .map_err(|error| format!("Could not save the playlist order preference: {error}"))?;
+        for (position, key) in keys.iter().enumerate() {
+            transaction.execute(
+                "UPDATE bridge_items SET local_position = ?3 WHERE playlist_id = ?1 AND item_key = ?2",
+                params![id, key, position as i64],
+            ).map_err(|error| format!("Could not save playlist order: {error}"))?;
+        }
+        transaction
+            .commit()
+            .map_err(|error| format!("Could not save playlist order: {error}"))
+    }
+}
+
+fn follow_source_order(connection: &Connection, id: &str) -> Result<(), String> {
+    let mut statement = connection.prepare(
+        "SELECT item_key FROM bridge_items WHERE playlist_id = ?1
+         ORDER BY CASE WHEN origin = 'source' AND source_present = 1 THEN 0 ELSE 1 END,
+                  CASE WHEN origin = 'source' AND source_present = 1 THEN source_position ELSE local_position END,
+                  item_key",
+    ).map_err(|error| format!("Could not read the refreshed playlist order: {error}"))?;
+    let keys = statement
+        .query_map([id], |row| row.get::<_, String>(0))
+        .map_err(|error| format!("Could not read the refreshed playlist order: {error}"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("Could not read a refreshed playlist entry: {error}"))?;
+    drop(statement);
+    for (position, key) in keys.iter().enumerate() {
+        connection.execute(
+            "UPDATE bridge_items SET local_position = ?3 WHERE playlist_id = ?1 AND item_key = ?2",
+            params![id, key, position as i64],
+        ).map_err(|error| format!("Could not save the refreshed playlist order: {error}"))?;
+    }
+    Ok(())
+}
+
+fn require_changed(changed: usize) -> Result<(), String> {
+    if changed == 0 {
+        Err("This playlist entry is no longer available. Refresh and retry.".into())
+    } else {
+        Ok(())
+    }
+}
+
+fn playlist_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<BridgePlaylist> {
+    Ok(BridgePlaylist {
+        id: row.get(0)?,
+        provider: row.get(1)?,
+        source_key: row.get(2)?,
+        source_name: row.get(3)?,
+        source_file_name: row.get(4)?,
+        source_artwork_url: row.get(5)?,
+        name: row.get(6)?,
+        item_count: row.get(7)?,
+        resolved_count: row.get(8)?,
+        synced_at: row.get(9)?,
+        source_present: row.get::<_, i64>(10)? != 0,
+    })
+}

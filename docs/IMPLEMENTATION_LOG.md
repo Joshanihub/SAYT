@@ -2,8 +2,16 @@
 
 **Status:** ACTIVE<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-21<br>
-**Version:** 0.4.21
+**Date:** 2026-12-26<br>
+**Version:** 0.4.22
+
+## 2026-12-26 — First local Bridge import and matching slice
+
+- Added a persistent Bridge catalog for local rekordbox XML, Traktor NML, Apple Music/iTunes XML, Spotify account-export JSON, and Google Takeout YouTube Music CSV. Re-import refreshes source-owned values while keeping SAYT playlist naming, ordering, notes, hidden entries, and extra local tracks separately stored.
+- Added local catalog matching, explicit unresolved and missing-source states, manual match correction, and stopped-deck load actions only for supported matched files. This slice does not authenticate streaming accounts, resolve remote streams, download artwork, or import Tidal, Serato crates, or album/artist collections.
+- Independent read-only review found that Google's documented YouTube Music `Artist Name` header was not recognized and hidden entries made the sidebar count disagree with playlist details. The parser now accepts the documented header and its earlier `Artist Name 1` alias; sidebar counts include retained hidden entries, matching the detail total. Google's current [YouTube Music export schema](https://developers.google.com/data-portability/schema-reference/youtube) defines the library-song artist column as `Artist Name`.
+- The earlier local Rust workspace run passed 135/135 before two review fixes. After the fixes, all-target check and strict Clippy passed; the latest C: Library test run passed 52/52. The full workspace test run on C: stopped with `os error 112` (no space); the D: retry was stopped at the founder's request, with no cache cleanup. The frontend checks (`format:check`, `lint`, `typecheck`, `test` at 156 tests, and `build`) passed after the Bridge UI was added. Changed-document links, `git diff --check`, and package-script PowerShell parsing passed; exact-head CI remains pending.
+- The packaged Windows alpha build and Bridge runtime walkthrough have not yet been completed. No account-provider, stream playback, physical-audio, accessibility acceptance, or M1 acceptance claim is made.
 
 ## 2026-12-21 — Keep imported library folder labels readable
 

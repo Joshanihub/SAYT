@@ -2,10 +2,16 @@
 
 **Status:** ACTIVE; M1 acceptance incomplete<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-21<br>
-**Version:** 0.3.71
+**Date:** 2026-12-26<br>
+**Version:** 0.3.73
 
-This file records reproduced evidence separately from historical agent reports. Current `main` is PR #17 merge `50cfd4ddf6e3e8bacf33cbdff8b86d627bd80d15`. PR #17 final head `e90d58328efffbca11fae4a9c8748fafa97152e3` passed exact-head runs #181/#182 on Windows, macOS, and Ubuntu; post-merge main run [#183](https://github.com/Joshanihub/SAYT/actions/runs/50768567067) passed on all three platforms. PR #11 remains merged at `7bdad8999bde9aa88c6b728b040d2f9b1fc207db`; existing post-merge CI [#147](https://github.com/Joshanihub/SAYT/actions/runs/50674642051) passed and was not rerun. Earlier PR #5/#6 and M1/DJ branch results below remain historical evidence; PR #1 and PR #2 remain closed as superseded and unmerged.
+This file records reproduced evidence separately from historical agent reports. Current main is PR #18 merge ba7ff0796eb7d27db6d6845d50f4e0223e75920f. PR #18 final head 8b1dbda09c66ceb24b2c3588f7528f95a01d04e3 passed exact-head runs [#188](https://github.com/Joshanihub/SAYT/actions/runs/50780961227) and [#189](https://github.com/Joshanihub/SAYT/actions/runs/50780967638) on Windows, macOS, and Ubuntu; post-merge main run [#190](https://github.com/Joshanihub/SAYT/actions/runs/50784732919) passed all three platforms. PR #18 changed documentation only and did not rebuild a current-main alpha package. PR #17's runs #181–#183 and PR #11's historical post-merge CI #147 remain recorded below; CI #147 was not rerun.
+
+## Current M4 Bridge implementation — 2026-12-26
+
+The active source worktree is `C:\Dev\SAYT-bridge`, branch `codex/sayt-bridge-imports`, based on main descendant `b4ab9e26d6edf4de8d2c78428451cbd0de7e9715`. Local export readers cover rekordbox XML, Traktor NML, Apple Music/iTunes XML, Spotify account-export JSON, and Google Takeout YouTube Music CSV. Persistent records retain source snapshots and separate SAYT-local naming, ordering, notes, hidden state, and additional tracks. Matching targets the indexed local catalog; only supported local files are eligible for deck load. No command signs into accounts or contacts streaming services. Tidal, Serato crate files, account permissions and synchronization, remote stream resolution/playback, and album/artist collection import remain unimplemented.
+
+Executed locally on this source state: `cargo fmt --all --check` passed. All-target `cargo check --workspace --all-targets --locked` and strict Clippy passed before the founder's C:-only instruction. `cargo test -p sayt-library --locked` passed 52/52 after the review fixes. The full workspace test run on C: stopped with `os error 112` (no space); the D: retry was stopped immediately when the founder asked not to use other drives. No cache was cleaned. The frontend `corepack pnpm format:check`, `lint`, `typecheck`, `test` (156 tests), and `build` passed after the Bridge UI was added. `git diff --check`, changed-document relative-link validation, and PowerShell parser validation for `tools/audio-validation/package_windows_alpha.ps1` passed. Exact-head remote CI, Windows alpha packaging from this branch, packaged Bridge interaction, and application restart persistence have not yet been verified.
 
 ## PR #17 current-state documentation closeout — 2026-12-21
 

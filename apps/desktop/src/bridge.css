@@ -1,0 +1,186 @@
+.bridge-workspace {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  color: var(--text);
+}
+
+.bridge-intro,
+.bridge-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.bridge-intro {
+  padding: 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: linear-gradient(120deg, #242d21, transparent 65%), var(--surface);
+}
+
+.bridge-intro h2,
+.bridge-content h3,
+.bridge-sidebar h3,
+.bridge-picker h3 {
+  margin: 0;
+  font-family: var(--font-display);
+}
+
+.bridge-workspace p,
+.bridge-workspace small,
+.bridge-row-copy > span {
+  color: var(--muted);
+}
+
+.bridge-intro p {
+  margin: 0.35rem 0 0;
+}
+
+.bridge-kicker {
+  color: var(--lime) !important;
+  font: 600 0.68rem var(--font-mono);
+  letter-spacing: 0.1em;
+}
+
+.bridge-workspace button,
+.bridge-workspace input {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--text);
+  background: var(--surface-2);
+  padding: 0.5rem 0.7rem;
+}
+
+.bridge-workspace button:hover:not(:disabled),
+.bridge-sidebar button[aria-pressed="true"] {
+  border-color: var(--lime);
+}
+
+.bridge-workspace .bridge-primary {
+  color: var(--lime-ink);
+  background: var(--lime);
+  font-weight: 700;
+}
+
+.bridge-layout {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) minmax(0, 1fr);
+  align-items: start;
+  gap: 0.8rem;
+}
+
+.bridge-sidebar,
+.bridge-content,
+.bridge-picker {
+  min-width: 0;
+  padding: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+}
+
+.bridge-sidebar,
+.bridge-content,
+.bridge-picker {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.bridge-sidebar button {
+  display: grid;
+  gap: 0.2rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.bridge-list,
+.bridge-choices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.bridge-row,
+.bridge-choices li {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.bridge-number {
+  color: var(--subtle);
+  font: 0.75rem var(--font-mono);
+}
+
+.bridge-row-copy {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 0.2rem;
+  overflow-wrap: anywhere;
+}
+
+.bridge-row-actions,
+.bridge-note {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.bridge-row-actions button {
+  font-size: 0.75rem;
+}
+
+.bridge-row details summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.bridge-row details > div,
+.bridge-note {
+  margin-top: 0.45rem;
+}
+
+.bridge-workspace label {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.bridge-choices li {
+  justify-content: space-between;
+}
+
+.bridge-choices li div {
+  display: grid;
+}
+
+.bridge-row-hidden {
+  opacity: 0.65;
+}
+
+.bridge-workspace .bridge-ready {
+  color: var(--lime);
+}
+
+.bridge-workspace .bridge-error {
+  color: #ff9aaa;
+}
+
+@media (max-width: 760px) {
+  .bridge-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bridge-row {
+    flex-wrap: wrap;
+  }
+}

@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { BridgeWorkspace } from "./BridgeWorkspace";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
   initialLibraryCollectionSelection,
@@ -785,9 +786,9 @@ export function MusicLibrary({
     collectionSelection;
   const [searchDraft, setSearchDraft] = useState("");
   const [search, setSearch] = useState("");
-  const [libraryViewMode, setLibraryViewMode] = useState<"browse" | "manage">(
-    "browse",
-  );
+  const [libraryViewMode, setLibraryViewMode] = useState<
+    "browse" | "manage" | "bridge"
+  >("browse");
   const [sort, setSort] = useState("title");
   const [descending, setDescending] = useState(false);
   const [offset, setOffset] = useState(0);
@@ -2347,19 +2348,21 @@ export function MusicLibrary({
       }
     >
       <header className="library-toolbar">
-        <label className="library-search">
-          <span className="library-search-glyph" aria-hidden="true">
-            ⌕
-          </span>
-          <span className="sr-only">Search tracks</span>
-          <input
-            type="search"
-            value={searchDraft}
-            maxLength={MAX_SEARCH_CHARS}
-            onChange={(event) => setSearchDraft(event.target.value)}
-            placeholder="Search title, artist, album, or folder…"
-          />
-        </label>
+        {(workspace !== "library" || libraryViewMode !== "bridge") && (
+          <label className="library-search">
+            <span className="library-search-glyph" aria-hidden="true">
+              ⌕
+            </span>
+            <span className="sr-only">Search tracks</span>
+            <input
+              type="search"
+              value={searchDraft}
+              maxLength={MAX_SEARCH_CHARS}
+              onChange={(event) => setSearchDraft(event.target.value)}
+              placeholder="Search title, artist, album, or folder…"
+            />
+          </label>
+        )}
         {workspace === "library" && (
           <div
             className="library-view-switch"
@@ -2382,25 +2385,35 @@ export function MusicLibrary({
             >
               Manage
             </button>
+            <button
+              type="button"
+              aria-pressed={libraryViewMode === "bridge"}
+              className={libraryViewMode === "bridge" ? "active" : ""}
+              onClick={() => setLibraryViewMode("bridge")}
+            >
+              Bridge
+            </button>
           </div>
         )}
-        <div className="library-toolbar-actions">
-          <button
-            className="library-button secondary"
-            type="button"
-            onClick={exportBackup}
-          >
-            Export backup
-          </button>
-          <button
-            className="library-button primary"
-            type="button"
-            onClick={importFolders}
-            disabled={scanning}
-          >
-            {scanning ? "Scanning folders…" : "Import folders"}
-          </button>
-        </div>
+        {(workspace !== "library" || libraryViewMode !== "bridge") && (
+          <div className="library-toolbar-actions">
+            <button
+              className="library-button secondary"
+              type="button"
+              onClick={exportBackup}
+            >
+              Export backup
+            </button>
+            <button
+              className="library-button primary"
+              type="button"
+              onClick={importFolders}
+              disabled={scanning}
+            >
+              {scanning ? "Scanning folders…" : "Import folders"}
+            </button>
+          </div>
+        )}
       </header>
 
       {(error || statusMessage) && (
@@ -2443,7 +2456,9 @@ export function MusicLibrary({
         </div>
       )}
 
-      {workspace === "library" && libraryViewMode === "browse" ? (
+      {workspace === "library" && libraryViewMode === "bridge" ? (
+        <BridgeWorkspace loadingDeck={loadingDeck} onLoadTrack={onLoadTrack} />
+      ) : workspace === "library" && libraryViewMode === "browse" ? (
         <LibraryBrowseView
           tracks={tracks}
           loading={loading}
