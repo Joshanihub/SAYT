@@ -38,11 +38,13 @@ import { StudioWorkspace } from "./StudioWorkspace";
 type TestElementProps = {
   children?: ReactNode;
   "aria-label"?: string;
+  "aria-pressed"?: boolean;
   className?: string;
   disabled?: boolean;
   onBlur?: () => void;
   onChange?: (event: { target: { value: string } }) => void;
   onClick?: () => void;
+  onError?: () => void;
   onKeyDown?: (event: {
     key: string;
     currentTarget: { blur: () => void };
@@ -163,12 +165,20 @@ function createBrowseViewProps(
     collectionId: null,
     selectedFolderName: null,
     hasFolders: true,
+    selectedTrackId: null,
+    loadingTrack: null,
+    artworkPreview: null,
     sort: "title",
     descending: false,
     loadingDeck: null,
     onSelectFilter: () => undefined,
     onSelectCollection: () => undefined,
+    onSelectTrack: () => undefined,
     onInspectTrack: () => undefined,
+    onArtworkError: () => undefined,
+    onRetryArtwork: () => undefined,
+    onSetFavorite: () => undefined,
+    favoriteBusy: false,
     onLoadTrack: async () => true,
     onSortField: () => undefined,
     onToggleSortDirection: () => undefined,
@@ -317,8 +327,225 @@ describe("M1 desktop workspace", () => {
     findByLabel(controls, "Load Local Test Track to Deck A").props.onClick?.();
     findByLabel(controls, "Load Local Test Track to Deck B").props.onClick?.();
 
-    expect(onLoadTrack).toHaveBeenNthCalledWith(1, "local-track-1", 0);
-    expect(onLoadTrack).toHaveBeenNthCalledWith(2, "local-track-1", 1);
+    expect(onLoadTrack).toHaveBeenNthCalledWith(
+      1,
+      "local-track-1",
+      0,
+      "Local Test Track",
+    );
+    expect(onLoadTrack).toHaveBeenNthCalledWith(
+      2,
+      "local-track-1",
+      1,
+      "Local Test Track",
+    );
+  });
+
+  it("shows which deck is loading in the selected-track inspector", () => {
+    const selectedTrack: BrowseTrack = {
+      ...localBrowseTrack,
+      id: "local-track-selected",
+      title: "Currently Selected Track",
+    };
+    const loadingTree = LibraryBrowseView(
+      createBrowseViewProps({
+        tracks: {
+          items: [localBrowseTrack, selectedTrack],
+          total: 2,
+          offset: 0,
+          limit: 100,
+        },
+        selectedTrackId: selectedTrack.id,
+        loadingDeck: 0,
+        loadingTrack: {
+          trackId: localBrowseTrack.id,
+          title: localBrowseTrack.title,
+          deck: 0,
+        },
+      }),
+    );
+    const controls = findElements(loadingTree);
+    const markup = renderToStaticMarkup(loadingTree);
+    const loadingButton = findByLabel(
+      controls,
+      "Loading Local Test Track to Deck A",
+    );
+
+    expect(markup).toContain("Loading Local Test Track to Deck A…");
+    expect(markup).not.toContain("Loading Currently Selected Track to Deck A");
+    expect(loadingButton.props.disabled).toBe(true);
+    expect(loadingButton.props.children).toBe("Loading…");
+    expect(
+      findByLabel(controls, "Wait for the current deck load to finish").props
+        .disabled,
+    ).toBe(true);
+  });
+
+  it("selects a browse row and shows only that track's embedded artwork and metadata", () => {
+    const onSelectTrack = vi.fn();
+    const onInspectTrack = vi.fn();
+    const markup = renderToStaticMarkup(
+      LibraryBrowseView(
+        createBrowseViewProps({
+          onSelectTrack,
+          selectedTrackId: localBrowseTrack.id,
+          artworkPreview: {
+            trackId: localBrowseTrack.id,
+            status: "available",
+            dataUrl: "data:image/png;base64,YWJj",
+          },
+          onInspectTrack,
+        }),
+      ),
+    );
+    const selectedControls = findElements(
+      LibraryBrowseView(
+        createBrowseViewProps({
+          onSelectTrack,
+          selectedTrackId: localBrowseTrack.id,
+          artworkPreview: {
+            trackId: localBrowseTrack.id,
+            status: "available",
+            dataUrl: "data:image/png;base64,YWJj",
+          },
+          onInspectTrack,
+        }),
+      ),
+    );
+    const selectionControls = findElements(
+      LibraryBrowseView(
+        createBrowseViewProps({
+          onSelectTrack,
+          onInspectTrack,
+        }),
+      ),
+    );
+
+    expect(markup).toContain('aria-label="Selected track details"');
+    expect(markup).toContain('alt="Embedded artwork for Local Album"');
+    expect(markup).toContain('src="data:image/png;base64,YWJj"');
+    expect(markup).toContain("Local Test Track");
+    expect(markup).toContain("TRACK IN FOCUS");
+
+    findByLabel(
+      selectionControls,
+      "Select Local Test Track for track details",
+    ).props.onClick?.();
+    expect(onSelectTrack).toHaveBeenCalledWith(localBrowseTrack.id);
+    findByLabel(
+      selectedControls,
+      "Selected Local Test Track for track details",
+    ).props.onClick?.();
+    expect(onSelectTrack).toHaveBeenLastCalledWith(null);
+    findByLabel(
+      selectedControls,
+      "Open full details for Local Test Track",
+    ).props.onClick?.();
+    expect(onInspectTrack).toHaveBeenCalledWith(localBrowseTrack.id);
+  });
+
+  it("adds and removes the selected browse track from favorites", () => {
+    const onSetFavorite = vi.fn();
+    const selectedTrackId = localBrowseTrack.id;
+    const unstarredControls = findElements(
+      LibraryBrowseView(
+        createBrowseViewProps({ selectedTrackId, onSetFavorite }),
+      ),
+    );
+    const addFavorite = findByLabel(
+      unstarredControls,
+      "Add Local Test Track to favorites",
+    );
+
+    expect(addFavorite.props["aria-pressed"]).toBe(false);
+    expect(addFavorite.props.disabled).toBe(false);
+    addFavorite.props.onClick?.();
+    expect(onSetFavorite).toHaveBeenCalledWith(selectedTrackId, true);
+
+    const favoriteTrack = { ...localBrowseTrack, favorite: true };
+    const favoriteControls = findElements(
+      LibraryBrowseView(
+        createBrowseViewProps({
+          selectedTrackId,
+          onSetFavorite,
+          tracks: {
+            items: [favoriteTrack],
+            total: 1,
+            offset: 0,
+            limit: 100,
+          },
+        }),
+      ),
+    );
+    const removeFavorite = findByLabel(
+      favoriteControls,
+      "Remove Local Test Track from favorites",
+    );
+
+    expect(removeFavorite.props["aria-pressed"]).toBe(true);
+    removeFavorite.props.onClick?.();
+    expect(onSetFavorite).toHaveBeenLastCalledWith(selectedTrackId, false);
+  });
+
+  it("disables favorite changes while the catalog update is pending", () => {
+    const controls = findElements(
+      LibraryBrowseView(
+        createBrowseViewProps({
+          selectedTrackId: localBrowseTrack.id,
+          favoriteBusy: true,
+        }),
+      ),
+    );
+
+    expect(
+      findByLabel(controls, "Add Local Test Track to favorites").props.disabled,
+    ).toBe(true);
+  });
+
+  it("shows artwork loading and failure states with an explicit retry", () => {
+    const onRetryArtwork = vi.fn();
+    const unavailableMarkup = renderToStaticMarkup(
+      LibraryBrowseView(
+        createBrowseViewProps({ selectedTrackId: localBrowseTrack.id }),
+      ),
+    );
+    const loadingMarkup = renderToStaticMarkup(
+      LibraryBrowseView(
+        createBrowseViewProps({
+          selectedTrackId: localBrowseTrack.id,
+          tracks: {
+            items: [{ ...localBrowseTrack, artwork_available: true }],
+            total: 1,
+            offset: 0,
+            limit: 100,
+          },
+        }),
+      ),
+    );
+    const failedTree = LibraryBrowseView(
+      createBrowseViewProps({
+        selectedTrackId: localBrowseTrack.id,
+        tracks: {
+          items: [{ ...localBrowseTrack, artwork_available: true }],
+          total: 1,
+          offset: 0,
+          limit: 100,
+        },
+        artworkPreview: {
+          trackId: localBrowseTrack.id,
+          status: "failed",
+          dataUrl: null,
+        },
+        onRetryArtwork,
+      }),
+    );
+    const controls = findElements(failedTree);
+
+    expect(unavailableMarkup).toContain("NO EMBEDDED ART");
+    expect(loadingMarkup).toContain("READING ARTWORK");
+    expect(renderToStaticMarkup(failedTree)).toContain("ARTWORK UNAVAILABLE");
+    findByLabel(controls, "Retry artwork read").props.onClick?.();
+    expect(onRetryArtwork).toHaveBeenCalledOnce();
   });
 
   it("disables browse deck loads for missing or unsupported tracks", () => {

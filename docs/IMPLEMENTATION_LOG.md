@@ -2,8 +2,21 @@
 
 **Status:** ACTIVE<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-20<br>
-**Version:** 0.4.17
+**Date:** 2026-12-21<br>
+**Version:** 0.4.21
+
+## 2026-12-21 — Keep imported library folder labels readable
+
+- Replaced long parent-path suffixes with a compact segment that uniquely identifies same-named imported roots. Drive letters and package hash suffixes stay legible in the narrow navigation rail; exact duplicate paths fall back to stable folder IDs. Folder controls retain the full path in their accessible description and visual title.
+- The focused label and app tests passed 52/52. The complete frontend suite passed 155 tests across 18 files. `corepack pnpm format:check`, `lint`, `typecheck`, `test`, and `build` passed with Node `24.22.3`.
+- Rebuilding the private portable candidate from this source commit and confirming both same-named roots in the packaged Tauri UI remain pending. This entry does not claim packaged runtime verification or release readiness.
+
+## 2026-12-21 — Favorite actions in Library Browse
+
+- Added an accessible add/remove favorite button to the selected-track Browse inspector, wired to the existing `library_set_favorite` Tauri command and catalog state. The existing Favorites filter now has a direct action path from Browse; Manage remains supported.
+- A pending favorite write disables both inspector controls. Success announces the updated favorite state; command errors use the existing actionable Library error surface. Source audio remains untouched.
+- `corepack pnpm format:check`, `lint`, `typecheck`, `test` (151 tests across 17 files), and `build` passed. `cargo fmt --all --check`, strict workspace Clippy, workspace tests (122 Rust tests), and locked all-target check passed.
+- Built the private portable Windows candidate from clean source commit `8ae3f7ae753f7ecf8e56259258e4bc02827fb8c8` at `C:\Dev\SAYT\target\release-packages-node24.22.3-8ae3f7a\SAYT-Windows-Alpha-0.1.0-8ae3f7ae753f`. In the actual packaged Tauri app, favorited generated fixture `deck_a_440hz`, closed SAYT normally, relaunched the same package, and confirmed the Favorites view retained exactly that one track. This verifies the favorite action, persistence across app restart, and filter in this isolated alpha catalog. It does not verify personal-folder import, physical audio, accessibility acceptance, or product readiness.
 
 ## 2026-12-20 — Global shell, Library Browse, and searchable Settings slice
 
