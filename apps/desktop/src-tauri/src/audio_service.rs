@@ -520,6 +520,9 @@ fn load_track_with_cues(
 ) -> Result<MixerSnapshot, String> {
     let loaded_snapshot = engine.load_track(deck, path)?;
     let loaded_deck = deck_snapshot(&loaded_snapshot, deck)?;
+    if loaded_deck.capabilities.as_ref().is_some_and(|capabilities| !capabilities.can_cue) {
+        return Ok(loaded_snapshot);
+    }
     let source_track_id = loaded_deck
         .source_track_id
         .as_deref()

@@ -4,6 +4,9 @@
 
 use std::{fs, fs::File, io::BufReader, path::Path};
 
+mod mp3;
+pub use mp3::{DecodedMp3Frame, Mp3FrameReader};
+
 pub const MAX_WAV_FILE_BYTES: u64 = 512 * 1024 * 1024;
 pub const MAX_TRACK_FRAMES: usize = 32_000_000;
 pub const MIN_SAMPLE_RATE_HZ: u32 = 8_000;

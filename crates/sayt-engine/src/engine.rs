@@ -20,10 +20,11 @@ use crate::{
         beat_duration_seconds, validate_beat_jump_size, validate_loop_roll_region,
         validate_loop_roll_size, validate_manual_bpm,
     },
-    decoder::{decode_track, StereoFrame, Track},
+    decoder::{decode_track, open_stream_track, StereoFrame, Track},
     dsp::{EqBank, EqCoefficients},
     hot_cue::{empty_hot_cue_slots, validate_hot_cue_slots, HotCueSlots},
     manual_loop::{validate_manual_loop, DEFAULT_MANUAL_LOOP_SIZE_SECONDS},
+    stream::{StreamSample, StreamState},
 };
 
 const AUDIO_COMMAND_CAPACITY: usize = 64;
@@ -50,6 +51,7 @@ pub struct DeviceInfo {
 #[serde(rename_all = "snake_case")]
 pub enum DeckSourceKind {
     LocalPcmWav,
+    LocalMp3,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -67,6 +69,21 @@ pub struct DeckCapabilities {
 }
 
 impl DeckCapabilities {
+    fn local_mp3() -> Self {
+        Self {
+            source_kind: DeckSourceKind::LocalMp3,
+            can_play: true,
+            can_seek: false,
+            can_jog: false,
+            can_scratch: false,
+            can_pitch: true,
+            can_time_stretch: false,
+            can_cue: false,
+            can_loop: false,
+            duration_known: false,
+        }
+    }
+
     fn local_pcm_wav() -> Self {
         Self {
             source_kind: DeckSourceKind::LocalPcmWav,
@@ -110,6 +127,8 @@ pub struct DeckSnapshot {
     pub loop_roll_active: bool,
     pub pitch_percent: f32,
     pub capabilities: Option<DeckCapabilities>,
+    pub stream_state: Option<StreamState>,
+    pub stream_error: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -298,7 +317,13 @@ impl Engine {
     pub fn load_track(&mut self, deck: usize, path: &Path) -> Result<MixerSnapshot, String> {
         validate_deck(deck)?;
         self.ensure_output_selected()?;
-        let track = Arc::new(decode_track(path)?);
+        let is_mp3 = path.extension().and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("mp3"));
+        let track = Arc::new(if is_mp3 {
+            open_stream_track(path)?
+        } else {
+            decode_track(path)?
+        });
         let generation = self.settings.decks[deck].generation.wrapping_add(1);
         self.enqueue(AudioCommand::LoadTrack {
             deck,
@@ -306,6 +331,9 @@ impl Engine {
             track: Arc::clone(&track),
         })?;
         let settings = &mut self.settings.decks[deck];
+        if let Some(stream) = settings.track.as_ref().and_then(|track| track.stream.as_ref()) {
+            stream.cancel();
+        }
         settings.track = Some(track);
         settings.generation = generation;
         settings.reset_for_new_track();
@@ -315,8 +343,17 @@ impl Engine {
     pub fn set_playing(&mut self, deck: usize, playing: bool) -> Result<MixerSnapshot, String> {
         validate_deck(deck)?;
         self.ensure_output_selected()?;
+        if playing {
+            let restart_path = self.settings.decks[deck].track.as_ref()
+                .and_then(|track| track.stream.as_ref())
+                .filter(|stream| matches!(stream.state(), StreamState::Cancelled | StreamState::Ended | StreamState::Failed))
+                .map(|stream| stream.path().to_path_buf());
+            if let Some(path) = restart_path {
+                self.load_track(deck, &path)?;
+            }
+        }
         if self.settings.decks[deck].track.is_none() && playing {
-            return Err("Load a WAV file before starting playback".to_string());
+            return Err("Load an audio file before starting playback".to_string());
         }
         self.enqueue(AudioCommand::SetPlaying { deck, playing })?;
         self.settings.decks[deck].playing = playing;
@@ -327,6 +364,9 @@ impl Engine {
     pub fn stop(&mut self, deck: usize) -> Result<MixerSnapshot, String> {
         validate_deck(deck)?;
         self.enqueue(AudioCommand::Stop { deck })?;
+        if let Some(stream) = self.settings.decks[deck].track.as_ref().and_then(|track| track.stream.as_ref()) {
+            stream.cancel();
+        }
         self.settings.decks[deck].position_seconds = 0.0;
         self.settings.decks[deck].playing = false;
         self.settings.decks[deck].active_hot_cue_slot = None;
@@ -446,6 +486,9 @@ impl Engine {
         }
         let start_position_seconds = self.current_position_seconds(deck)?;
         let duration_seconds = beat_duration_seconds(bpm, beats);
+        if track.stream.is_some() {
+            return Err("Loop Roll is unavailable for this streaming source.".into());
+        }
         validate_loop_roll_region(
             start_position_seconds,
             duration_seconds,
@@ -494,6 +537,9 @@ impl Engine {
         };
         if track.source_track_id != expected_source_track_id {
             return Err("This deck changed tracks. Select the hot cue again.".to_string());
+        }
+        if track.stream.is_some() {
+            return Err("Hot cues are unavailable for this streaming source.".into());
         }
         validate_hot_cue_slots(&hot_cues, track.duration_seconds)?;
 
@@ -689,6 +735,9 @@ impl Engine {
             self.ensure_output_selected()?;
             return Ok(self.snapshot());
         };
+        if track.stream.is_some() {
+            return Err("Seeking is unavailable for this streaming source.".into());
+        }
         let position = position_seconds.clamp(0.0, track.duration_seconds);
         let generation = self.settings.decks[deck].generation;
         let loop_should_deactivate = self.settings.decks[deck]
@@ -725,7 +774,11 @@ impl Engine {
         } else {
             settings.position_seconds
         };
-        Ok(position_seconds.clamp(0.0, track.duration_seconds))
+        Ok(if track.stream.is_some() {
+            position_seconds.max(0.0)
+        } else {
+            position_seconds.clamp(0.0, track.duration_seconds)
+        })
     }
 
     fn current_playing(&self, deck: usize) -> bool {
@@ -748,6 +801,9 @@ impl Engine {
         };
         if track.source_track_id != expected_source_track_id {
             return Err("This deck changed tracks. Select the loop control again.".to_string());
+        }
+        if track.stream.is_some() {
+            return Err("Loops are unavailable for this streaming source.".into());
         }
         Ok((settings.generation, track.duration_seconds))
     }
@@ -870,7 +926,11 @@ impl Engine {
             filename: track.filename.clone(),
             source_track_id: Some(track.source_track_id.clone()),
             duration_seconds: track.duration_seconds,
-            position_seconds: position_seconds.clamp(0.0, track.duration_seconds),
+            position_seconds: if track.stream.is_some() {
+                position_seconds.max(0.0)
+            } else {
+                position_seconds.clamp(0.0, track.duration_seconds)
+            },
             playing,
             sample_rate: track.sample_rate,
             channels: track.channels,
@@ -899,7 +959,13 @@ impl Engine {
             },
             manual_bpm: settings.manual_bpm,
             pitch_percent: settings.pitch_percent,
-            capabilities: Some(DeckCapabilities::local_pcm_wav()),
+            capabilities: Some(if track.stream.is_some() {
+                DeckCapabilities::local_mp3()
+            } else {
+                DeckCapabilities::local_pcm_wav()
+            }),
+            stream_state: track.stream.as_ref().map(|stream| stream.state()),
+            stream_error: track.stream.as_ref().and_then(|stream| stream.error()),
             loop_roll_active: if observed_generation == settings.generation {
                 self.telemetry.loop_roll_active[deck].load(Ordering::Acquire)
             } else {
@@ -1346,8 +1412,12 @@ impl PlaybackDeck {
                 .track
                 .as_ref()
                 .map(|track| {
-                    settings.position_seconds.clamp(0.0, track.duration_seconds)
-                        * f64::from(track.sample_rate)
+                    let position = if track.stream.is_some() {
+                        settings.position_seconds.max(0.0)
+                    } else {
+                        settings.position_seconds.clamp(0.0, track.duration_seconds)
+                    };
+                    position * f64::from(track.sample_rate)
                 })
                 .unwrap_or(0.0),
             playing: settings.playing,
@@ -1759,6 +1829,26 @@ fn next_deck_frame(deck: &mut PlaybackDeck, output_sample_rate: f64) -> StereoFr
         deck.playing = false;
         return StereoFrame::default();
     };
+    if let Some(stream) = &track.stream {
+        let smoothing = (1.0 / (PITCH_SMOOTHING_SECONDS * output_sample_rate)).min(1.0);
+        deck.playback_rate += (deck.target_rate - deck.playback_rate) * smoothing;
+        let increment = f64::from(track.sample_rate) / output_sample_rate * deck.playback_rate;
+        return match stream.next_sample(deck.position_frames, increment) {
+            StreamSample::Frame(frame) => {
+                deck.position_frames += increment;
+                let filtered = deck.eq.process(frame);
+                StereoFrame {
+                    left: filtered.left * deck.gain,
+                    right: filtered.right * deck.gain,
+                }
+            }
+            StreamSample::Waiting => StereoFrame::default(),
+            StreamSample::Ended => {
+                deck.playing = false;
+                StereoFrame::default()
+            }
+        };
+    };
     if let Some(loop_roll) = deck.loop_roll {
         if deck.position_frames >= loop_roll.loop_out_frames {
             let loop_length_frames = loop_roll.loop_out_frames - loop_roll.loop_in_frames;
@@ -1891,6 +1981,7 @@ mod tests {
             filename: "fixture.wav".to_string(),
             source_track_id: source_track_id.to_string(),
             waveform: Arc::from(vec![0.0; WAVEFORM_BINS]),
+            stream: None,
         })
     }
 

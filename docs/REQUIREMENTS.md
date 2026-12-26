@@ -28,6 +28,19 @@
 
 The configured maximum is a safety bound, not a promise that every machine can comfortably hold two maximum-size tracks in memory. Two 32-million-frame stereo tracks require about 512 MiB for frame samples alone, before vector capacity and application overhead.
 
+## Incremental local MP3 playback
+
+The native deck picker also accepts MPEG Layer III files. Each deck decodes its
+selected file on a separate worker into a fixed-capacity PCM buffer consumed by
+the existing mixer. Pausing leaves the worker bounded by that buffer. Stopping or
+replacing the source cancels the worker, and playing a stopped source reopens it.
+
+MP3 duration and waveform are currently unknown. Pitch uses varispeed.
+Seeking, cues, loops, jog, scratch and time stretching are unavailable for this
+source. The WAV path remains unchanged. This source-level implementation has not
+been built or exercised in this change. External streaming providers are not
+connected to this path.
+
 ## Verification matrix
 
 | Requirement                           | Automated evidence                                                                                                                                                                                                                                                                                                                     | Manual evidence required                                                                                                                                                                             |

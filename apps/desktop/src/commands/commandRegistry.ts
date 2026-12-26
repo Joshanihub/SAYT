@@ -213,7 +213,7 @@ const BASE_KEYBOARD_COMMANDS = [
   },
   {
     id: "loadFocusedDeck",
-    label: "Load WAV into focused deck",
+    label: "Load local audio into focused deck",
     description: "Open the native file picker for the focused deck.",
     category: "Track loading",
     context: "Focused deck",

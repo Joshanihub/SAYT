@@ -5,6 +5,8 @@ use std::{path::Path, sync::Arc};
 
 use sha2::{Digest, Sha256};
 use sayt_decode::WavFrameReader;
+
+use crate::stream::StreamSource;
 pub(crate) use sayt_decode::StereoFrame;
 
 #[cfg(test)]
@@ -23,6 +25,7 @@ pub(crate) struct Track {
     pub(crate) filename: String,
     pub(crate) source_track_id: String,
     pub(crate) waveform: Arc<[f32]>,
+    pub(crate) stream: Option<StreamSource>,
 }
 
 pub(crate) fn decode_track(path: &Path) -> Result<Track, String> {
@@ -66,6 +69,7 @@ pub(crate) fn decode_track(path: &Path) -> Result<Track, String> {
         filename,
         source_track_id,
         waveform: Arc::from(waveform),
+        stream: None,
     })
 }
 
@@ -321,4 +325,37 @@ mod tests {
         assert_eq!(first.source_track_id, renamed.source_track_id);
         assert_ne!(first.source_track_id, changed.source_track_id);
     }
+}
+
+/// Opens a user-selected MP3 without retaining the complete decoded track.
+pub(crate) fn open_stream_track(path: &Path) -> Result<Track, String> {
+    let metadata = std::fs::metadata(path)
+        .map_err(|error| format!("Could not inspect the selected MP3: {error}"))?;
+    let mut identity = Sha256::new();
+    identity.update(b"SAYT local MP3 source identity v1\0");
+    identity.update(path.to_string_lossy().as_bytes());
+    identity.update(metadata.len().to_le_bytes());
+    if let Ok(modified) = metadata.modified().and_then(|time| {
+        time.duration_since(std::time::UNIX_EPOCH)
+            .map_err(std::io::Error::other)
+    }) {
+        identity.update(modified.as_nanos().to_le_bytes());
+    }
+    let mut source_track_id = String::from("local-mp3:");
+    for byte in identity.finalize() {
+        write!(&mut source_track_id, "{byte:02x}")
+            .expect("writing a hexadecimal digest into a String cannot fail");
+    }
+    let (stream, sample_rate, channels) = StreamSource::open(path)?;
+    Ok(Track {
+        frames: Arc::from([]),
+        sample_rate,
+        channels,
+        duration_seconds: 0.0,
+        filename: path.file_name().and_then(|name| name.to_str())
+            .unwrap_or("Selected MP3 file").to_string(),
+        source_track_id,
+        waveform: Arc::from([]),
+        stream: Some(stream),
+    })
 }

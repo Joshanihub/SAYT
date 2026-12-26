@@ -1284,7 +1284,7 @@ async fn pick_track(app: tauri::AppHandle, deck: usize) -> Result<MixerSnapshot,
     let (selection_sender, selection_receiver) = futures_channel::oneshot::channel();
     app.dialog()
         .file()
-        .add_filter("WAV audio", &["wav"])
+        .add_filter("Local audio", &["wav", "mp3"])
         .pick_file(move |selection| {
             let _ = selection_sender.send(selection);
         });
@@ -1296,7 +1296,7 @@ async fn pick_track(app: tauri::AppHandle, deck: usize) -> Result<MixerSnapshot,
     };
     let path = file
         .as_path()
-        .ok_or_else(|| "The selected WAV file does not have a local filesystem path".to_string())?;
+        .ok_or_else(|| "The selected audio file does not have a local filesystem path".to_string())?;
     app.state::<AudioService>().load_track(deck, path)
 }
 

@@ -81,8 +81,10 @@ type DeckSnapshot = {
   manual_bpm: number | null;
   loop_roll_active: boolean;
   pitch_percent?: number;
+  stream_state?: "buffering" | "ready" | "rebuffering" | "ended" | "failed" | "cancelled" | null;
+  stream_error?: string | null;
   capabilities?: {
-    source_kind: "local_pcm_wav";
+    source_kind: "local_pcm_wav" | "local_mp3";
     can_play: boolean;
     can_seek: boolean;
     can_jog: boolean;
@@ -186,7 +188,7 @@ export function Waveform({
   if (!deck.loaded) {
     return (
       <div className="waveform empty-waveform" aria-label="No audio loaded">
-        <span>No WAV loaded</span>
+        <span>No audio loaded</span>
       </div>
     );
   }
@@ -201,7 +203,7 @@ export function Waveform({
     <div
       className={`waveform deck-waveform deck-waveform-${deckName.toLowerCase()}`}
       role="img"
-      aria-label={`Deck ${deckName} waveform from loaded WAV audio`}
+      aria-label={`Deck ${deckName} waveform`}
     >
       {deck.waveform.length === 0 ? (
         <span className="waveform-empty-label">Waveform unavailable</span>
@@ -676,6 +678,10 @@ export function HotCueControls({
     });
   };
 
+  if (deck.capabilities?.can_cue === false && deck.capabilities?.can_loop === false) {
+    return <p className="hot-cue-track-state">Performance pads are unavailable for this source.</p>;
+  }
+
   return (
     <section
       className="hot-cue-section"
@@ -1073,11 +1079,13 @@ export function DeckPanel({
           <span className={`deck-badge ${color}`}>DECK {label}</span>
           <div>
             <h2 id={`deck-${label}-heading`} title={deck.filename || undefined}>
-              {deck.filename || "Waiting for a WAV"}
+              {deck.filename || "Waiting for audio"}
             </h2>
             <p>
               {deck.loaded
-                ? "Local audio · PCM WAV"
+                ? deck.capabilities?.source_kind === "local_mp3"
+                  ? "Local audio · MP3 stream"
+                  : "Local audio · PCM WAV"
                 : "Load a local file from the crate below"}
             </p>
             <p className="deck-keyboard-hint">
@@ -1090,22 +1098,35 @@ export function DeckPanel({
         </div>
         <span className={`deck-state ${deck.playing ? "is-playing" : ""}`}>
           <span aria-hidden="true" />
-          {deck.playing ? "Playing" : deck.loaded ? "Ready" : "Empty"}
+          {deck.stream_state === "failed"
+            ? "Stream failed"
+            : deck.stream_state === "cancelled"
+              ? "Stopped"
+              : deck.stream_state === "ended"
+                ? "Ended"
+                : deck.playing && deck.stream_state === "rebuffering"
+                  ? "Rebuffering"
+                  : deck.playing && deck.stream_state === "buffering"
+                    ? "Buffering"
+                    : deck.playing ? "Playing" : deck.loaded ? "Ready" : "Empty"}
         </span>
       </header>
 
+      {deck.stream_error && <p role="alert">{deck.stream_error}</p>}
       <div className="waveform-frame">
         <div className="waveform-ruler" aria-hidden="true">
           <span>00:00</span>
-          <span>{formatTime(deck.duration_seconds / 2)}</span>
-          <span>{formatTime(deck.duration_seconds)}</span>
+          <span>{deck.capabilities?.duration_known === false ? "—" : formatTime(deck.duration_seconds / 2)}</span>
+          <span>{deck.capabilities?.duration_known === false ? "—" : formatTime(deck.duration_seconds)}</span>
         </div>
         <Waveform deck={deck} deckIndex={deckIndex} />
       </div>
 
       <div className="deck-meta" aria-label={`Deck ${label} audio details`}>
         <span>
-          {deck.loaded ? formatTime(deck.duration_seconds) : "—:—"} duration
+          {deck.loaded && deck.capabilities?.duration_known !== false
+            ? formatTime(deck.duration_seconds)
+            : "—:—"} duration
         </span>
         <span>
           {deck.sample_rate
@@ -1147,7 +1168,7 @@ export function DeckPanel({
           aria-label={`Deck ${label} playback position`}
         >
           {formatTime(deck.position_seconds)} <span>/</span>{" "}
-          {formatTime(deck.duration_seconds)}
+          {deck.capabilities?.duration_known === false ? "—:—" : formatTime(deck.duration_seconds)}
         </output>
       </div>
 
@@ -1159,7 +1180,7 @@ export function DeckPanel({
           min="0"
           max={deck.duration_seconds || 1}
           step="0.01"
-          value={deck.position_seconds}
+          value={deck.capabilities?.can_seek === false ? 0 : deck.position_seconds}
           disabled={
             !deck.loaded || loading || deck.capabilities?.can_seek === false
           }
@@ -1399,12 +1420,12 @@ export function QuickCrateBrowser({
               </span>
               <div className="crate-track">
                 <strong title={deck.filename || undefined}>
-                  {deck.filename || "No WAV selected"}
+                  {deck.filename || "No audio selected"}
                 </strong>
                 <span>
                   {deck.loaded
-                    ? `${formatTime(deck.duration_seconds)} · ${deck.sample_rate / 1000} kHz · ${deck.channels} ch`
-                    : "Choose a local PCM WAV file"}
+                    ? `${deck.capabilities?.duration_known === false ? "Duration unknown" : formatTime(deck.duration_seconds)} · ${deck.sample_rate / 1000} kHz · ${deck.channels} ch`
+                    : "Choose a local WAV or MP3 file"}
                 </span>
               </div>
               <button
@@ -1416,8 +1437,8 @@ export function QuickCrateBrowser({
                 {loadingDeck === index
                   ? "Opening…"
                   : deck.loaded
-                    ? "Replace WAV"
-                    : "Load WAV"}
+                    ? "Replace audio"
+                    : "Load audio"}
               </button>
             </article>
           );
@@ -1775,8 +1796,8 @@ function GlobalPlayer({
             min="0"
             max={deck.duration_seconds || 1}
             step="0.01"
-            value={deck.position_seconds}
-            disabled={unavailable}
+            value={deck.capabilities?.can_seek === false ? 0 : deck.position_seconds}
+            disabled={unavailable || deck.capabilities?.can_seek === false}
             onChange={(event) =>
               onCommand({
                 id: "deck.seekTo",
@@ -1784,7 +1805,7 @@ function GlobalPlayer({
               })
             }
           />
-          <span>{formatTime(deck.duration_seconds)}</span>
+          <span>{deck.capabilities?.duration_known === false ? "—:—" : formatTime(deck.duration_seconds)}</span>
         </div>
       </div>
       <label className="global-player-volume">
@@ -1987,7 +2008,7 @@ export function AppShell({
               ? "Engine snapshot connected"
               : "Waiting for audio engine"}
           </span>
-          <span>Local files · Persistent catalog · PCM WAV deck decoder</span>
+          <span>Local files · Persistent catalog · WAV and MP3 decks</span>
           <button
             className="shortcut-help-button"
             type="button"
@@ -2309,6 +2330,10 @@ export function App() {
           setError(
             `Load a WAV into Deck ${command.payload.deck === 0 ? "A" : "B"} before seeking.`,
           );
+          return;
+        }
+        if (deck.capabilities?.can_seek === false) {
+          setError("Seeking is unavailable for this source.");
           return;
         }
         const position = Math.max(
