@@ -84,8 +84,8 @@ The 10,000-row test verifies search paging against catalog rows; it is not evide
 
 **Status:** PROPOSED acceptance contract; local export import is implemented in this branch and provider-connected sync remains open<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-24<br>
-**Version:** 0.1
+**Date:** 2026-12-26<br>
+**Version:** 0.2
 
 This M4 slice imports user-selected local exports into a durable source snapshot. It does not log in to streaming accounts, poll provider APIs, write to external playlists, or grant remote playback. Account connection, provider permissions and remote synchronization require separate accepted designs and provider capability checks. Stream resolution is distinct from import: this slice resolves only to indexed local tracks that the engine can actually load, and keeps other entries visible as unavailable.
 
@@ -103,6 +103,8 @@ This M4 slice imports user-selected local exports into a durable source snapshot
 | Refresh and local organization       | Catalog tests for source reorder, user reorder, added items, notes, hidden items, changed source metadata and removed playlists | Reimport changed exports in the packaged app and restart to confirm durable state                    |
 | Track resolution and deck capability | Unique/ambiguous/local matching, stale manual match invalidation and unsupported-format states                                  | Load an actually matched local PCM WAV into each deck; no stream playback claim                      |
 | Account and online resolution        | Not implemented                                                                                                                 | Separate provider authorization, permission, service availability and source-specific playback gates |
+
+**Recorded runtime evidence, 2026-12-26:** one generated rekordbox export was imported into the private Windows package, matched by local file location, loaded to Deck A while stopped, reimported without duplication, and confirmed present after normal app relaunch. This does not complete the representative-export, each-deck, account, provider, hardware, or acceptance gates in the table.
 
 ## Screen 04 — Local BPM analysis first slice
 

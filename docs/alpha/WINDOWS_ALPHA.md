@@ -26,6 +26,10 @@ For a no-playback software walkthrough, load the two sample WAV files and confir
 - A Stitch-informed DJ surface and a Studio workspace shell connected to the existing two-deck master controls.
 - Local export-only Bridge imports for rekordbox XML, Traktor NML, Apple Music/iTunes XML, Spotify account-export JSON, and Google Takeout YouTube Music CSV. Entries may match the local catalog and load into a deck only when the matched local file is supported. Bridge does not connect to streaming accounts or play streams.
 
+### Importing a local playlist export
+
+Open **Library → Bridge**, choose the button matching the export format, and select the export file in the native picker. SAYT keeps the source snapshot and local playlist organization separately; importing again refreshes the same source snapshot and does not edit the external export. Matched local files show their match state and can be loaded to either deck. Unresolved entries remain visible. This alpha does not provide provider login, account permissions, remote synchronization, or streaming playback.
+
 The list describes code present in the app. See `BUILD-INFO.json` for the exact source and executable identity; see the delivery report for which Windows runtime paths were actually exercised.
 
 ## Not available or not accepted
@@ -46,6 +50,10 @@ The list describes code present in the app. See `BUILD-INFO.json` for the exact 
 ## Build identity and verification
 
 `BUILD-INFO.json` identifies the Git head, deterministic application-source-tree SHA-256, built-frontend tree SHA-256, dirty source inputs, toolchain, executable SHA-256, generated fixture manifest SHA-256, and package creation time. The adjacent `.sha256` file hashes the ZIP archive itself. Verify both before relying on an artifact copied between devices.
+
+## Current Bridge branch candidate — 2026-12-26
+
+The private portable package built from clean Bridge implementation commit `8d8617b496abff225e52d670574c1bb915216aa4` is at `C:\Dev\SAYT\target\bridge-packages\SAYT-Windows-Alpha-0.1.0-8d8617b496ab` with archive `C:\Dev\SAYT\target\bridge-packages\SAYT-Windows-Alpha-0.1.0-8d8617b496ab.zip`. The archive SHA-256 is `176b3154d7e71308e6b75f2bd193e90a50cf48c61fe9c94c1c85609d360726be`; the executable SHA-256 is `fa5f1f0d9805291393ed883006e25cddcb6d06abedd1d8b991c63317ceab2dd2`. This is a private branch candidate, separate from Package 0, earlier private alpha artifacts, and current `main`; it is portable-use only, not an installer or public release. Runtime results and limitations are recorded in [`VERIFICATION_EVIDENCE.md`](../VERIFICATION_EVIDENCE.md).
 
 The sample WAVs are generated deterministically from the repository's AudioValidation tool and checked against their manifest. Their presence does not claim that SAYT emitted sound on physical hardware.
 
