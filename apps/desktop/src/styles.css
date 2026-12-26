@@ -9,8 +9,8 @@
   font-family: var(--font-body);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  color: #f5f6f2;
-  background: #08090b;
+  color: var(--text);
+  background: var(--canvas);
   --canvas: #08090b;
   --surface: #111318;
   --surface-2: #191d23;

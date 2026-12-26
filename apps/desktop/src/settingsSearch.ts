@@ -15,6 +15,22 @@ export const SETTINGS_CATEGORIES = [
     ],
   },
   {
+    id: "appearance",
+    label: "Appearance & motion",
+    description: "Choose a color theme, accent and motion preference.",
+    keywords: [
+      "theme",
+      "color",
+      "colour",
+      "accent",
+      "appearance",
+      "contrast",
+      "motion",
+      "animation",
+      "accessibility",
+    ],
+  },
+  {
     id: "keyboard",
     label: "Keyboard shortcuts",
     description: "Review and edit the keyboard commands available in SAYT.",

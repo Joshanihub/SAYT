@@ -2,6 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { GlobalSearch, type GlobalSearchTrack } from "./GlobalSearch";
 import { HomeWorkspace } from "./HomeWorkspace";
 import { ConnectWorkspace } from "./ConnectWorkspace";
+import {
+  AppearanceSettings,
+  useAppearance,
+  type AppearanceState,
+} from "./AppearanceSettings";
 import { readSetupStatus, saveSetupStatus, SetupGuide } from "./SetupGuide";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MaterialIcon } from "./MaterialIcon";
@@ -1450,10 +1455,12 @@ export function SettingsWorkspace({
   children,
   onShortcuts,
   onSetup,
+  appearance,
 }: {
   children: ReactNode;
   onShortcuts: () => void;
   onSetup?: () => void;
+  appearance?: AppearanceState;
 }) {
   const [query, setQuery] = useState("");
   const [selectedCategoryId, setSelectedCategoryId] =
@@ -1511,6 +1518,9 @@ export function SettingsWorkspace({
 
       {selectedCategory?.id === "audio" && (
         <div className="settings-category-panel">{children}</div>
+      )}
+      {selectedCategory?.id === "appearance" && appearance && (
+        <AppearanceSettings state={appearance} />
       )}
       {selectedCategory?.id === "keyboard" && (
         <section className="settings-category-panel settings-keyboard-panel">
@@ -1864,6 +1874,7 @@ export function AppShell({
 }
 
 export function App() {
+  const appearance = useAppearance();
   const playerQueue = usePlayerQueue();
   const studioArrangement = useStudioArrangement();
   const [libraryDestination, setLibraryDestination] = useState<{
@@ -2653,6 +2664,7 @@ export function App() {
           {page === "settings" && (
             <SettingsWorkspace
               onSetup={() => setSetupOpen(true)}
+              appearance={appearance}
               onShortcuts={() =>
                 dispatchCommand({ id: "shortcuts.open", payload: {} })
               }
