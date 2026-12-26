@@ -21,6 +21,11 @@ const REPLY_QUEUE_CAPACITY: usize = 1;
 
 type EngineReply<T> = SyncSender<Result<T, String>>;
 
+pub enum PreparedPosition {
+    Cue(f64),
+    Loop { start: f64, end: f64 },
+}
+
 enum ServiceCommand {
     ListDevices(EngineReply<Vec<DeviceInfo>>),
     SelectDevice(Option<String>, EngineReply<MixerSnapshot>),
@@ -37,6 +42,7 @@ enum ServiceCommand {
     ),
     SetMixer(Option<f32>, Option<f32>, EngineReply<MixerSnapshot>),
     LoadTrack(usize, std::path::PathBuf, EngineReply<MixerSnapshot>),
+    LoadPreparedTrack(usize, PathBuf, PreparedPosition, EngineReply<MixerSnapshot>),
     SetHotCue(usize, usize, String, EngineReply<MixerSnapshot>),
     TriggerHotCue(usize, usize, String, EngineReply<MixerSnapshot>),
     ClearHotCue(usize, usize, String, EngineReply<MixerSnapshot>),
@@ -142,6 +148,16 @@ impl AudioService {
     pub fn load_track(&self, deck: usize, path: &Path) -> Result<MixerSnapshot, String> {
         let path = path.to_path_buf();
         self.request(|reply| ServiceCommand::LoadTrack(deck, path, reply))
+    }
+
+    pub fn load_prepared_track(
+        &self,
+        deck: usize,
+        path: &Path,
+        position: PreparedPosition,
+    ) -> Result<MixerSnapshot, String> {
+        let path = path.to_path_buf();
+        self.request(|reply| ServiceCommand::LoadPreparedTrack(deck, path, position, reply))
     }
 
     pub fn set_hot_cue(
@@ -344,6 +360,12 @@ fn run_engine_actor(
                     load_track_with_cues(&mut engine, &hot_cue_store, deck, &path),
                 );
             }
+            ServiceCommand::LoadPreparedTrack(deck, path, position, reply) => {
+                reply_with(
+                    reply,
+                    load_track_at_marker(&mut engine, &hot_cue_store, deck, &path, position),
+                );
+            }
             ServiceCommand::SetHotCue(deck, slot, source_track_id, reply) => {
                 reply_with(
                     reply,
@@ -500,6 +522,35 @@ fn load_track_with_cues(
         }
     }
     Ok(engine.snapshot())
+}
+
+fn load_track_at_marker(
+    engine: &mut Engine,
+    store: &HotCueStore,
+    deck: usize,
+    path: &Path,
+    position: PreparedPosition,
+) -> Result<MixerSnapshot, String> {
+    let loaded = load_track_with_cues(engine, store, deck, path)?;
+    let loaded_deck = deck_snapshot(&loaded, deck)?;
+    let source_id = loaded_deck
+        .source_track_id
+        .as_deref()
+        .ok_or_else(|| "The loaded track has no source identity.".to_string())?;
+    let duration = loaded_deck.duration_seconds;
+    match position {
+        PreparedPosition::Cue(seconds) => {
+            if !seconds.is_finite() || seconds < 0.0 || seconds > duration {
+                return Err("The saved cue is outside the loaded track.".to_string());
+            }
+            engine.seek(deck, seconds)
+        }
+        PreparedPosition::Loop { start, end } => {
+            sayt_engine::validate_manual_loop(start, end, duration)?;
+            engine.seek(deck, start)?;
+            engine.set_loop_region(deck, source_id, start, end)
+        }
+    }
 }
 
 fn mutate_hot_cues(

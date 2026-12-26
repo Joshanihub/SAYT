@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::audio_service::AudioService;
+use crate::audio_service::{AudioService, PreparedPosition};
 use sayt_engine::{DeviceInfo, HotCueColor, MixerSnapshot};
 use sayt_library::{
     BpmAnalysisProgress, BpmAnalysisStart, BridgeImportSummary, BridgeMatchCandidate,
@@ -991,6 +991,51 @@ fn load_library_track(
     load_catalog_track(&catalog, &audio, &track_id, deck)
 }
 
+#[tauri::command]
+fn load_prepared_marker(
+    library: tauri::State<'_, LibraryService>,
+    audio: tauri::State<'_, AudioService>,
+    track_id: String,
+    deck: usize,
+    marker_kind: String,
+    marker_id: i64,
+) -> Result<MixerSnapshot, String> {
+    let catalog = library.catalog()?;
+    let position = match marker_kind.as_str() {
+        "cue" => {
+            let cue = catalog
+                .preparation_cue_points(&track_id)?
+                .into_iter()
+                .find(|cue| cue.id == marker_id)
+                .ok_or_else(|| "This preparation cue is no longer available.".to_string())?;
+            PreparedPosition::Cue(cue.position_ms as f64 / 1_000.0)
+        }
+        "loop" => {
+            let region = catalog
+                .preparation_loop_regions(&track_id)?
+                .into_iter()
+                .find(|region| region.id == marker_id)
+                .ok_or_else(|| "This preparation loop is no longer available.".to_string())?;
+            if region.end_ms.saturating_sub(region.start_ms) < 50 {
+                return Err("A deck loop must be at least 50 ms long.".to_string());
+            }
+            PreparedPosition::Loop {
+                start: region.start_ms as f64 / 1_000.0,
+                end: region.end_ms as f64 / 1_000.0,
+            }
+        }
+        _ => return Err("Choose a preparation cue or loop.".to_string()),
+    };
+    let path = catalog.resolve_track_path(&track_id)?;
+    let bpm = catalog.playback_bpm(&track_id)?;
+    let snapshot = audio.load_prepared_track(deck, &path, position)?;
+    if let Some(bpm) = bpm {
+        audio.set_manual_bpm(deck, source_track_id_for_deck(&snapshot, deck)?, bpm)
+    } else {
+        Ok(snapshot)
+    }
+}
+
 fn load_catalog_track(
     catalog: &LibraryCatalog,
     audio: &AudioService,
@@ -1339,7 +1384,8 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             library_set_favorite,
             library_update_track_metadata,
             library_export_backup,
-            load_library_track
+            load_library_track,
+            load_prepared_marker
         ))
         .run(tauri::generate_context!())
     {

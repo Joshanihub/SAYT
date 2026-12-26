@@ -524,13 +524,29 @@ impl Engine {
         size_seconds: f64,
     ) -> Result<MixerSnapshot, String> {
         validate_deck(deck)?;
-        let (generation, duration_seconds) =
-            self.validate_manual_loop_track(deck, expected_source_track_id)?;
         if !size_seconds.is_finite() {
             return Err("Loop size must be a finite number of seconds".to_string());
         }
         let loop_in_seconds = self.current_position_seconds(deck)?;
         let loop_out_seconds = loop_in_seconds + size_seconds;
+        self.set_loop_region(
+            deck,
+            expected_source_track_id,
+            loop_in_seconds,
+            loop_out_seconds,
+        )
+    }
+
+    pub fn set_loop_region(
+        &mut self,
+        deck: usize,
+        expected_source_track_id: &str,
+        loop_in_seconds: f64,
+        loop_out_seconds: f64,
+    ) -> Result<MixerSnapshot, String> {
+        validate_deck(deck)?;
+        let (generation, duration_seconds) =
+            self.validate_manual_loop_track(deck, expected_source_track_id)?;
         validate_manual_loop(loop_in_seconds, loop_out_seconds, duration_seconds)?;
         self.enqueue(AudioCommand::SetManualLoop {
             deck,
@@ -541,7 +557,7 @@ impl Engine {
         let settings = &mut self.settings.decks[deck];
         settings.loop_in_seconds = Some(loop_in_seconds);
         settings.loop_out_seconds = Some(loop_out_seconds);
-        settings.loop_size_seconds = size_seconds;
+        settings.loop_size_seconds = loop_out_seconds - loop_in_seconds;
         settings.loop_active = true;
         settings.loop_release_pending = false;
         self.telemetry.loop_active[deck].store(true, Ordering::Release);

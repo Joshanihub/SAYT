@@ -1746,13 +1746,24 @@
 .library-preparation-marker-list li {
   display: grid;
   min-width: 0;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: 0.35rem;
   padding: 0.35rem 0.4rem;
   border: 1px solid #292d35;
   border-radius: 3px;
   background: #171a20;
+}
+
+.preparation-deck-actions {
+  display: flex;
+  gap: 0.2rem;
+}
+
+.preparation-deck-actions .library-button {
+  min-width: 25px;
+  padding-right: 0.35rem;
+  padding-left: 0.35rem;
 }
 
 .library-preparation-marker-list strong {

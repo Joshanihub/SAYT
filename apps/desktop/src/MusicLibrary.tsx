@@ -183,6 +183,13 @@ type MusicLibraryProps = {
     trackTitle: string,
   ) => Promise<boolean>;
   onQueueTrack?: (trackId: string, title: string) => void;
+  onLoadPreparedMarker?: (
+    trackId: string,
+    title: string,
+    kind: "cue" | "loop",
+    markerId: number,
+    deck: 0 | 1,
+  ) => Promise<boolean>;
   workspace?: "library" | "preparation";
 };
 
@@ -799,6 +806,7 @@ export function MusicLibrary({
   loadingTrack = null,
   onLoadTrack,
   onQueueTrack,
+  onLoadPreparedMarker,
   workspace = "library",
 }: MusicLibraryProps) {
   const [catalogQuery, dispatchCatalogQuery] = useReducer(
@@ -2308,6 +2316,26 @@ export function MusicLibrary({
     await setTrackFavorite(selectedTrack.id, !selectedTrack.favorite);
   };
 
+  const sendPreparationMarker = async (
+    kind: "cue" | "loop",
+    markerId: number,
+    deck: 0 | 1,
+  ) => {
+    if (!selectedTrack || !onLoadPreparedMarker) return;
+    const loaded = await onLoadPreparedMarker(
+      selectedTrack.id,
+      selectedTrack.title,
+      kind,
+      markerId,
+      deck,
+    );
+    if (loaded && selectedTrackIdRef.current === selectedTrack.id) {
+      setStatusMessage(
+        `Preparation ${kind} loaded to Deck ${deck === 0 ? "A" : "B"}.`,
+      );
+    }
+  };
+
   const saveMetadata = async () => {
     if (!selectedTrack) return;
     try {
@@ -3650,6 +3678,33 @@ export function MusicLibrary({
                                 <time>
                                   {formatPreparationTime(cuePoint.positionMs)}
                                 </time>
+                                {onLoadPreparedMarker && (
+                                  <div className="preparation-deck-actions">
+                                    {([0, 1] as const).map((deck) => (
+                                      <button
+                                        key={deck}
+                                        type="button"
+                                        className="library-button secondary compact"
+                                        aria-label={`Load cue ${cuePoint.name} to Deck ${deck === 0 ? "A" : "B"}`}
+                                        disabled={
+                                          !selectedTrack?.load_supported ||
+                                          selectedTrack.missing ||
+                                          loadingDeck !== null ||
+                                          preparationMarkersBusy
+                                        }
+                                        onClick={() =>
+                                          void sendPreparationMarker(
+                                            "cue",
+                                            cuePoint.id,
+                                            deck,
+                                          )
+                                        }
+                                      >
+                                        {deck === 0 ? "A" : "B"}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
                                 <button
                                   className="library-button secondary compact"
                                   type="button"
@@ -3766,6 +3821,33 @@ export function MusicLibrary({
                                   {" – "}
                                   {formatPreparationTime(loopRegion.endMs)}
                                 </time>
+                                {onLoadPreparedMarker && (
+                                  <div className="preparation-deck-actions">
+                                    {([0, 1] as const).map((deck) => (
+                                      <button
+                                        key={deck}
+                                        type="button"
+                                        className="library-button secondary compact"
+                                        aria-label={`Load loop ${loopRegion.name} to Deck ${deck === 0 ? "A" : "B"}`}
+                                        disabled={
+                                          !selectedTrack?.load_supported ||
+                                          selectedTrack.missing ||
+                                          loadingDeck !== null ||
+                                          preparationMarkersBusy
+                                        }
+                                        onClick={() =>
+                                          void sendPreparationMarker(
+                                            "loop",
+                                            loopRegion.id,
+                                            deck,
+                                          )
+                                        }
+                                      >
+                                        {deck === 0 ? "A" : "B"}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
                                 <button
                                   className="library-button secondary compact"
                                   type="button"

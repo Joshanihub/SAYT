@@ -2017,6 +2017,35 @@ export function App() {
     }
   };
 
+  const loadPreparedMarker = async (
+    trackId: string,
+    title: string,
+    kind: "cue" | "loop",
+    markerId: number,
+    deck: DeckId,
+  ) => {
+    setLoadingLibraryTrack({ trackId, title, deck });
+    setLoadingDeck(deck);
+    setError("");
+    try {
+      const snapshot = await invoke<MixerSnapshot>("load_prepared_marker", {
+        trackId,
+        deck,
+        markerKind: kind,
+        markerId,
+      });
+      setMixer(snapshot);
+      setFocusedDeck(deck);
+      return true;
+    } catch (cause) {
+      setError(getErrorMessage(cause));
+      return false;
+    } finally {
+      setLoadingLibraryTrack(null);
+      setLoadingDeck(null);
+    }
+  };
+
   const refreshDevices = async () => {
     setDeviceListStatus("loading");
     setError("");
@@ -2480,6 +2509,7 @@ export function App() {
                 loadLibraryTrack(trackId, deck, trackTitle)
               }
               onQueueTrack={playerQueue.add}
+              onLoadPreparedMarker={loadPreparedMarker}
             />
           )}
 
