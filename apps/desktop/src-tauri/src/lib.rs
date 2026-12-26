@@ -779,6 +779,22 @@ async fn bridge_import_youtube_music(
     bridge_pick_export(app, library.inner().clone(), "youtube music").await
 }
 
+#[tauri::command]
+async fn bridge_import_tidal_csv(
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+) -> Result<Option<BridgeImportSummary>, String> {
+    bridge_pick_export(app, library.inner().clone(), "tidal").await
+}
+
+#[tauri::command]
+async fn bridge_import_custom_csv(
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+) -> Result<Option<BridgeImportSummary>, String> {
+    bridge_pick_export(app, library.inner().clone(), "custom csv").await
+}
+
 async fn bridge_pick_export(
     app: tauri::AppHandle,
     library: LibraryService,
@@ -801,6 +817,16 @@ async fn bridge_pick_export(
         "youtube music" => (
             "Choose a Google Takeout Music CSV",
             "Google Takeout CSV",
+            "csv",
+        ),
+        "tidal" => (
+            "Choose a Tidal playlist in SAYT CSV format",
+            "Playlist CSV",
+            "csv",
+        ),
+        "custom csv" => (
+            "Choose a SAYT playlist interchange CSV",
+            "Playlist CSV",
             "csv",
         ),
         _ => (
@@ -835,6 +861,8 @@ async fn bridge_pick_export(
             "apple music" => catalog.import_apple_music(&path),
             "spotify" => catalog.import_spotify(&path),
             "youtube music" => catalog.import_youtube_music(&path),
+            "tidal" => catalog.import_tidal_csv(&path),
+            "custom csv" => catalog.import_interchange_csv(&path),
             _ => catalog.import_rekordbox(&path),
         }
     })
@@ -1447,6 +1475,8 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             bridge_import_apple_music,
             bridge_import_spotify,
             bridge_import_youtube_music,
+            bridge_import_tidal_csv,
+            bridge_import_custom_csv,
             bridge_playlists,
             bridge_playlist,
             bridge_rename_playlist,

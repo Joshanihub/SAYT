@@ -8,6 +8,8 @@ const IMPORT_OPTIONS = [
   { command: "bridge_import_apple_music", label: "Import Apple Music XML" },
   { command: "bridge_import_spotify", label: "Import Spotify JSON" },
   { command: "bridge_import_youtube_music", label: "Import YouTube Music CSV" },
+  { command: "bridge_import_tidal_csv", label: "Import Tidal CSV" },
+  { command: "bridge_import_custom_csv", label: "Import other providers CSV" },
 ] as const;
 
 type BridgePlaylist = {
@@ -589,6 +591,20 @@ export function BridgeWorkspace({
           ))}
         </div>
       </header>
+      <details className="bridge-note">
+        <summary>Tidal and other provider CSV format</summary>
+        <p>
+          Use a UTF-8 CSV with playlist_name and title columns. For other
+          providers, include provider. Optional columns are playlist_id,
+          track_id, artist, album and duration_ms. Rows retain their order.
+          Convert your export to this format before importing.
+        </p>
+        <pre>
+          {
+            "playlist_name,title,artist,album,duration_ms,playlist_id,track_id\nMy playlist,Track title,Artist,Album,180000,playlist-1,track-1"
+          }
+        </pre>
+      </details>
       {error && (
         <p className="bridge-error" role="alert">
           {error}

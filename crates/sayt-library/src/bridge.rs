@@ -17,6 +17,7 @@ use crate::{
 };
 
 mod apple;
+mod interchange;
 mod rekordbox;
 mod spotify;
 mod traktor;
@@ -732,6 +733,14 @@ impl LibraryCatalog {
 
     pub fn import_youtube_music(&self, path: &Path) -> Result<BridgeImportSummary, String> {
         self.import_playlist_export(path, "youtube music", youtube::parse)
+    }
+
+    pub fn import_tidal_csv(&self, path: &Path) -> Result<BridgeImportSummary, String> {
+        self.import_playlist_export(path, "tidal", interchange::parse_tidal)
+    }
+
+    pub fn import_interchange_csv(&self, path: &Path) -> Result<BridgeImportSummary, String> {
+        self.import_playlist_export(path, "custom csv", interchange::parse_custom)
     }
 
     fn import_playlist_export(

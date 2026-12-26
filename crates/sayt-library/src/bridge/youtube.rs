@@ -6,7 +6,7 @@ const MAX_ROWS: usize = 200_001;
 const MAX_COLUMNS: usize = 256;
 const MAX_FIELD_CHARS: usize = 4_096;
 
-fn csv_rows(csv: &str) -> Result<Vec<Vec<String>>, String> {
+pub(super) fn csv_rows(csv: &str) -> Result<Vec<Vec<String>>, String> {
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut field = String::new();
@@ -41,25 +41,23 @@ fn csv_rows(csv: &str) -> Result<Vec<Vec<String>>, String> {
                     rows.push(std::mem::take(&mut row));
                     closed_quote = false;
                 }
-                _ if closed_quote => {
-                    return Err("The YouTube Music CSV has an invalid quoted field.".into())
-                }
+                _ if closed_quote => return Err("The CSV has an invalid quoted field.".into()),
                 _ => field.push(ch),
             }
         }
         if field.len() > MAX_FIELD_CHARS * 4 || row.len() >= MAX_COLUMNS || rows.len() > MAX_ROWS {
-            return Err("The YouTube Music CSV exceeds the import limits.".into());
+            return Err("The CSV exceeds the import limits.".into());
         }
     }
     if quoted {
-        return Err("The YouTube Music CSV has an unfinished quoted field.".into());
+        return Err("The CSV has an unfinished quoted field.".into());
     }
     if !field.is_empty() || !row.is_empty() || closed_quote {
         row.push(field);
         rows.push(row);
     }
     if rows.len() > MAX_ROWS {
-        return Err("The YouTube Music CSV has too many rows.".into());
+        return Err("The CSV has too many rows.".into());
     }
     Ok(rows)
 }
