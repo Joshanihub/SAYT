@@ -3,7 +3,14 @@
 **Status:** ACTIVE<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-26<br>
-**Version:** 0.4.23
+**Version:** 0.4.24
+
+## 2026-12-26 — Stable identity for playlists without provider IDs
+
+- Same-name Rekordbox and ID-less Spotify playlists now use an order-independent source-track fingerprint within the provider's existing identity scope. A changed snapshot follows an earlier identity only when track-count overlap produces a unique mutual match. Repeated track IDs retain their multiplicity; ambiguous and zero-overlap replacements remain separate so local metadata cannot silently transfer.
+- Reconciliation reads only currently-present playlists and applies deterministic playlist-pair and shared-track comparison budgets across the entire import. Schema-v6-to-v7 migration coverage verifies Bridge tables are added while preparation markers remain intact.
+- Independent review found three P2 findings and one P3 bound issue; the current revision addresses zero-overlap state transfer, repeated-entry loss in legacy matching, stale-snapshot candidates, per-pair item scans, and per-scope budget resets. A second read-only pass found no remaining P0–P3 issues and did not run tests. Regressions cover same-name reorder/content-edit, repeated-track fingerprints, unrelated replacement, and v6 migration.
+- Executed on C: `cargo fmt --all --check`, `cargo test -p sayt-library --locked` (58 passed), and strict library Clippy (passed). Full-workspace checks, exact-head remote CI, a rebuilt package, and packaged runtime verification for this revision remain pending. The prior package/runtime record is historical and does not cover these code changes.
 
 ## 2026-12-26 — First local Bridge import and matching slice
 

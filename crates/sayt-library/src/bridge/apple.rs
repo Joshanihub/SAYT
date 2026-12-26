@@ -135,6 +135,7 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
                 .collect::<Vec<_>>();
             playlists.push(SourcePlaylist {
                 key,
+                legacy_key: None,
                 name,
                 items: items(&references, &tracks),
             });

@@ -121,6 +121,7 @@ pub(super) fn parse(csv: &str) -> Result<Vec<SourcePlaylist>, String> {
             "playlist"
         }
         .into(),
+        legacy_key: None,
         name: if title.is_some() {
             "YouTube Music library"
         } else {

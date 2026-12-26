@@ -1,6 +1,12 @@
 //! Local playlist imports and their independent SAYT organization.
 
-use std::{collections::HashMap, fmt::Write, fs::File, io::Read, path::Path};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    fmt::Write,
+    fs::File,
+    io::Read,
+    path::Path,
+};
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
@@ -18,9 +24,13 @@ const MAX_EXPORT_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_PAGE_SIZE: u32 = 200;
 const MAX_NOTE_CHARS: usize = 512;
 const MATCH_DURATION_TOLERANCE_MS: i64 = 1_500;
+const UNSTABLE_PLAYLIST_KEY_PREFIX: &str = "source-v1";
+const MAX_PLAYLIST_IDENTITY_COMPARISONS: usize = 100_000;
+const MAX_PLAYLIST_TRACK_OVERLAP_COMPARISONS: usize = 1_000_000;
 
 struct SourcePlaylist {
     key: String,
+    legacy_key: Option<String>,
     name: String,
     items: Vec<SourceTrack>,
 }
@@ -129,6 +139,290 @@ fn identity_hash(parts: &[&str]) -> String {
         write!(&mut hex, "{byte:02x}").expect("writing to a String cannot fail");
     }
     hex
+}
+
+fn source_playlist_content_hash(items: &[SourceTrack]) -> String {
+    let mut source_ids: Vec<&str> = items.iter().map(|item| item.source_id.as_str()).collect();
+    source_ids.sort_unstable();
+    identity_hash(&source_ids)
+}
+
+fn source_track_counts(items: &[SourceTrack]) -> HashMap<String, usize> {
+    let mut counts = HashMap::new();
+    for item in items {
+        *counts.entry(item.source_id.clone()).or_default() += 1;
+    }
+    counts
+}
+
+fn unstable_playlist_key(scope: &str, content_hash: &str, identical_occurrence: usize) -> String {
+    format!("{UNSTABLE_PLAYLIST_KEY_PREFIX}:{scope}:{content_hash}:{identical_occurrence}")
+}
+
+fn unstable_playlist_identity(key: &str) -> Option<(&str, &str, usize)> {
+    let mut parts = key.split(':');
+    if parts.next()? != UNSTABLE_PLAYLIST_KEY_PREFIX {
+        return None;
+    }
+    let scope = parts.next()?;
+    let content_hash = parts.next()?;
+    let identical_occurrence = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((scope, content_hash, identical_occurrence))
+}
+
+fn reconcile_unstable_playlist_keys(
+    transaction: &rusqlite::Transaction<'_>,
+    provider: &str,
+    file_identity: &str,
+    playlists: &mut [SourcePlaylist],
+) -> Result<(), String> {
+    let incoming_scopes: HashSet<String> = playlists
+        .iter()
+        .filter_map(|playlist| {
+            unstable_playlist_identity(&playlist.key).map(|(scope, _, _)| scope.to_owned())
+        })
+        .collect();
+    if incoming_scopes.is_empty() {
+        return Ok(());
+    }
+
+    struct ExistingPlaylist {
+        key: String,
+        name: String,
+        source_id_counts: HashMap<String, usize>,
+    }
+
+    let mut existing = HashMap::<String, ExistingPlaylist>::new();
+    let mut statement = transaction
+        .prepare(
+            "SELECT p.source_key, p.source_name, i.source_track_id
+             FROM bridge_playlists p
+             LEFT JOIN bridge_items i ON i.playlist_id = p.id
+                 AND i.origin = 'source' AND i.source_present = 1
+             WHERE p.provider = ?1 AND p.source_file_key = ?2 AND p.source_present = 1",
+        )
+        .map_err(|error| format!("Could not read imported playlist identities: {error}"))?;
+    let rows = statement
+        .query_map(params![provider, file_identity], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<String>>(2)?,
+            ))
+        })
+        .map_err(|error| format!("Could not read imported playlist identities: {error}"))?;
+    for row in rows {
+        let (key, name, source_id) =
+            row.map_err(|error| format!("Could not read imported playlist identities: {error}"))?;
+        let playlist = existing
+            .entry(key.clone())
+            .or_insert_with(|| ExistingPlaylist {
+                key,
+                name,
+                source_id_counts: HashMap::new(),
+            });
+        if let Some(source_id) = source_id {
+            *playlist.source_id_counts.entry(source_id).or_default() += 1;
+        }
+    }
+    drop(statement);
+
+    let mut incoming_by_scope = BTreeMap::<String, Vec<usize>>::new();
+    let mut incoming_legacy_keys = HashMap::<String, HashSet<String>>::new();
+    for (index, playlist) in playlists.iter().enumerate() {
+        if let Some((scope, _, _)) = unstable_playlist_identity(&playlist.key) {
+            incoming_by_scope
+                .entry(scope.to_owned())
+                .or_default()
+                .push(index);
+            if let Some(legacy_key) = &playlist.legacy_key {
+                incoming_legacy_keys
+                    .entry(scope.to_owned())
+                    .or_default()
+                    .insert(legacy_key.clone());
+            }
+        }
+    }
+
+    // A previous version stored duplicate identities by occurrence only. Include
+    // those prior aliases so removing a sibling does not hide a surviving list.
+    let mut legacy_alias_budget = MAX_PLAYLIST_IDENTITY_COMPARISONS;
+    for (scope, indices) in &incoming_by_scope {
+        let Some(first_index) = indices.first() else {
+            continue;
+        };
+        let name = &playlists[*first_index].name;
+        let old_named_count = existing.values().filter(|old| old.name == *name).count();
+        let possible_occurrences = old_named_count.saturating_add(indices.len());
+        if possible_occurrences > legacy_alias_budget {
+            continue;
+        }
+        for occurrence in 0..possible_occurrences {
+            let occurrence = occurrence.to_string();
+            let alias = match provider {
+                "rekordbox" => identity_hash(&[scope, &occurrence]),
+                "spotify" => identity_hash(&[name, &occurrence]),
+                _ => continue,
+            };
+            incoming_legacy_keys
+                .entry(scope.clone())
+                .or_default()
+                .insert(alias);
+        }
+        legacy_alias_budget -= possible_occurrences;
+    }
+
+    let mut remaining_playlist_pair_budget = MAX_PLAYLIST_IDENTITY_COMPARISONS;
+    let mut remaining_track_overlap_budget = MAX_PLAYLIST_TRACK_OVERLAP_COMPARISONS;
+    for (scope, incoming_indices) in incoming_by_scope {
+        let aliases = &incoming_legacy_keys[&scope];
+        let mut old_indices: Vec<String> = existing
+            .values()
+            .filter(|old| {
+                old.name == playlists[incoming_indices[0]].name
+                    && (unstable_playlist_identity(&old.key)
+                        .is_some_and(|(old_scope, _, _)| old_scope == scope)
+                        || aliases.contains(&old.key))
+            })
+            .map(|old| old.key.clone())
+            .collect();
+        old_indices.sort();
+        let mut unmatched_incoming = Vec::new();
+        let mut used_old = HashSet::new();
+
+        for index in incoming_indices {
+            if existing.contains_key(&playlists[index].key) {
+                used_old.insert(playlists[index].key.clone());
+            } else {
+                unmatched_incoming.push(index);
+            }
+        }
+
+        // Older alpha catalogs stored only the position-based key. Keep it when
+        // the source contents still identify exactly one former playlist.
+        let mut matched_legacy = Vec::new();
+        for index in &unmatched_incoming {
+            let Some(legacy_key) = playlists[*index].legacy_key.as_deref() else {
+                continue;
+            };
+            let Some(old) = existing.get(legacy_key) else {
+                continue;
+            };
+            let incoming_counts = source_track_counts(&playlists[*index].items);
+            if !used_old.contains(legacy_key)
+                && old.name == playlists[*index].name
+                && !incoming_counts.is_empty()
+                && old.source_id_counts == incoming_counts
+            {
+                matched_legacy.push((*index, legacy_key.to_owned()));
+            }
+        }
+        let matched_legacy_indices: HashSet<usize> =
+            matched_legacy.iter().map(|(index, _)| *index).collect();
+        for (index, old_key) in matched_legacy {
+            playlists[index].key = old_key.clone();
+            used_old.insert(old_key);
+        }
+        unmatched_incoming.retain(|index| !matched_legacy_indices.contains(index));
+
+        let remaining_incoming: Vec<usize> = unmatched_incoming
+            .into_iter()
+            .filter(|index| !used_old.contains(&playlists[*index].key))
+            .collect();
+        let remaining_old: Vec<&ExistingPlaylist> = old_indices
+            .iter()
+            .filter_map(|key| existing.get(key))
+            .filter(|old| !used_old.contains(&old.key))
+            .collect();
+        let playlist_pair_count = remaining_incoming.len().saturating_mul(remaining_old.len());
+        if playlist_pair_count > remaining_playlist_pair_budget {
+            continue;
+        }
+        remaining_playlist_pair_budget -= playlist_pair_count;
+
+        let mut old_track_owners = HashMap::<String, Vec<(usize, usize)>>::new();
+        for (old_index, old) in remaining_old.iter().enumerate() {
+            for (source_id, count) in &old.source_id_counts {
+                old_track_owners
+                    .entry(source_id.clone())
+                    .or_default()
+                    .push((old_index, *count));
+            }
+        }
+        let mut incoming_best = HashMap::<usize, (String, usize, bool)>::new();
+        let mut old_best = HashMap::<String, (usize, usize, bool)>::new();
+        let mut pair_overlaps = HashMap::<(usize, String), usize>::new();
+        let mut comparison_limit_exceeded = false;
+        'incoming: for incoming_index in &remaining_incoming {
+            let incoming_counts = source_track_counts(&playlists[*incoming_index].items);
+            for (source_id, incoming_count) in incoming_counts {
+                let Some(owners) = old_track_owners.get(&source_id) else {
+                    continue;
+                };
+                for (old_index, old_count) in owners {
+                    if remaining_track_overlap_budget == 0 {
+                        comparison_limit_exceeded = true;
+                        break 'incoming;
+                    }
+                    remaining_track_overlap_budget -= 1;
+                    let overlap = incoming_count.min(*old_count);
+                    let old_key = remaining_old[*old_index].key.clone();
+                    *pair_overlaps.entry((*incoming_index, old_key)).or_default() += overlap;
+                }
+            }
+        }
+        if comparison_limit_exceeded {
+            continue;
+        }
+        for ((incoming_index, old_key), overlap) in pair_overlaps {
+            update_unique_best(&mut incoming_best, incoming_index, old_key.clone(), overlap);
+            update_unique_best(&mut old_best, old_key, incoming_index, overlap);
+        }
+        for (incoming_index, (old_index, overlap, incoming_tied)) in incoming_best {
+            if incoming_tied {
+                continue;
+            }
+            let Some(old) = remaining_old.iter().find(|old| old.key == old_index) else {
+                continue;
+            };
+            let Some((old_incoming, old_overlap, old_tied)) = old_best.get(&old.key) else {
+                continue;
+            };
+            if *old_tied || *old_incoming != incoming_index || *old_overlap != overlap {
+                continue;
+            }
+            playlists[incoming_index].key = old.key.clone();
+            used_old.insert(old.key.clone());
+        }
+    }
+    Ok(())
+}
+
+fn update_unique_best<K: Eq + std::hash::Hash + Clone, V: Eq + Clone>(
+    best: &mut HashMap<K, (V, usize, bool)>,
+    key: K,
+    candidate: V,
+    score: usize,
+) {
+    use std::collections::hash_map::Entry;
+    match best.entry(key) {
+        Entry::Vacant(entry) => {
+            entry.insert((candidate, score, false));
+        }
+        Entry::Occupied(mut entry) => {
+            let (current_candidate, current_score, tied) = entry.get_mut();
+            if score > *current_score {
+                *current_candidate = candidate;
+                *current_score = score;
+                *tied = false;
+            } else if score == *current_score {
+                *tied = true;
+            }
+        }
+    }
 }
 
 fn normalized_name(value: &str) -> String {
@@ -379,6 +673,7 @@ impl LibraryCatalog {
         } else {
             HashMap::new()
         };
+        reconcile_unstable_playlist_keys(&transaction, provider, &file_identity, &mut playlists)?;
         transaction.execute(
             "UPDATE bridge_playlists SET source_present = 0 WHERE provider = ?1 AND source_file_key = ?2",
             params![provider, file_identity],

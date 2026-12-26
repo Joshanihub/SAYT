@@ -2898,6 +2898,7 @@ impl ScanCancellation {
 mod tests {
     use super::*;
     use std::{
+        collections::HashMap,
         fs,
         io::Write,
         sync::atomic::{AtomicU64, Ordering},
@@ -3249,6 +3250,118 @@ mod tests {
             ["Two", "One", "Three"]
         );
         assert!(!items[2].source_present);
+    }
+
+    #[test]
+    fn same_name_rekordbox_playlists_keep_local_state_after_reorder_and_content_edit() {
+        let fixture = FixtureDirectory::new();
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        let export = fixture.path().join("rekordbox.xml");
+        let xml = |first: &str, second: &str| {
+            format!(
+                r#"<DJ_PLAYLISTS><COLLECTION>
+                  <TRACK TrackID="1" Name="One"/><TRACK TrackID="2" Name="Two"/>
+                  <TRACK TrackID="3" Name="Three"/>
+                </COLLECTION><PLAYLISTS><NODE Type="0" Name="ROOT">
+                  <NODE Type="0" Name="Folder">
+                    <NODE Type="1" Name="Set">{first}</NODE>
+                    <NODE Type="1" Name="Set">{second}</NODE>
+                  </NODE>
+                </NODE></PLAYLISTS></DJ_PLAYLISTS>"#
+            )
+        };
+        fs::write(&export, xml(r#"<TRACK Key="1"/>"#, r#"<TRACK Key="2"/>"#)).unwrap();
+        catalog.import_rekordbox(&export).unwrap();
+        let initial = catalog.bridge_playlists().unwrap();
+        assert_eq!(initial.len(), 2);
+        let mut playlist_ids = HashMap::new();
+        for playlist in initial {
+            let detail = catalog.bridge_playlist(&playlist.id, 0, 10).unwrap();
+            let track_id = detail.items[0].source_track_id.clone().unwrap();
+            let local_name = format!("Local {track_id}");
+            catalog
+                .rename_bridge_playlist(&playlist.id, &local_name)
+                .unwrap();
+            catalog
+                .update_bridge_item(
+                    &playlist.id,
+                    &detail.items[0].key,
+                    false,
+                    &format!("Note for {track_id}"),
+                )
+                .unwrap();
+            playlist_ids.insert(track_id, playlist.id);
+        }
+
+        fs::write(
+            &export,
+            xml(r#"<TRACK Key="2"/>"#, r#"<TRACK Key="1"/><TRACK Key="3"/>"#),
+        )
+        .unwrap();
+        let refreshed = catalog.import_rekordbox(&export).unwrap();
+        assert_eq!((refreshed.playlists, refreshed.entries), (2, 3));
+        let current = catalog.bridge_playlists().unwrap();
+        assert_eq!(current.len(), 2);
+        for (track_id, expected_note) in [("1", "Note for 1"), ("2", "Note for 2")] {
+            let id = &playlist_ids[track_id];
+            let playlist = current.iter().find(|playlist| &playlist.id == id).unwrap();
+            assert_eq!(playlist.name, format!("Local {track_id}"));
+            assert!(playlist.source_present);
+            let detail = catalog.bridge_playlist(id, 0, 10).unwrap();
+            assert!(detail.items.iter().any(|item| {
+                item.source_track_id.as_deref() == Some(track_id) && item.note == expected_note
+            }));
+        }
+    }
+
+    #[test]
+    fn unrelated_replacement_playlist_does_not_inherit_old_local_state() {
+        let fixture = FixtureDirectory::new();
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        let export = fixture.path().join("rekordbox.xml");
+        let xml = |track_id: &str| {
+            format!(
+                r#"<DJ_PLAYLISTS><COLLECTION>
+                  <TRACK TrackID="1" Name="One"/><TRACK TrackID="2" Name="Two"/>
+                </COLLECTION><PLAYLISTS><NODE Type="0" Name="ROOT">
+                  <NODE Type="1" Name="Set"><TRACK Key="{track_id}"/></NODE>
+                </NODE></PLAYLISTS></DJ_PLAYLISTS>"#
+            )
+        };
+        fs::write(&export, xml("1")).unwrap();
+        catalog.import_rekordbox(&export).unwrap();
+        let original = catalog.bridge_playlists().unwrap().remove(0);
+        let original_item = catalog.bridge_playlist(&original.id, 0, 10).unwrap().items[0].clone();
+        catalog
+            .rename_bridge_playlist(&original.id, "My saved set")
+            .unwrap();
+        catalog
+            .update_bridge_item(&original.id, &original_item.key, true, "Keep on old item")
+            .unwrap();
+
+        fs::write(&export, xml("2")).unwrap();
+        catalog.import_rekordbox(&export).unwrap();
+        let playlists = catalog.bridge_playlists().unwrap();
+        assert_eq!(playlists.len(), 2);
+        let old = playlists
+            .iter()
+            .find(|playlist| playlist.id == original.id)
+            .unwrap();
+        assert!(!old.source_present);
+        assert_eq!(old.name, "My saved set");
+        let replacement = playlists
+            .iter()
+            .find(|playlist| playlist.source_present)
+            .unwrap();
+        assert_ne!(replacement.id, original.id);
+        assert_eq!(replacement.name, "Set");
+        let replacement_item = catalog
+            .bridge_playlist(&replacement.id, 0, 10)
+            .unwrap()
+            .items[0]
+            .clone();
+        assert!(!replacement_item.hidden);
+        assert!(replacement_item.note.is_empty());
     }
 
     #[test]
@@ -4105,6 +4218,69 @@ mod tests {
                 .unwrap(),
             SCHEMA_VERSION
         );
+    }
+
+    #[test]
+    fn schema_v6_migration_adds_bridge_tables_and_preserves_preparation_markers() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_pcm_wav(&root.join("Existing.wav"), 2_000);
+        let data = fixture.path().join("app-data");
+        let catalog = LibraryCatalog::open(&data).unwrap();
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let track_id = catalog
+            .list_tracks(&query_all())
+            .unwrap()
+            .items
+            .remove(0)
+            .id;
+        let cue = catalog
+            .add_preparation_cue_point(&track_id, "Intro", 10)
+            .unwrap();
+        let loop_region = catalog
+            .add_preparation_loop_region(&track_id, "Break", 20, 50)
+            .unwrap();
+        drop(catalog);
+
+        let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
+        database
+            .execute_batch(
+                "DROP TABLE bridge_items;
+                 DROP TABLE bridge_playlists;
+                 PRAGMA user_version = 6;",
+            )
+            .unwrap();
+        drop(database);
+
+        let migrated = LibraryCatalog::open(&data).unwrap();
+        assert_eq!(
+            migrated.preparation_cue_points(&track_id).unwrap(),
+            vec![cue]
+        );
+        assert_eq!(
+            migrated.preparation_loop_regions(&track_id).unwrap(),
+            vec![loop_region]
+        );
+        let connection = migrated.connection().unwrap();
+        assert_eq!(
+            connection
+                .pragma_query_value(None, "user_version", |row| row.get::<_, i32>(0))
+                .unwrap(),
+            SCHEMA_VERSION
+        );
+        for table in ["bridge_playlists", "bridge_items"] {
+            let migrated_table: String = connection
+                .query_row(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [table],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(migrated_table, table);
+        }
     }
 
     #[test]

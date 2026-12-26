@@ -225,6 +225,7 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
                 .collect();
             SourcePlaylist {
                 key: playlist.uuid.expect("playlist identity assigned"),
+                legacy_key: None,
                 name: playlist.name,
                 items,
             }

@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use quick_xml::{events::BytesStart, events::Event, Reader, XmlVersion};
 
-use super::{identity_hash, SourcePlaylist, SourceTrack};
+use super::{
+    identity_hash, source_playlist_content_hash, unstable_playlist_key, SourcePlaylist, SourceTrack,
+};
 
 const MAX_TRACKS: usize = 100_000;
 const MAX_PLAYLISTS: usize = 5_000;
@@ -71,7 +73,7 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
     let mut nodes: Vec<PlaylistNode> = Vec::new();
     let mut tracks = HashMap::<String, CollectionTrack>::new();
     let mut locations = HashMap::<String, String>::new();
-    let mut playlists: Vec<(String, String, bool, Vec<String>)> = Vec::new();
+    let mut playlists: Vec<(String, String, String, bool, Vec<String>)> = Vec::new();
     let mut playlist_keys = HashMap::<String, u32>::new();
     let mut entry_count = 0usize;
     let mut saw_root = false;
@@ -170,9 +172,15 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
                 path_parts.push(&node.name);
                 let path_identity = identity_hash(&path_parts);
                 let occurrence = playlist_keys.entry(path_identity.clone()).or_default();
-                let key = identity_hash(&[&path_identity, &occurrence.to_string()]);
+                let legacy_key = identity_hash(&[&path_identity, &occurrence.to_string()]);
                 *occurrence += 1;
-                playlists.push((key, node.name, node.location_keys, node.keys));
+                playlists.push((
+                    path_identity,
+                    legacy_key,
+                    node.name,
+                    node.location_keys,
+                    node.keys,
+                ));
                 if playlists.len() > MAX_PLAYLISTS {
                     return Err("The rekordbox export contains too many playlists.".into());
                 }
@@ -186,9 +194,10 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
         return Err("No playlists were found in this rekordbox export.".into());
     }
 
+    let mut identical_occurrences = HashMap::<(String, String), usize>::new();
     playlists
         .into_iter()
-        .map(|(key, name, location_keys, keys)| {
+        .map(|(scope, legacy_key, name, location_keys, keys)| {
             let mut occurrences = HashMap::<String, usize>::new();
             let mut items = Vec::with_capacity(keys.len());
             for reference in keys {
@@ -220,7 +229,18 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
                         .or_else(|| location_keys.then_some(reference)),
                 });
             }
-            Ok(SourcePlaylist { key, name, items })
+            let content_hash = source_playlist_content_hash(&items);
+            let occurrence = identical_occurrences
+                .entry((scope.clone(), content_hash.clone()))
+                .or_default();
+            let key = unstable_playlist_key(&scope, &content_hash, *occurrence);
+            *occurrence += 1;
+            Ok(SourcePlaylist {
+                key,
+                legacy_key: Some(legacy_key),
+                name,
+                items,
+            })
         })
         .collect()
 }
@@ -273,5 +293,58 @@ mod tests {
         let duplicates = parse(duplicate).unwrap();
         assert_eq!(duplicates.len(), 2);
         assert_ne!(duplicates[0].key, duplicates[1].key);
+    }
+
+    #[test]
+    fn same_name_playlist_identity_follows_contents_when_source_order_changes() {
+        let export = |first: &str, second: &str| {
+            format!(
+                r#"<DJ_PLAYLISTS><COLLECTION>
+                  <TRACK TrackID="1" Name="One"/><TRACK TrackID="2" Name="Two"/>
+                </COLLECTION><PLAYLISTS><NODE Type="0" Name="ROOT">
+                  <NODE Type="1" Name="Set"><TRACK Key="{first}"/></NODE>
+                  <NODE Type="1" Name="Set"><TRACK Key="{second}"/></NODE>
+                </NODE></PLAYLISTS></DJ_PLAYLISTS>"#
+            )
+        };
+        let initial = parse(&export("1", "2")).unwrap();
+        let reordered = parse(&export("2", "1")).unwrap();
+        let initial_by_track: HashMap<_, _> = initial
+            .iter()
+            .map(|playlist| (playlist.items[0].source_id.as_str(), playlist.key.as_str()))
+            .collect();
+        for playlist in reordered {
+            assert_eq!(
+                initial_by_track.get(playlist.items[0].source_id.as_str()),
+                Some(&playlist.key.as_str())
+            );
+        }
+    }
+
+    #[test]
+    fn same_name_playlist_fingerprints_preserve_repeated_track_counts() {
+        let xml = |first: &str, second: &str| {
+            format!(
+                r#"<DJ_PLAYLISTS><COLLECTION>
+                  <TRACK TrackID="1" Name="One"/><TRACK TrackID="2" Name="Two"/>
+                </COLLECTION><PLAYLISTS><NODE Type="0" Name="ROOT">
+                  <NODE Type="1" Name="Set">{first}</NODE>
+                  <NODE Type="1" Name="Set">{second}</NODE>
+                </NODE></PLAYLISTS></DJ_PLAYLISTS>"#
+            )
+        };
+        let playlists = parse(&xml(
+            r#"<TRACK Key="1"/><TRACK Key="1"/><TRACK Key="2"/>"#,
+            r#"<TRACK Key="1"/><TRACK Key="2"/><TRACK Key="2"/>"#,
+        ))
+        .unwrap();
+        assert_ne!(playlists[0].key, playlists[1].key);
+        let reordered = parse(&xml(
+            r#"<TRACK Key="1"/><TRACK Key="2"/><TRACK Key="2"/>"#,
+            r#"<TRACK Key="1"/><TRACK Key="1"/><TRACK Key="2"/>"#,
+        ))
+        .unwrap();
+        assert_eq!(playlists[0].key, reordered[1].key);
+        assert_eq!(playlists[1].key, reordered[0].key);
     }
 }

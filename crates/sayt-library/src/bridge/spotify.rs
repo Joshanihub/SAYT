@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use super::{identity_hash, SourcePlaylist, SourceTrack};
+use super::{
+    identity_hash, source_playlist_content_hash, unstable_playlist_key, SourcePlaylist, SourceTrack,
+};
 
 const MAX_PLAYLISTS: usize = 5_000;
 const MAX_ENTRIES: usize = 200_000;
@@ -93,6 +95,7 @@ pub(super) fn parse(json: &str) -> Result<Vec<SourcePlaylist>, String> {
             return Err("The Spotify export contains too many playlists.".into());
         }
         let mut names = HashMap::<String, usize>::new();
+        let mut identical_occurrences = HashMap::<(String, String), usize>::new();
         for playlist in list {
             let name = text(playlist, "name").unwrap_or_else(|| "Untitled playlist".into());
             let entries = playlist
@@ -104,13 +107,28 @@ pub(super) fn parse(json: &str) -> Result<Vec<SourcePlaylist>, String> {
                 return Err("The Spotify export contains too many entries.".into());
             }
             let occurrence = names.entry(name.clone()).or_default();
-            let key = text(playlist, "id")
-                .unwrap_or_else(|| identity_hash(&[&name, &occurrence.to_string()]));
+            let stable_key = text(playlist, "id");
+            let has_stable_key = stable_key.is_some();
+            let legacy_key = identity_hash(&[&name, &occurrence.to_string()]);
             *occurrence += 1;
+            let items = track_items(entries, false);
+            let key = if let Some(stable_key) = stable_key {
+                stable_key
+            } else {
+                let scope = identity_hash(&[&name]);
+                let content_hash = source_playlist_content_hash(&items);
+                let identical_occurrence = identical_occurrences
+                    .entry((scope.clone(), content_hash.clone()))
+                    .or_default();
+                let key = unstable_playlist_key(&scope, &content_hash, *identical_occurrence);
+                *identical_occurrence += 1;
+                key
+            };
             playlists.push(SourcePlaylist {
                 key,
+                legacy_key: (!has_stable_key).then_some(legacy_key),
                 name,
-                items: track_items(entries, false),
+                items,
             });
         }
     } else if let Some(tracks) = root.get("tracks").and_then(Value::as_array) {
@@ -119,6 +137,7 @@ pub(super) fn parse(json: &str) -> Result<Vec<SourcePlaylist>, String> {
         }
         playlists.push(SourcePlaylist {
             key: "saved-tracks".into(),
+            legacy_key: None,
             name: "Spotify saved tracks".into(),
             items: track_items(tracks, true),
         });
@@ -165,5 +184,30 @@ mod tests {
         assert_eq!(item.title, "A local track");
         assert_eq!(item.artist.as_deref(), Some("Local artist"));
         assert_eq!(item.album.as_deref(), Some("Local album"));
+    }
+
+    #[test]
+    fn same_name_playlists_without_provider_ids_follow_contents_when_reordered() {
+        let parse_order = |first: &str, second: &str| {
+            parse(&format!(
+                r#"{{"playlists":[
+                  {{"name":"Set","items":[{{"track":{{"trackUri":"spotify:track:{first}"}}}}]}},
+                  {{"name":"Set","items":[{{"track":{{"trackUri":"spotify:track:{second}"}}}}]}}
+                ]}}"#
+            ))
+            .unwrap()
+        };
+        let initial = parse_order("one", "two");
+        let reordered = parse_order("two", "one");
+        let initial_by_track: HashMap<_, _> = initial
+            .iter()
+            .map(|playlist| (playlist.items[0].source_id.as_str(), playlist.key.as_str()))
+            .collect();
+        for playlist in reordered {
+            assert_eq!(
+                initial_by_track.get(playlist.items[0].source_id.as_str()),
+                Some(&playlist.key.as_str())
+            );
+        }
     }
 }
