@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { GlobalSearch, type GlobalSearchTrack } from "./GlobalSearch";
+import { HomeWorkspace } from "./HomeWorkspace";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MaterialIcon } from "./MaterialIcon";
 import { MusicLibrary } from "./MusicLibrary";
@@ -1726,6 +1727,7 @@ export function AppShell({
     id: Page;
     label: string;
     icon:
+      | "home"
       | "graphic_eq"
       | "library_music"
       | "tune"
@@ -1733,6 +1735,7 @@ export function AppShell({
       | "settings"
       | "volume_up";
   }[] = [
+    { id: "home", label: "Home", icon: "home" },
     { id: "dj", label: "DJ", icon: "graphic_eq" },
     { id: "library", label: "Library", icon: "library_music" },
     { id: "preparation", label: "Preparation", icon: "tune" },
@@ -1753,7 +1756,7 @@ export function AppShell({
           href="#workspace"
           onClick={(event) => {
             event.preventDefault();
-            onNavigate("dj");
+            onNavigate("home");
           }}
           aria-label="SAYT home"
         >
@@ -1860,7 +1863,7 @@ export function App() {
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [deviceListStatus, setDeviceListStatus] =
     useState<DeviceListStatus>("loading");
-  const [page, setPage] = useState<Page>("dj");
+  const [page, setPage] = useState<Page>("home");
   const [error, setError] = useState("");
   const [outputErrorMessage, setOutputErrorMessage] = useState("");
   const [loadingDeck, setLoadingDeck] = useState<number | null>(null);
@@ -2405,6 +2408,14 @@ export function App() {
               ? "No output device listed"
               : "No output selected");
 
+  const openLibraryTrack = (track: GlobalSearchTrack) => {
+    setLibraryDestination((previous) => ({
+      track,
+      request: (previous?.request ?? 0) + 1,
+    }));
+    setPage("library");
+  };
+
   return (
     <>
       <AppShell
@@ -2430,13 +2441,7 @@ export function App() {
                 payload: { workspace },
               })
             }
-            onTrack={(track) => {
-              setLibraryDestination((previous) => ({
-                track,
-                request: (previous?.request ?? 0) + 1,
-              }));
-              setPage("library");
-            }}
+            onTrack={openLibraryTrack}
           />
         }
         player={
@@ -2456,45 +2461,51 @@ export function App() {
           <div className="page-heading">
             <div>
               <p className="eyebrow">
-                {page === "stage"
-                  ? "LIVE PERFORMANCE"
-                  : page === "preparation"
-                    ? "LOCAL TRACK PREPARATION"
-                    : page === "library"
-                      ? "YOUR LOCAL MUSIC"
-                      : page === "studio"
-                        ? "STUDIO WORKSPACE"
-                        : page === "settings"
-                          ? "PREFERENCES"
-                          : "DJ PERFORMANCE"}
+                {page === "home"
+                  ? "YOUR WORKSPACE"
+                  : page === "stage"
+                    ? "LIVE PERFORMANCE"
+                    : page === "preparation"
+                      ? "LOCAL TRACK PREPARATION"
+                      : page === "library"
+                        ? "YOUR LOCAL MUSIC"
+                        : page === "studio"
+                          ? "STUDIO WORKSPACE"
+                          : page === "settings"
+                            ? "PREFERENCES"
+                            : "DJ PERFORMANCE"}
               </p>
               <h1>
-                {page === "dj"
-                  ? "DJ Workspace"
-                  : page === "library"
-                    ? "Music Library"
-                    : page === "preparation"
-                      ? "Track Preparation"
-                      : page === "studio"
-                        ? "Studio Mixer"
-                        : page === "stage"
-                          ? "Stage"
-                          : "Settings"}
+                {page === "home"
+                  ? "Home"
+                  : page === "dj"
+                    ? "DJ Workspace"
+                    : page === "library"
+                      ? "Music Library"
+                      : page === "preparation"
+                        ? "Track Preparation"
+                        : page === "studio"
+                          ? "Studio Mixer"
+                          : page === "stage"
+                            ? "Stage"
+                            : "Settings"}
               </h1>
             </div>
             <div className="page-context">
               <span className="m1-pill">
-                {page === "library"
-                  ? "LOCAL CATALOG"
-                  : page === "stage"
-                    ? "LIVE · TWO DECKS"
-                    : page === "preparation"
-                      ? "LOCAL WAV ANALYSIS"
-                      : page === "studio"
-                        ? "M1 · SHARED MIXER STATE"
-                        : page === "settings"
-                          ? "AUDIO + SHORTCUTS"
-                          : "M1 · TWO DECKS"}
+                {page === "home"
+                  ? "LOCAL FIRST"
+                  : page === "library"
+                    ? "LOCAL CATALOG"
+                    : page === "stage"
+                      ? "LIVE · TWO DECKS"
+                      : page === "preparation"
+                        ? "LOCAL WAV ANALYSIS"
+                        : page === "studio"
+                          ? "M1 · SHARED MIXER STATE"
+                          : page === "settings"
+                            ? "AUDIO + SHORTCUTS"
+                            : "M1 · TWO DECKS"}
               </span>
               <span className="output-summary">Output: {outputSummary}</span>
             </div>
@@ -2509,6 +2520,22 @@ export function App() {
               dispatchCommand({ id: "output.refreshDevices", payload: {} })
             }
           />
+
+          {page === "home" && (
+            <HomeWorkspace
+              decks={[mixer.deck_a, mixer.deck_b]}
+              queue={playerQueue}
+              loading={loadingDeck}
+              onNavigate={(workspace) =>
+                dispatchCommand({
+                  id: "workspace.navigate",
+                  payload: { workspace },
+                })
+              }
+              onTrack={openLibraryTrack}
+              onLoadTrack={loadLibraryTrack}
+            />
+          )}
 
           {page === "dj" && (
             <>

@@ -1,0 +1,74 @@
+.home-workspace {
+  display: grid;
+  gap: 1.4rem;
+}
+.home-hero,
+.home-session {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 1.4rem;
+  background: var(--surface);
+}
+.home-hero {
+  background: linear-gradient(120deg, #293a28, transparent 70%), var(--surface);
+  display: grid;
+  gap: 1rem;
+}
+.home-hero h2,
+.home-session h3,
+.home-section h3 {
+  margin: 0;
+  font-family: var(--font-display);
+}
+.home-hero p,
+.home-session p,
+.home-section > p {
+  color: var(--muted);
+}
+.home-actions,
+.home-track-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.home-track-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.8rem;
+  margin-top: 0.8rem;
+}
+.home-track-card {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.65rem;
+  background: var(--surface);
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+}
+.home-track-open {
+  display: grid;
+  gap: 0.4rem;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  padding: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.home-track-open .library-artwork {
+  width: 100%;
+  aspect-ratio: 1;
+  height: auto;
+  object-fit: cover;
+}
+.home-track-open > span,
+.home-track-card small {
+  color: var(--muted);
+}
+.home-track-actions button {
+  font-size: 0.75rem;
+  padding: 0.35rem 0.5rem;
+}

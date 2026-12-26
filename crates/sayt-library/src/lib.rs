@@ -738,6 +738,7 @@ impl LibraryCatalog {
         let search = query.search.trim().to_lowercase();
         let normalized_search = normalize_search_separators(&search);
         let sort = match query.sort.as_str() {
+            "recent" => "t.first_seen_at",
             "artist" => "COALESCE(t.user_artist, t.artist, '')",
             "album" => "COALESCE(t.user_album, t.album, '')",
             "duration" => "COALESCE(t.duration_seconds, 0)",

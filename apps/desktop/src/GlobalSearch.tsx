@@ -12,6 +12,7 @@ type SearchTrack = {
 type SearchPage = { items: SearchTrack[] };
 
 const WORKSPACES: { id: WorkspaceId; label: string }[] = [
+  { id: "home", label: "Home" },
   { id: "dj", label: "DJ workspace" },
   { id: "library", label: "Music Library" },
   { id: "preparation", label: "Track Preparation" },

@@ -7,7 +7,7 @@ export type BeatPerformanceAction =
 export type HotCueColor =
   "coral" | "orange" | "amber" | "lime" | "cyan" | "blue" | "violet" | "pink";
 export type WorkspaceId =
-  "dj" | "library" | "preparation" | "settings" | "studio" | "stage";
+  "home" | "dj" | "library" | "preparation" | "settings" | "studio" | "stage";
 export type DeckControlId = "gain" | "low" | "mid" | "high";
 
 export const COMMAND_ADJUSTMENTS = {

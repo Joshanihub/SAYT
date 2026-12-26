@@ -1,4 +1,5 @@
 export const M1_MATERIAL_ICON_NAMES = [
+  "home",
   "graphic_eq",
   "library_music",
   "tune",
