@@ -6,13 +6,13 @@ import {
   type OnlineMatch,
   type OnlineTrackMetadata,
 } from "./audiusMetadata";
+import { OfflineOpenSubsonicBrowser } from "./OfflineOpenSubsonicBrowser";
 import "./bridge.css";
 
 const IMPORT_OPTIONS = [
   { command: "bridge_import_rekordbox", label: "Import rekordbox XML" },
   { command: "bridge_import_traktor", label: "Import Traktor NML" },
   { command: "bridge_import_apple_music", label: "Import Apple Music XML" },
-  { command: "bridge_import_opensubsonic", label: "Import OpenSubsonic JSON" },
   { command: "bridge_import_spotify", label: "Import Spotify JSON" },
   { command: "bridge_import_youtube_music", label: "Import YouTube Music CSV" },
   { command: "bridge_import_tidal_csv", label: "Import Tidal CSV" },
@@ -431,7 +431,7 @@ function BridgeRow({
   onNoteSaved: () => void;
 }) {
   const canLoad = Boolean(
-    item.localTrackId && item.loadSupported && !item.missing && !item.hidden,
+    sourceProvider !== "opensubsonic" && item.localTrackId && item.loadSupported && !item.missing && !item.hidden,
   );
   return (
     <li className={"bridge-row" + (item.hidden ? " bridge-row-hidden" : "")}>
@@ -461,7 +461,10 @@ function BridgeRow({
             {" · License unknown · OpenSubsonic playback unavailable"}
           </small>
         )}
-        {item.onlineMatch && (
+        {sourceProvider === "opensubsonic" && (
+          <small>OpenSubsonic playback is unavailable. Imported metadata cannot load to a deck.</small>
+        )}
+        {sourceProvider !== "opensubsonic" && item.onlineMatch && (
           <small>
             Audius metadata match ·{" "}
             {item.onlineMatch.manual
@@ -504,7 +507,7 @@ function BridgeRow({
             >
               {item.hidden ? "Restore" : "Hide locally"}
             </button>
-            {item.origin === "source" && (
+            {item.origin === "source" && sourceProvider !== "opensubsonic" && (
               <>
                 <button type="button" disabled={busy} onClick={onReview}>
                   Review match
@@ -575,7 +578,7 @@ function BridgeRow({
             Deck {deck === 0 ? "A" : "B"}
           </button>
         ))}
-        {item.onlineMatch && item.sourcePresent && !item.hidden &&
+        {sourceProvider !== "opensubsonic" && item.onlineMatch && item.sourcePresent && !item.hidden &&
           ([0, 1] as const).map((deck) => (
             <button
               key={`audius-${deck}`}
@@ -963,9 +966,9 @@ export function BridgeWorkspace({
             same link or export to refresh its source entries.
           </p>
           <p>
-            Imports retain source metadata and local organization. OpenSubsonic
-            JSON responses can be imported from a file. They do not establish a
-            server connection or enable remote playback.
+            Playlist imports retain source metadata and local organization. The
+            offline OpenSubsonic browser below reads JSON files without connecting
+            to a server.
           </p>
         </div>
         <div className="bridge-row-actions">
@@ -982,6 +985,7 @@ export function BridgeWorkspace({
           ))}
         </div>
       </header>
+      <OfflineOpenSubsonicBrowser />
       <section aria-label="Built-in audio providers">
         <h3>Built-in audio providers</h3>
         {providersLoading && <p role="status">Loading provider information…</p>}
@@ -1120,13 +1124,15 @@ export function BridgeWorkspace({
                     )}
                   </div>
                   <div className="bridge-row-actions">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void matchPlaylistOnline()}
-                    >
-                      Find Audius matches
-                    </button>
+                    {detail.playlist.provider !== "opensubsonic" && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void matchPlaylistOnline()}
+                      >
+                        Find Audius matches
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={busy}
@@ -1134,20 +1140,24 @@ export function BridgeWorkspace({
                     >
                       Rename locally
                     </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setPicker({ kind: "add" })}
-                    >
-                      Add local track
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void openCopy()}
-                    >
-                      Copy to Library playlist
-                    </button>
+                    {detail.playlist.provider !== "opensubsonic" && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setPicker({ kind: "add" })}
+                        >
+                          Add local track
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void openCopy()}
+                        >
+                          Copy to Library playlist
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
                 {copyOpen && (

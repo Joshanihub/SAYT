@@ -106,3 +106,13 @@ The following detailed table is retained as the original 2026-12-12 evidence sna
 | Stage and Connect modes                  | M8                                                                           | Product direction only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Codex documents purpose, requirements, design, safety and security from accepted scope; founder/legal gates remain for material scope, data, rights or safety decisions. Final founder acceptance remains required.       |
 
 Future approved Stitch packages must be versioned and mapped before implementation. No supplied design is marked fully accepted from a mockup alone.
+
+
+## Offline OpenSubsonic browser
+
+The source implements file-selected JSON import, persistent library and playlist
+browsing, metadata search, ordered duplicate references and offline-library
+removal. Playlist summaries require a matching getPlaylist import to view
+entries. This is source-level implementation only. Runtime behavior, migration
+on an existing catalog and accessibility remain unverified. Live connections
+and OpenSubsonic playback are outside this slice.

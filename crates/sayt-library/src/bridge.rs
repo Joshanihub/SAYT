@@ -19,6 +19,8 @@ use crate::{
 mod apple;
 mod interchange;
 mod opensubsonic;
+mod offline_opensubsonic;
+pub use offline_opensubsonic::{OfflineLibrary, OfflinePage, OfflinePlaylist, OfflineTrack};
 mod rekordbox;
 mod spotify;
 mod traktor;

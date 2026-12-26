@@ -175,6 +175,22 @@
   color: #ff9aaa;
 }
 
+.offline-metadata {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.25rem 0.75rem;
+  font-size: 0.8rem;
+}
+
+.offline-metadata dt {
+  color: var(--muted);
+}
+
+.offline-metadata dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 760px) {
   .bridge-layout {
     grid-template-columns: minmax(0, 1fr);

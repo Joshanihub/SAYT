@@ -18,7 +18,8 @@ use sayt_engine::{
 use sayt_library::{
     AudiusPlaylistInput, BpmAnalysisProgress, BpmAnalysisStart, BridgeCopySummary,
     BridgeImportSummary, BridgeMatchCandidate, BridgePlaylist, BridgePlaylistDetail,
-    LibraryCatalog, LibraryCollection, LibraryFolder, OnlineMatch, OnlineTrackMetadata,
+    LibraryCatalog, LibraryCollection, LibraryFolder, OfflineLibrary, OfflinePage, OfflinePlaylist,
+    OfflineTrack, OnlineMatch, OnlineTrackMetadata,
     PhraseSection, PhraseSectionKind, PreparationCuePoint, PreparationLoopRegion, ScanCancellation,
     ScanProgress, ScanStart, TrackPage, TrackQuery,
 };
@@ -770,6 +771,53 @@ async fn bridge_import_opensubsonic(
     library: tauri::State<'_, LibraryService>,
 ) -> Result<Option<BridgeImportSummary>, String> {
     bridge_pick_export(app, library.inner().clone(), "opensubsonic").await
+}
+
+#[tauri::command]
+async fn offline_opensubsonic_import(
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+    library_id: Option<String>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let (sender, receiver) = futures_channel::oneshot::channel();
+    app.dialog().file().set_title("Choose an OpenSubsonic JSON response")
+        .add_filter("OpenSubsonic JSON", &["json"])
+        .pick_file(move |selection| { let _ = sender.send(selection); });
+    let selection = receiver.await.map_err(|_| "The file picker closed unexpectedly.")?;
+    let Some(file) = selection else { return Ok(None) };
+    let path = file.as_path().ok_or("Choose a JSON file stored on this computer.")?.to_path_buf();
+    let service = library.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service.catalog()?.import_offline_opensubsonic(&path, library_id.as_deref()).map(Some)
+    }).await.map_err(|_| "The offline import could not finish.")?
+}
+
+#[tauri::command]
+fn offline_opensubsonic_libraries(library: tauri::State<'_, LibraryService>) -> Result<Vec<OfflineLibrary>, String> {
+    library.catalog()?.offline_opensubsonic_libraries()
+}
+
+#[tauri::command]
+fn offline_opensubsonic_playlists(
+    library: tauri::State<'_, LibraryService>, library_id: String, offset: u32, limit: u32,
+) -> Result<OfflinePage<OfflinePlaylist>, String> {
+    library.catalog()?.offline_opensubsonic_playlists(&library_id, offset, limit)
+}
+
+#[tauri::command]
+fn offline_opensubsonic_tracks(
+    library: tauri::State<'_, LibraryService>, library_id: Option<String>, playlist_id: Option<String>,
+    search: String, offset: u32, limit: u32,
+) -> Result<OfflinePage<OfflineTrack>, String> {
+    library.catalog()?.offline_opensubsonic_tracks(
+        library_id.as_deref(), playlist_id.as_deref(), &search, offset, limit,
+    )
+}
+
+#[tauri::command]
+fn offline_opensubsonic_remove(library: tauri::State<'_, LibraryService>, id: String) -> Result<(), String> {
+    library.catalog()?.remove_offline_opensubsonic_library(&id)
 }
 
 #[tauri::command]
@@ -1563,6 +1611,11 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             bridge_import_traktor,
             bridge_import_apple_music,
             bridge_import_opensubsonic,
+            offline_opensubsonic_import,
+            offline_opensubsonic_libraries,
+            offline_opensubsonic_playlists,
+            offline_opensubsonic_tracks,
+            offline_opensubsonic_remove,
             bridge_import_spotify,
             bridge_import_youtube_music,
             bridge_import_tidal_csv,

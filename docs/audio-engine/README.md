@@ -71,21 +71,42 @@ Stream dispatch and deck capability reporting use the same registry. Audius is
 currently the only registered streaming adapter. A provider appearing in the
 list does not establish that every recording is playable.
 
-Bridge can import a user-selected OpenSubsonic JSON response containing
-`getPlaylist`, `getSong`, or `search3` results. Playlist order, song IDs,
-titles, artists, albums, and durations are retained where present. The
-selected file identifies the import source and reimporting it updates its
-local representation. Server filesystem paths are not treated as local files.
+Bridge's offline OpenSubsonic browser imports user-selected UTF-8 JSON files,
+up to 32 MiB each. The response must contain a successful
+`subsonic-response` envelope with one of the following structures.
 
-OpenSubsonic JSON import is metadata-only. No Navidrome server connection,
-account session, live search, or remote playback is implemented. Imported
-entries can be matched to the local Library using the existing Bridge controls.
-Bridge labels imported songs with their OpenSubsonic IDs and leaves licensing
-unknown. A local match can be loaded to a deck when its format is supported.
-The documented response formats are available from the
-[OpenSubsonic API](https://opensubsonic.github.io/docs/endpoints/getplaylist/),
-[search3](https://opensubsonic.github.io/docs/endpoints/search3/), and
-[getSong](https://opensubsonic.github.io/docs/endpoints/getsong/).
+- `searchResult3.song` contains a list of song objects.
+- `song` contains the single song returned by getSong.
+- `playlists.playlist` contains playlist summaries returned by getPlaylists.
+- `playlist` contains a getPlaylist result with its `entry` array when available.
+
+Choose **Import JSON as library** to create a library from a file. Select that
+library and choose **Add JSON from this source library** to add other responses
+from the same source. Importing the same file as a new library refreshes the
+library originally identified by that file's location. Library names initially
+use the file name. Earlier OpenSubsonic Bridge imports are copied into separate
+offline libraries during the catalog migration; their original Bridge records
+remain available.
+
+Song IDs are strings scoped to the chosen library. Playlist IDs are scoped the
+same way. Playlist entries retain their source positions and repeated IDs.
+A playlist summary does not contain track entries. Import its getPlaylist
+response into the same library to browse them. An entry with no song ID is
+shown as a missing reference. A song with no title remains labeled unavailable.
+Reimporting playlist detail replaces that playlist's ordered references;
+importing a summary does not erase previously imported entries. Track fields
+missing from a later response retain previously imported values.
+
+The browser searches imported titles, artists, albums and song IDs. It displays
+source attribution, optional duration and artwork ID, and unknown licensing.
+Artwork IDs are metadata only and are not fetched. No server connection,
+live search or OpenSubsonic playback is provided. Imported entries cannot load
+to a deck. Local audio and Audius playback remain separate.
+
+Select a library and choose **Remove offline library**, then confirm, to remove
+its offline metadata from SAYT. Original JSON files and any older Bridge records
+are unchanged. Offline libraries are stored in the existing local music catalog
+and persist across normal application sessions.
 
 ## Local checks
 

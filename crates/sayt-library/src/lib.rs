@@ -18,7 +18,8 @@ mod bpm_analysis;
 mod bridge;
 pub use bridge::{
     AudiusPlaylistInput, BridgeCopySummary, BridgeImportSummary, BridgeItem, BridgeMatchCandidate,
-    BridgePlaylist, BridgePlaylistDetail, OnlineMatch, OnlineTrackMetadata,
+    BridgePlaylist, BridgePlaylistDetail, OfflineLibrary, OfflinePage, OfflinePlaylist, OfflineTrack,
+    OnlineMatch, OnlineTrackMetadata,
 };
 
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
@@ -37,7 +38,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use walkdir::WalkDir;
 
-const SCHEMA_VERSION: i32 = 8;
+const SCHEMA_VERSION: i32 = 9;
 const SEARCH_PAGE_SIZE: u32 = 100;
 const MAX_PAGE_SIZE: u32 = 200;
 const MAX_SEARCH_CHARS: usize = 256;
@@ -676,6 +677,52 @@ impl LibraryCatalog {
                  PRAGMA user_version = 8;
                  COMMIT;"
             ).map_err(|error| format!("Could not add online playlist match storage: {error}"))?;
+        }
+        if version < 9 {
+            connection.execute_batch(
+                "BEGIN IMMEDIATE;
+                 CREATE TABLE offline_subsonic_libraries (
+                     id TEXT PRIMARY KEY, name TEXT NOT NULL, imported_at INTEGER NOT NULL
+                 );
+                 CREATE TABLE offline_subsonic_tracks (
+                     library_id TEXT NOT NULL REFERENCES offline_subsonic_libraries(id) ON DELETE CASCADE,
+                     song_id TEXT NOT NULL, title TEXT, artist TEXT, album TEXT,
+                     duration_ms INTEGER, cover_art_id TEXT, PRIMARY KEY(library_id, song_id)
+                 );
+                 CREATE TABLE offline_subsonic_playlists (
+                     library_id TEXT NOT NULL REFERENCES offline_subsonic_libraries(id) ON DELETE CASCADE,
+                     playlist_id TEXT NOT NULL, name TEXT NOT NULL, declared_count INTEGER,
+                     entries_loaded INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(library_id, playlist_id)
+                 );
+                 CREATE TABLE offline_subsonic_entries (
+                     library_id TEXT NOT NULL, playlist_id TEXT NOT NULL, position INTEGER NOT NULL,
+                     song_id TEXT, PRIMARY KEY(library_id, playlist_id, position),
+                     FOREIGN KEY(library_id, playlist_id) REFERENCES offline_subsonic_playlists(library_id, playlist_id) ON DELETE CASCADE
+                 );
+                 INSERT INTO offline_subsonic_libraries
+                   SELECT 'legacy:' || id, source_file_name, synced_at FROM bridge_playlists WHERE provider = 'opensubsonic';
+                 INSERT OR IGNORE INTO offline_subsonic_tracks(library_id, song_id, title, artist, album, duration_ms)
+                   SELECT 'legacy:' || p.id,
+                     CASE WHEN substr(i.source_track_id, 1, length('opensubsonic:')) = 'opensubsonic:'
+                       THEN substr(i.source_track_id, length('opensubsonic:') + 1) ELSE i.source_track_id END,
+                     i.title, i.artist, i.album, i.duration_ms
+                   FROM bridge_items i JOIN bridge_playlists p ON p.id = i.playlist_id
+                   WHERE p.provider = 'opensubsonic' AND i.origin = 'source' AND i.source_present = 1
+                     AND i.source_track_id IS NOT NULL;
+                 INSERT INTO offline_subsonic_playlists(library_id, playlist_id, name, entries_loaded)
+                   SELECT 'legacy:' || id, substr(source_key, length('playlist:') + 1), source_name, 1
+                   FROM bridge_playlists WHERE provider = 'opensubsonic' AND substr(source_key, 1, length('playlist:')) = 'playlist:';
+                 INSERT OR IGNORE INTO offline_subsonic_entries(library_id, playlist_id, position, song_id)
+                   SELECT 'legacy:' || p.id, substr(p.source_key, length('playlist:') + 1),
+                     coalesce(i.source_position, i.local_position),
+                     CASE WHEN substr(i.source_track_id, 1, length('opensubsonic:')) = 'opensubsonic:'
+                       THEN substr(i.source_track_id, length('opensubsonic:') + 1) ELSE i.source_track_id END
+                   FROM bridge_items i JOIN bridge_playlists p ON p.id = i.playlist_id
+                   WHERE p.provider = 'opensubsonic' AND substr(p.source_key, 1, length('playlist:')) = 'playlist:'
+                     AND i.origin = 'source' AND i.source_present = 1;
+                 PRAGMA user_version = 9;
+                 COMMIT;"
+            ).map_err(|error| format!("Could not add offline OpenSubsonic catalog storage: {error}"))?;
         }
         Ok(())
     }
