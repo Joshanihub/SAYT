@@ -80,6 +80,8 @@ local representation. Server filesystem paths are not treated as local files.
 OpenSubsonic JSON import is metadata-only. No Navidrome server connection,
 account session, live search, or remote playback is implemented. Imported
 entries can be matched to the local Library using the existing Bridge controls.
+Bridge labels imported songs with their OpenSubsonic IDs and leaves licensing
+unknown. A local match can be loaded to a deck when its format is supported.
 The documented response formats are available from the
 [OpenSubsonic API](https://opensubsonic.github.io/docs/endpoints/getplaylist/),
 [search3](https://opensubsonic.github.io/docs/endpoints/search3/), and

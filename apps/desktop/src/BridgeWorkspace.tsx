@@ -398,6 +398,7 @@ function OnlinePicker({
 
 function BridgeRow({
   item,
+  sourceProvider,
   index,
   total,
   busy,
@@ -412,6 +413,7 @@ function BridgeRow({
   onNoteSaved,
 }: {
   item: BridgeItem;
+  sourceProvider: string;
   index: number;
   total: number;
   busy: boolean;
@@ -450,6 +452,15 @@ function BridgeRow({
           {!item.sourcePresent ? " · Removed from source" : ""}
           {item.hidden ? " · Hidden locally" : ""}
         </small>
+        {sourceProvider === "opensubsonic" && item.origin === "source" && (
+          <small>
+            OpenSubsonic import
+            {item.sourceTrackId
+              ? ` · Song ID ${item.sourceTrackId.replace(/^opensubsonic:/, "")}`
+              : ""}
+            {" · License unknown · OpenSubsonic playback unavailable"}
+          </small>
+        )}
         {item.onlineMatch && (
           <small>
             Audius metadata match ·{" "}
@@ -1240,6 +1251,7 @@ export function BridgeWorkspace({
                       <BridgeRow
                         key={item.key}
                         item={item}
+                        sourceProvider={detail.playlist.provider}
                         index={offset + index}
                         total={detail.total}
                         busy={busy}
