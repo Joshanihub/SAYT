@@ -1,21 +1,18 @@
 //! Bounded WAV decoding and waveform extraction.
 
 use std::fmt::Write as FmtWrite;
-use std::{fs, path::Path, sync::Arc};
+use std::{path::Path, sync::Arc};
 
 use sha2::{Digest, Sha256};
+use sayt_decode::WavFrameReader;
+pub(crate) use sayt_decode::StereoFrame;
 
-pub(crate) const MAX_WAV_FILE_BYTES: u64 = 512 * 1024 * 1024;
-pub(crate) const MAX_TRACK_FRAMES: usize = 32_000_000;
+#[cfg(test)]
+use sayt_decode::{
+    validate_frame_capacity as ensure_frame_capacity, MAX_SAMPLE_RATE_HZ, MAX_TRACK_FRAMES,
+    MAX_WAV_FILE_BYTES, MIN_SAMPLE_RATE_HZ,
+};
 pub(crate) const WAVEFORM_BINS: usize = 160;
-const MIN_SAMPLE_RATE_HZ: u32 = 8_000;
-const MAX_SAMPLE_RATE_HZ: u32 = 192_000;
-
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct StereoFrame {
-    pub(crate) left: f32,
-    pub(crate) right: f32,
-}
 
 #[derive(Debug)]
 pub(crate) struct Track {
@@ -29,65 +26,20 @@ pub(crate) struct Track {
 }
 
 pub(crate) fn decode_track(path: &Path) -> Result<Track, String> {
-    let metadata =
-        fs::metadata(path).map_err(|error| format!("Could not inspect WAV file: {error}"))?;
-    if metadata.len() > MAX_WAV_FILE_BYTES {
-        return Err(format!(
-            "WAV file is {} bytes; the supported file-size limit is {} bytes",
-            metadata.len(),
-            MAX_WAV_FILE_BYTES
-        ));
-    }
-
-    let reader = hound::WavReader::open(path)
-        .map_err(|error| format!("Could not open WAV file: {error}"))?;
-    let spec = reader.spec();
-    if spec.sample_format != hound::SampleFormat::Int {
-        return Err("Only uncompressed integer PCM WAV files are supported".to_string());
-    }
-    if !matches!(spec.bits_per_sample, 16 | 24 | 32) {
-        return Err(format!(
-            "Unsupported WAV bit depth: {} bits; use 16-, 24-, or 32-bit PCM",
-            spec.bits_per_sample
-        ));
-    }
-    if !matches!(spec.channels, 1 | 2) {
-        return Err(format!(
-            "Unsupported WAV channel count: {}; use mono or stereo",
-            spec.channels
-        ));
-    }
-    if !(MIN_SAMPLE_RATE_HZ..=MAX_SAMPLE_RATE_HZ).contains(&spec.sample_rate) {
-        return Err(format!(
-            "Unsupported WAV sample rate: {} Hz; supported range is {}–{} Hz",
-            spec.sample_rate, MIN_SAMPLE_RATE_HZ, MAX_SAMPLE_RATE_HZ
-        ));
-    }
-
-    let mut samples = reader.into_samples::<i32>();
+    let mut reader = WavFrameReader::open(path)?;
+    let spec = reader.format();
     let mut content_digest = Sha256::new();
     content_digest.update(b"SAYT decoded PCM track identity v1\0");
     content_digest.update(spec.sample_rate.to_le_bytes());
     content_digest.update(spec.channels.to_le_bytes());
     content_digest.update(spec.bits_per_sample.to_le_bytes());
-    let scale = (1_i64 << (spec.bits_per_sample - 1)) as f32;
     let mut frames = Vec::new();
-    while let Some(left_sample) = read_sample(&mut samples)? {
-        content_digest.update(left_sample.to_le_bytes());
-        let right_sample = if spec.channels == 2 {
-            let right_sample = read_sample(&mut samples)?.ok_or_else(|| {
-                "Stereo WAV data ended with an incomplete audio frame".to_string()
-            })?;
+    while let Some(frame) = reader.next_frame()? {
+        content_digest.update(frame.left_sample.to_le_bytes());
+        if let Some(right_sample) = frame.right_sample {
             content_digest.update(right_sample.to_le_bytes());
-            right_sample
-        } else {
-            left_sample
-        };
-        ensure_frame_capacity(frames.len())?;
-        frames.push(StereoFrame {
-            left: left_sample as f32 / scale,
-            right: right_sample as f32 / scale,
-        });
+        }
+        frames.push(frame.pcm);
     }
     if frames.is_empty() {
         return Err("WAV file contains no audio frames".to_string());
@@ -115,24 +67,6 @@ pub(crate) fn decode_track(path: &Path) -> Result<Track, String> {
         source_track_id,
         waveform: Arc::from(waveform),
     })
-}
-
-fn ensure_frame_capacity(frame_count: usize) -> Result<(), String> {
-    if frame_count >= MAX_TRACK_FRAMES {
-        return Err(format!(
-            "WAV track exceeds the decoded-frame limit of {MAX_TRACK_FRAMES}"
-        ));
-    }
-    Ok(())
-}
-
-fn read_sample(
-    samples: &mut impl Iterator<Item = Result<i32, hound::Error>>,
-) -> Result<Option<i32>, String> {
-    samples
-        .next()
-        .transpose()
-        .map_err(|error| format!("Invalid WAV sample data: {error}"))
 }
 
 fn make_waveform(frames: &[StereoFrame]) -> Vec<f32> {

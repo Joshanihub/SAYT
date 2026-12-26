@@ -3270,6 +3270,9 @@ version = "0.1.0"
 [[package]]
 name = "sayt-decode"
 version = "0.1.0"
+dependencies = [
+ "hound",
+]
 
 [[package]]
 name = "sayt-desktop"
@@ -3298,6 +3301,7 @@ dependencies = [
  "cpal",
  "hound",
  "rtrb",
+ "sayt-decode",
  "serde",
  "sha2 0.11.2",
  "tracing",

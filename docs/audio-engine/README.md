@@ -4,11 +4,12 @@
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20
 
-`crates/sayt-engine` contains the CPAL output path, PCM WAV decoder, two deck transports, DSP, mixing, and engine tests. The Tauri shell owns device selection and control commands; the React UI sends controls and polls snapshots. See [`../ARCHITECTURE.md`](../ARCHITECTURE.md) for state ownership and callback boundaries and [`../REQUIREMENTS.md`](../REQUIREMENTS.md) for acceptance tests.
+`crates/sayt-engine` contains the CPAL output path, two deck transports, DSP, mixing, and engine tests. `crates/sayt-decode` reads and normalizes integer PCM WAV frames incrementally. The existing local deck and studio paths consume those frames into a full-track buffer before playback. The Tauri shell owns device selection and control commands; the React UI sends controls and polls snapshots. See [`../ARCHITECTURE.md`](../ARCHITECTURE.md) for state ownership and callback boundaries and [`../REQUIREMENTS.md`](../REQUIREMENTS.md) for acceptance tests.
 
 ## Current protections
 
 - Decode selected WAV files before sending `Arc<Track>` handles to the callback.
+- Keep the WAV frame reader on the control side. It retains no decoded frames and preserves integer samples for the engine's existing content identity.
 - Reject floating-point or compressed audio, non-mono/stereo, unsupported bit depths/rates, oversized files, malformed samples, and excess frame counts.
 - Send commands through a fixed-capacity SPSC queue; process at most 16 queued commands per callback.
 - Return replaced tracks through a bounded queue so their final destruction stays off the callback. A full return queue defers replacement.
@@ -23,7 +24,7 @@ These properties are implemented in source and covered in part by unit tests. No
 
 ## Current gaps
 
-The engine itself has no BPM analyzer. The separate library crate now offers bounded local WAV analysis and corrections, and catalog loading can pass a confident/corrected BPM into the existing deck-local control; the fixed live handoff still needs UI verification. Editable beatgrids, beat quantization, Sync, key lock, headphone cue output, automatic output-device hot-plug recovery, callback-load/xrun telemetry, deterministic offline render, controller input, and a 60-minute soak are not implemented. Stable device IDs prevent list reordering from selecting a different endpoint, but physical selection and reconnection remain unverified. Track samples are held in memory within the limits documented in `REQUIREMENTS.md`.
+The engine itself has no BPM analyzer. The separate library crate offers bounded local WAV analysis and corrections, and catalog loading can pass a confident/corrected BPM into the existing deck-local control; the fixed live handoff still needs UI verification. Editable beatgrids, beat quantization, Sync, key lock, headphone cue output, automatic output-device hot-plug recovery, callback-load/xrun telemetry, deterministic offline render, controller input, and a 60-minute soak are not implemented. Stable device IDs prevent list reordering from selecting a different endpoint, but physical selection and reconnection remain unverified. Track samples are held in memory within the limits documented in `REQUIREMENTS.md`. The incremental WAV reader does not yet provide remote decoding or rolling deck buffers.
 
 ## Local checks
 

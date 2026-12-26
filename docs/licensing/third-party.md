@@ -21,7 +21,7 @@ The project owner has not selected a license. No SAYT license grant is included 
 | Rust      | `cpal`                 |                0.18.2 | Apache-2.0        | M1 OS output with stable device IDs and numeric PCM conversions; physical device behavior unverified    |
 | Rust      | `futures-channel`      |                0.3.34 | MIT OR Apache-2.0 | One-shot async bridge from native file-picker callback to Tauri command                                 |
 | Rust      | `rtrb`                 |                 0.4.1 | MIT OR Apache-2.0 | Bounded single-producer/single-consumer command and retired-track queues                                |
-| Rust      | `hound`                |                 3.5.1 | Apache-2.0        | Experimental PCM WAV decoder                                                                            |
+| Rust      | `hound`                |                 3.5.1 | Apache-2.0        | PCM WAV reader in `sayt-decode` and WAV support in `sayt-engine`                                         |
 | Rust      | `base64`               |                0.23.1 | MIT OR Apache-2.0 | Bounded embedded-artwork data URLs for the selected-track inspector                                     |
 | Rust      | `lofty`                |                0.25.5 | MIT OR Apache-2.0 | Local tag, duration, BPM/key, and on-demand artwork metadata parsing                                    |
 | Rust      | `plist`                |                1.10.4 | MIT               | Apple Music/iTunes XML property-list export reader                                                      |
