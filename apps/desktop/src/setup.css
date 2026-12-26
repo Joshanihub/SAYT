@@ -1,0 +1,34 @@
+.setup-guide {
+  width: min(480px, calc(100vw - 2rem));
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1.5rem;
+  color: var(--text);
+  background: var(--surface);
+}
+.setup-guide::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+.setup-guide p:not(.eyebrow) {
+  color: var(--muted);
+  line-height: 1.55;
+}
+.setup-heading,
+.setup-actions,
+.setup-actions > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+.setup-actions {
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+  flex-wrap: wrap;
+}
+.setup-action {
+  background: var(--lime);
+  color: var(--lime-ink);
+  font-weight: 700;
+}

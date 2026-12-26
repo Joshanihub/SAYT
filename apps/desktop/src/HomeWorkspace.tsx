@@ -101,6 +101,8 @@ export function HomeWorkspace({
   onNavigate,
   onTrack,
   onLoadTrack,
+  onSetup,
+  setupSuggested,
 }: {
   decks: [HomeDeck, HomeDeck];
   queue: PlayerQueueState;
@@ -108,6 +110,8 @@ export function HomeWorkspace({
   onNavigate: (workspace: WorkspaceId) => void;
   onTrack: (track: GlobalSearchTrack) => void;
   onLoadTrack: (id: string, deck: DeckId, title: string) => Promise<boolean>;
+  onSetup: () => void;
+  setupSuggested: boolean;
 }) {
   const [recent, setRecent] = useState<HomePage | null>(null);
   const [favorites, setFavorites] = useState<HomePage | null>(null);
@@ -171,6 +175,15 @@ export function HomeWorkspace({
           ))}
         </div>
       </header>
+      {setupSuggested && (
+        <section className="home-session" aria-label="Getting started">
+          <h3>Set up SAYT</h3>
+          <p>Choose music folders and an audio output when you are ready.</p>
+          <button type="button" onClick={onSetup}>
+            Open setup guide
+          </button>
+        </section>
+      )}
       <section className="home-session" aria-label="Current session">
         <h3>Current session</h3>
         <div className="home-actions">

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { GlobalSearch, type GlobalSearchTrack } from "./GlobalSearch";
 import { HomeWorkspace } from "./HomeWorkspace";
+import { readSetupStatus, saveSetupStatus, SetupGuide } from "./SetupGuide";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MaterialIcon } from "./MaterialIcon";
 import { MusicLibrary } from "./MusicLibrary";
@@ -1447,9 +1448,11 @@ export function AudioSettings({
 export function SettingsWorkspace({
   children,
   onShortcuts,
+  onSetup,
 }: {
   children: ReactNode;
   onShortcuts: () => void;
+  onSetup?: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [selectedCategoryId, setSelectedCategoryId] =
@@ -1479,6 +1482,11 @@ export function SettingsWorkspace({
           />
           <kbd>Type to filter</kbd>
         </label>
+        {onSetup && (
+          <button type="button" onClick={onSetup}>
+            Setup guide
+          </button>
+        )}
       </header>
 
       <nav className="settings-category-list" aria-label="Settings categories">
@@ -1875,6 +1883,9 @@ export function App() {
   const [engineConnected, setEngineConnected] = useState(false);
   const [focusedDeck, setFocusedDeck] = useState<DeckId>(0);
   const [shortcutOverlayOpen, setShortcutOverlayOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [setupStep, setSetupStep] = useState(0);
+  const [setupStatus, setSetupStatus] = useState(readSetupStatus);
   const [shortcutPlatform, setShortcutPlatform] =
     useState<ShortcutPlatform>("other");
   const [shortcutOverrides, setShortcutOverrides] = useState<ShortcutOverrides>(
@@ -2534,6 +2545,8 @@ export function App() {
               }
               onTrack={openLibraryTrack}
               onLoadTrack={loadLibraryTrack}
+              onSetup={() => setSetupOpen(true)}
+              setupSuggested={setupStatus === "new"}
             />
           )}
 
@@ -2609,6 +2622,7 @@ export function App() {
 
           {page === "settings" && (
             <SettingsWorkspace
+              onSetup={() => setSetupOpen(true)}
               onShortcuts={() =>
                 dispatchCommand({ id: "shortcuts.open", payload: {} })
               }
@@ -2629,6 +2643,25 @@ export function App() {
           )}
         </main>
       </AppShell>
+      {setupOpen && (
+        <SetupGuide
+          step={setupStep}
+          onStepChange={setSetupStep}
+          onClose={() => setSetupOpen(false)}
+          onFinish={(status) => {
+            saveSetupStatus(status);
+            setSetupStatus(status);
+            setSetupStep(0);
+            setSetupOpen(false);
+          }}
+          onNavigate={(workspace) =>
+            dispatchCommand({
+              id: "workspace.navigate",
+              payload: { workspace },
+            })
+          }
+        />
+      )}
       {shortcutOverlayOpen && (
         <ShortcutOverlay
           bindings={effectiveShortcutBindings}
