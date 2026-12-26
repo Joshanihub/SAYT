@@ -6,6 +6,7 @@ mod dsp;
 mod engine;
 mod hot_cue;
 mod manual_loop;
+mod studio_render;
 
 pub use beat_performance::{
     beat_duration_seconds, validate_beat_jump_size, validate_loop_roll_region,
@@ -20,3 +21,4 @@ pub use hot_cue::{
 pub use manual_loop::{
     validate_manual_loop, DEFAULT_MANUAL_LOOP_SIZE_SECONDS, MIN_MANUAL_LOOP_DURATION_SECONDS,
 };
+pub use studio_render::{render_studio_wav, StudioRenderClip, StudioRenderReport};

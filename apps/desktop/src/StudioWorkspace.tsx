@@ -4,6 +4,10 @@ import {
   type DeckControlId,
   type DeckId,
 } from "./commands/commandRegistry";
+import {
+  StudioArrangement,
+  type StudioArrangementState,
+} from "./StudioArrangement";
 
 type StudioDeck = {
   loaded: boolean;
@@ -133,9 +137,11 @@ function ChannelStrip({
 export function StudioWorkspace({
   mixer,
   onCommand,
+  arrangement,
 }: {
   mixer: StudioMixerSnapshot;
   onCommand: CommandDispatcher;
+  arrangement?: StudioArrangementState;
 }) {
   const meterPercent = Math.round(
     Math.max(0, Math.min(1, mixer.master_meter)) * 100,
@@ -286,6 +292,7 @@ export function StudioWorkspace({
           </footer>
         </aside>
       </div>
+      {arrangement && <StudioArrangement arrangement={arrangement} />}
     </section>
   );
 }

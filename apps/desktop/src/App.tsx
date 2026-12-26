@@ -14,6 +14,7 @@ import {
 } from "./settingsSearch";
 import { ShortcutOverlay } from "./ShortcutOverlay";
 import { StudioWorkspace } from "./StudioWorkspace";
+import { useStudioArrangement } from "./StudioArrangement";
 import {
   DECK_CONTROL_LIMITS,
   createHotCueCommand,
@@ -1842,6 +1843,7 @@ export function AppShell({
 
 export function App() {
   const playerQueue = usePlayerQueue();
+  const studioArrangement = useStudioArrangement();
   const [libraryDestination, setLibraryDestination] = useState<{
     track: GlobalSearchTrack;
     request: number;
@@ -2538,11 +2540,16 @@ export function App() {
               }
               onQueueTrack={playerQueue.add}
               onLoadPreparedMarker={loadPreparedMarker}
+              onAddStudioTrack={studioArrangement.addTrack}
             />
           )}
 
           {page === "studio" && (
-            <StudioWorkspace mixer={mixer} onCommand={dispatchCommand} />
+            <StudioWorkspace
+              mixer={mixer}
+              onCommand={dispatchCommand}
+              arrangement={studioArrangement}
+            />
           )}
 
           {page === "settings" && (

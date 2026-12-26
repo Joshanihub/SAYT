@@ -12,7 +12,9 @@ use std::{
 };
 
 use crate::audio_service::{AudioService, PreparedPosition};
-use sayt_engine::{DeviceInfo, HotCueColor, MixerSnapshot};
+use sayt_engine::{
+    render_studio_wav, DeviceInfo, HotCueColor, MixerSnapshot, StudioRenderClip, StudioRenderReport,
+};
 use sayt_library::{
     BpmAnalysisProgress, BpmAnalysisStart, BridgeImportSummary, BridgeMatchCandidate,
     BridgePlaylist, BridgePlaylistDetail, LibraryCatalog, LibraryCollection, LibraryFolder,
@@ -980,6 +982,67 @@ async fn library_export_backup(
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StudioClipRequest {
+    track_id: String,
+    start_ms: u64,
+    source_offset_ms: u64,
+    duration_ms: u64,
+    gain: f32,
+}
+
+#[tauri::command]
+async fn studio_export_wav(
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+    clips: Vec<StudioClipRequest>,
+) -> Result<Option<StudioRenderReport>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    if clips.is_empty() || clips.len() > 64 {
+        return Err("Choose between 1 and 64 unmuted clips to export.".to_string());
+    }
+    let (sender, receiver) = futures_channel::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_title("Export Studio arrangement")
+        .set_file_name("sayt-arrangement.wav")
+        .add_filter("PCM WAV audio", &["wav"])
+        .save_file(move |selection| {
+            let _ = sender.send(selection);
+        });
+    let selection = receiver
+        .await
+        .map_err(|_| "The export dialog closed unexpectedly.".to_string())?;
+    let Some(destination) = selection else {
+        return Ok(None);
+    };
+    let path = destination
+        .as_path()
+        .ok_or_else(|| "Choose a WAV location on this computer.".to_string())?
+        .to_path_buf();
+    let catalog = library.catalog()?;
+    let render_clips = clips
+        .into_iter()
+        .map(|clip| {
+            Ok(StudioRenderClip {
+                path: catalog.resolve_track_path(&clip.track_id)?,
+                start_ms: clip.start_ms,
+                source_offset_ms: clip.source_offset_ms,
+                duration_ms: clip.duration_ms,
+                gain: clip.gain,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    drop(catalog);
+    let report =
+        tauri::async_runtime::spawn_blocking(move || render_studio_wav(&render_clips, path))
+            .await
+            .map_err(|_| "The Studio export worker stopped unexpectedly.".to_string())??;
+    Ok(Some(report))
+}
+
 #[tauri::command]
 fn load_library_track(
     library: tauri::State<'_, LibraryService>,
@@ -1384,6 +1447,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             library_set_favorite,
             library_update_track_metadata,
             library_export_backup,
+            studio_export_wav,
             load_library_track,
             load_prepared_marker
         ))

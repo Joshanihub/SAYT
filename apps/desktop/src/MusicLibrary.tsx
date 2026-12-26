@@ -184,6 +184,11 @@ type MusicLibraryProps = {
     trackTitle: string,
   ) => Promise<boolean>;
   onQueueTrack?: (trackId: string, title: string) => void;
+  onAddStudioTrack?: (
+    trackId: string,
+    title: string,
+    seconds: number | null,
+  ) => boolean;
   onLoadPreparedMarker?: (
     trackId: string,
     title: string,
@@ -256,6 +261,7 @@ export function LibraryBrowseView({
   favoriteBusy,
   onLoadTrack,
   onQueueTrack,
+  onAddStudioTrack,
   onSortField,
   onToggleSortDirection,
   onPageChange,
@@ -289,6 +295,7 @@ export function LibraryBrowseView({
   favoriteBusy: boolean;
   onLoadTrack: MusicLibraryProps["onLoadTrack"];
   onQueueTrack?: MusicLibraryProps["onQueueTrack"];
+  onAddStudioTrack?: MusicLibraryProps["onAddStudioTrack"];
   onSortField: (field: string) => void;
   onToggleSortDirection: () => void;
   onPageChange: (offset: number) => void;
@@ -675,6 +682,26 @@ export function LibraryBrowseView({
                 </div>
               </dl>
               <div className="library-browse-inspector-actions">
+                {onAddStudioTrack && (
+                  <button
+                    className="library-button secondary"
+                    type="button"
+                    disabled={
+                      !selectedTrack.load_supported ||
+                      selectedTrack.missing ||
+                      selectedTrack.duration_seconds === null
+                    }
+                    onClick={() =>
+                      onAddStudioTrack(
+                        selectedTrack.id,
+                        selectedTrack.title,
+                        selectedTrack.duration_seconds,
+                      )
+                    }
+                  >
+                    Add to Studio
+                  </button>
+                )}
                 {onQueueTrack && (
                   <button
                     className="library-button secondary"
@@ -808,6 +835,7 @@ export function MusicLibrary({
   loadingTrack = null,
   onLoadTrack,
   onQueueTrack,
+  onAddStudioTrack,
   onLoadPreparedMarker,
   workspace = "library",
 }: MusicLibraryProps) {
@@ -2564,6 +2592,19 @@ export function MusicLibrary({
           favoriteBusy={favoriteBusy}
           onLoadTrack={onLoadTrack}
           onQueueTrack={onQueueTrack}
+          onAddStudioTrack={
+            onAddStudioTrack
+              ? (id, title, seconds) => {
+                  const added = onAddStudioTrack(id, title, seconds);
+                  setStatusMessage(
+                    added
+                      ? `${title} added to Studio.`
+                      : "Could not add this track to the Studio arrangement.",
+                  );
+                  return added;
+                }
+              : undefined
+          }
           onSortField={(field) => {
             if (sort !== field) setDescending(false);
             setSort(field);
