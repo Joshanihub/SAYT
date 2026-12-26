@@ -4,6 +4,8 @@ use quick_xml::{events::Event, Reader};
 
 use super::{identity_hash, rekordbox::attributes, SourcePlaylist, SourceTrack};
 
+mod smart;
+
 const MAX_TRACKS: usize = 100_000;
 const MAX_PLAYLISTS: usize = 5_000;
 const MAX_ENTRIES: usize = 200_000;
@@ -14,6 +16,7 @@ struct Track {
     key: Option<String>,
     title: Option<String>,
     artist: Option<String>,
+    genre: Option<String>,
     album: Option<String>,
     duration_ms: Option<i64>,
     location: Option<String>,
@@ -22,6 +25,9 @@ struct Track {
 struct Node {
     name: String,
     playlist: bool,
+    smart: bool,
+    query: Option<String>,
+    version: Option<String>,
     uuid: Option<String>,
     keys: Vec<String>,
 }
@@ -45,13 +51,16 @@ fn local_uri(location: &HashMap<String, String>) -> Option<String> {
     Some(format!("file:///{}", path.replace('%', "%25")))
 }
 
-/// Read fixed playlists from a Traktor NML export; smart lists are not materialized.
+/// Read fixed playlists and materialize supported Smartlists from a Traktor NML export.
 pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
     let mut reader = Reader::from_str(xml);
     let mut elements = Vec::<String>::new();
     let mut nodes = Vec::<Node>::new();
     let mut current_track: Option<Track> = None;
     let mut tracks = HashMap::<String, Track>::new();
+    let mut track_order = Vec::new();
+    let mut saw_collection = false;
+    let mut unkeyed_tracks = false;
     let mut playlists = Vec::<Node>::new();
     let mut playlist_ids = HashSet::new();
     let mut entries = 0usize;
@@ -83,6 +92,7 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
                 return Err("The Traktor export hierarchy is too deep.".into());
             }
             let parent = elements.last().map(String::as_str);
+            if name == "COLLECTION" && parent == Some("NML") { saw_collection = true; }
             if name == "ENTRY" && parent == Some("COLLECTION") {
                 let values = attributes(&element)?;
                 current_track = Some(Track {
@@ -106,6 +116,7 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
                     }
                     "ALBUM" => track.album = value(&values, "TITLE"),
                     "INFO" => {
+                        track.genre = value(&values, "GENRE");
                         track.duration_ms = value(&values, "PLAYTIME")
                             .and_then(|seconds| seconds.parse::<f64>().ok())
                             .filter(|seconds| {
@@ -116,7 +127,7 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
                     _ => {}
                 }
             } else if name == "NODE" && elements.iter().any(|part| part == "PLAYLISTS") {
-                if nodes.last().is_some_and(|node| node.playlist) {
+                if nodes.last().is_some_and(|node| node.playlist || node.smart) {
                     return Err("A Traktor playlist cannot contain nested nodes.".into());
                 }
                 let values = attributes(&element)?;
@@ -124,12 +135,25 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
                 nodes.push(Node {
                     name: value(&values, "NAME").ok_or("A Traktor node has no name.")?,
                     playlist: kind == "PLAYLIST",
+                    smart: kind == "SMARTLIST", query: None, version: None,
                     uuid: value(&values, "UUID"),
                     keys: Vec::new(),
                 });
             } else if name == "PLAYLIST" && parent == Some("NODE") {
                 if let Some(node) = nodes.last_mut() {
                     node.uuid = value(&attributes(&element)?, "UUID").or_else(|| node.uuid.clone());
+                }
+            } else if name == "SMARTLIST" && parent == Some("NODE") {
+                if let Some(node) = nodes.last_mut() {
+                    node.smart = true;
+                    node.playlist = false;
+                    node.uuid = value(&attributes(&element)?, "UUID").or_else(|| node.uuid.clone());
+                }
+            } else if name == "SEARCH_EXPRESSION" && parent == Some("SMARTLIST") {
+                if let Some(node) = nodes.last_mut() {
+                    let values = attributes(&element)?;
+                    node.query = value(&values, "QUERY");
+                    node.version = value(&values, "VERSION");
                 }
             } else if name == "PRIMARYKEY"
                 && parent == Some("ENTRY")
@@ -161,12 +185,15 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
         if name == "ENTRY" && elements.last().map(String::as_str) == Some("COLLECTION") {
             if let Some(mut track) = current_track.take() {
                 if let Some(key) = track.key.take() {
+                    track_order.push(key.clone());
                     if tracks.insert(key, track).is_some() {
                         return Err("The Traktor collection repeats a track location.".into());
                     }
                     if tracks.len() > MAX_TRACKS {
                         return Err("The Traktor export contains too many tracks.".into());
                     }
+                } else {
+                    unkeyed_tracks = true;
                 }
             }
         }
@@ -174,7 +201,7 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
             let node = nodes
                 .pop()
                 .ok_or("The Traktor playlist hierarchy is incomplete.")?;
-            if node.playlist {
+            if node.playlist || node.smart {
                 let mut parts: Vec<&str> =
                     nodes.iter().map(|parent| parent.name.as_str()).collect();
                 parts.push(&node.name);
@@ -196,42 +223,59 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
         return Err("The Traktor NML export is incomplete.".into());
     }
     if playlists.is_empty() {
-        return Err("No fixed playlists were found in the Traktor export.".into());
+        return Err("No playlists or Smartlists were found in the Traktor export.".into());
     }
-    Ok(playlists
-        .into_iter()
-        .map(|playlist| {
-            let mut occurrences = HashMap::<String, usize>::new();
-            let items = playlist
-                .keys
-                .into_iter()
-                .map(|key| {
-                    let occurrence = occurrences.entry(key.clone()).or_default();
-                    let item_key = identity_hash(&[&key, &occurrence.to_string()]);
-                    *occurrence += 1;
-                    let track = tracks.get(&key);
-                    SourceTrack {
-                        key: item_key,
-                        source_id: key.clone(),
-                        title: track
-                            .and_then(|track| track.title.clone())
-                            .unwrap_or_else(|| "Unlisted track".into()),
-                        artist: track.and_then(|track| track.artist.clone()),
-                        album: track.and_then(|track| track.album.clone()),
-                        duration_ms: track.and_then(|track| track.duration_ms),
-                        isrc: None,
-                        location: track.and_then(|track| track.location.clone()),
-                    }
-                })
-                .collect();
-            SourcePlaylist {
-                key: playlist.uuid.expect("playlist identity assigned"),
-                legacy_key: None,
-                name: playlist.name,
-                items,
-            }
-        })
-        .collect())
+    let mut remaining_evaluations = 5_000_000;
+    let mut total_entries = 0usize;
+    let mut imported = Vec::new();
+    for playlist in playlists {
+        if playlist.smart {
+            let result = smart::materialize(
+                playlist.uuid.expect("playlist identity assigned"), playlist.name,
+                playlist.query, playlist.version, &tracks, &track_order,
+                saw_collection && !unkeyed_tracks, &mut remaining_evaluations,
+            );
+            total_entries += result.items.len();
+            if total_entries > MAX_ENTRIES { return Err("The Traktor export contains too many materialized entries.".into()); }
+            imported.push(result);
+            continue;
+        }
+        let mut occurrences = HashMap::<String, usize>::new();
+        let items: Vec<SourceTrack> = playlist
+            .keys
+            .into_iter()
+            .map(|key| {
+                let occurrence = occurrences.entry(key.clone()).or_default();
+                let item_key = identity_hash(&[&key, &occurrence.to_string()]);
+                *occurrence += 1;
+                let track = tracks.get(&key);
+                SourceTrack {
+                    artwork_url: None,
+                    source_url: None,
+                    key: item_key,
+                    source_id: key.clone(),
+                    title: track
+                        .and_then(|track| track.title.clone())
+                        .unwrap_or_else(|| "Unlisted track".into()),
+                    artist: track.and_then(|track| track.artist.clone()),
+                    album: track.and_then(|track| track.album.clone()),
+                    duration_ms: track.and_then(|track| track.duration_ms),
+                    isrc: None,
+                    location: track.and_then(|track| track.location.clone()),
+                }
+            })
+            .collect();
+        total_entries += items.len();
+        if total_entries > MAX_ENTRIES { return Err("The Traktor export contains too many playlist entries.".into()); }
+        imported.push(SourcePlaylist {
+            smart: None,
+            key: playlist.uuid.expect("playlist identity assigned"),
+            legacy_key: None,
+            name: playlist.name,
+            items,
+        });
+    }
+    Ok(imported)
 }
 
 #[cfg(test)]
@@ -254,7 +298,8 @@ mod tests {
             <NODE TYPE="SMARTLIST" NAME="Dynamic"/>
           </SUBNODES></NODE></PLAYLISTS></NML>"#;
         let playlists = parse(xml).unwrap();
-        assert_eq!(playlists.len(), 1);
+        assert_eq!(playlists.len(), 2);
+        assert_eq!(playlists[1].smart.as_ref().unwrap().state, "unsupported_rule");
         assert_eq!(playlists[0].key, "stable-id");
         let items = &playlists[0].items;
         assert_eq!(items.len(), 3);
@@ -280,5 +325,31 @@ mod tests {
             ("FILE".into(), "One.wav".into()),
         ]);
         assert!(local_uri(&location).is_none());
+    }
+}
+
+#[cfg(test)]
+mod smart_tests {
+    use super::*;
+
+    #[test]
+    fn materializes_supported_rules_from_collection_and_retains_unsupported_rules() {
+        let nml = r#"<NML><COLLECTION>
+          <ENTRY TITLE="First" ARTIST="Alpha"><LOCATION VOLUME="C:" DIR="/:Music/:" FILE="a.wav"/><INFO GENRE="House"/></ENTRY>
+          <ENTRY TITLE="Second" ARTIST="Beta"><LOCATION VOLUME="C:" DIR="/:Music/:" FILE="b.wav"/><INFO GENRE="Techno"/></ENTRY>
+        </COLLECTION><PLAYLISTS><NODE TYPE="FOLDER" NAME="$ROOT"><SUBNODES>
+          <NODE TYPE="SMARTLIST" NAME="House"><SMARTLIST UUID="smart-1">
+            <SEARCH_EXPRESSION VERSION="1" QUERY="$ARTIST % &quot;alpha&quot; &amp; $GENRE % &quot;house&quot; | $GENRE % &quot;ambient&quot;"/>
+          </SMARTLIST></NODE>
+          <NODE TYPE="SMARTLIST" NAME="Unsupported"><SMARTLIST UUID="smart-2">
+            <SEARCH_EXPRESSION VERSION="1" QUERY="$KEY ~ 8d"/>
+          </SMARTLIST></NODE>
+        </SUBNODES></NODE></PLAYLISTS></NML>"#;
+        let playlists = parse(nml).unwrap();
+        assert_eq!(playlists[0].smart.as_ref().unwrap().state, "materialized");
+        assert_eq!(playlists[0].items.len(), 1);
+        assert_eq!(playlists[0].items[0].title, "First");
+        assert_eq!(playlists[1].smart.as_ref().unwrap().state, "unsupported_rule");
+        assert!(playlists[1].items.is_empty());
     }
 }

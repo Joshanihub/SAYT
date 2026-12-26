@@ -116,3 +116,31 @@ cargo clippy -p sayt-engine --all-targets --locked -- -D warnings
 ```
 
 For a full desktop test, use the manual hardware checklist in `REQUIREMENTS.md`. Never infer real output, latency, or dropout performance from these unit tests.
+
+## Offline Bridge interoperability
+
+Serato crate import reads the documented vrsn and ordered otrk/ptrk records
+from user-selected .crate files. Paths are relative to a source drive. SAYT
+does not infer a drive mount or crate hierarchy from track names. Subcrate
+ancestry encoded with %% in the filename is displayed when present. Each file
+is a separate source snapshot, so one track can appear in multiple crates.
+
+Traktor NML import retains Smartlist query text and version. Supported
+version-1 ARTIST, GENRE and TITLE text comparisons are evaluated against
+the imported collection in its source order. Unsupported expressions,
+missing collection fields and evaluation limits are reported in the
+Smartlist details. Reimport refreshes the snapshot. Traktor's dynamic
+evaluation and display sorting remain in Traktor.
+
+Soundiiz TIDAL imports accept JSON arrays or Soundiiz CSV with platform and
+the appropriate trackId, albumId or artistId column. Choose playlist,
+liked tracks, saved albums or followed artists before selecting the file.
+Source IDs and metadata are retained. Albums, artists and track collections
+use typed entities and ordered memberships; a playlist uses the existing
+Bridge playlist snapshot. Artwork and source URLs are metadata only.
+No TIDAL account connection or playback is provided.
+
+Format references include the [Serato crate record description](https://github.com/mixxxdj/mixxx/wiki/Serato-Database-Format),
+[Traktor playlist documentation](https://docs.native-instruments.com/ni-tech-manuals/traktor-pro-manual/en/working-with-playlists),
+[Traktor query examples](https://community.native-instruments.com/discussion/9203/smartlist-conditional-logic-and-or-which-includes-matching-key-and-adjacent-key/p2),
+and [Soundiiz export column descriptions](https://support.soundiiz.com/hc/en-us/articles/38063068900754-How-to-Export-Your-Playlists-and-Favorites-to-a-File).

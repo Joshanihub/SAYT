@@ -19,7 +19,7 @@ use sayt_library::{
     AudiusPlaylistInput, BpmAnalysisProgress, BpmAnalysisStart, BridgeCopySummary,
     BridgeImportSummary, BridgeMatchCandidate, BridgePlaylist, BridgePlaylistDetail,
     LibraryCatalog, LibraryCollection, LibraryFolder, OfflineLibrary, OfflinePage, OfflinePlaylist,
-    OfflineTrack, OnlineMatch, OnlineTrackMetadata,
+    OfflineTrack, OnlineMatch, OnlineTrackMetadata, CollectionPage, SourceCollection,
     PhraseSection, PhraseSectionKind, PreparationCuePoint, PreparationLoopRegion, ScanCancellation,
     ScanProgress, ScanStart, TrackPage, TrackQuery,
 };
@@ -758,6 +758,50 @@ async fn bridge_import_traktor(
 }
 
 #[tauri::command]
+async fn bridge_import_serato(
+    app: tauri::AppHandle, library: tauri::State<'_, LibraryService>,
+) -> Result<Option<BridgeImportSummary>, String> {
+    bridge_pick_export(app, library.inner().clone(), "serato").await
+}
+
+#[tauri::command]
+async fn bridge_import_soundiiz_tidal(
+    app: tauri::AppHandle, library: tauri::State<'_, LibraryService>, kind: String,
+) -> Result<Option<(u32, u32)>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let (sender, receiver) = futures_channel::oneshot::channel();
+    app.dialog().file().set_title("Choose a Soundiiz TIDAL JSON or CSV export")
+        .add_filter("Soundiiz JSON or CSV", &["json", "csv"])
+        .pick_file(move |selection| { let _ = sender.send(selection); });
+    let selection = receiver.await.map_err(|_| "The file picker closed unexpectedly.")?;
+    let Some(file) = selection else { return Ok(None) };
+    let path = file.as_path().ok_or("Choose a file stored on this computer.")?.to_path_buf();
+    let service = library.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service.catalog()?.import_soundiiz_tidal(&path, &kind).map(Some)
+    }).await.map_err(|_| "The Soundiiz import could not finish.")?
+}
+
+#[tauri::command]
+fn bridge_source_collections(library: tauri::State<'_, LibraryService>) -> Result<Vec<SourceCollection>, String> {
+    library.catalog()?.bridge_source_collections()
+}
+
+#[tauri::command]
+fn bridge_source_members(
+    library: tauri::State<'_, LibraryService>, id: String, search: String, offset: u32, limit: u32,
+) -> Result<CollectionPage, String> {
+    library.catalog()?.bridge_source_members(&id, &search, offset, limit)
+}
+
+#[tauri::command]
+fn bridge_source_collection_rename(
+    library: tauri::State<'_, LibraryService>, id: String, name: String,
+) -> Result<(), String> {
+    library.catalog()?.rename_bridge_source_collection(&id, &name)
+}
+
+#[tauri::command]
 async fn bridge_import_apple_music(
     app: tauri::AppHandle,
     library: tauri::State<'_, LibraryService>,
@@ -860,7 +904,8 @@ async fn bridge_pick_export(
     use tauri_plugin_dialog::DialogExt;
 
     let (title, filter, extension) = match provider {
-        "traktor" => ("Choose a Traktor NML playlist export", "Traktor NML", "nml"),
+        "serato" => ("Choose a Serato crate", "Serato crate", "crate"),
+        "traktor" => ("Choose a Traktor NML export", "Traktor NML", "nml"),
         "apple music" => (
             "Choose an Apple Music library or playlist XML",
             "Apple Music XML",
@@ -919,6 +964,7 @@ async fn bridge_pick_export(
     tauri::async_runtime::spawn_blocking(move || {
         let catalog = library.catalog()?;
         match provider.as_str() {
+            "serato" => catalog.import_serato_crate(&path),
             "traktor" => catalog.import_traktor(&path),
             "apple music" => catalog.import_apple_music(&path),
             "opensubsonic" => catalog.import_opensubsonic(&path),
@@ -1609,6 +1655,11 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             library_move_playlist_track,
             bridge_import_rekordbox,
             bridge_import_traktor,
+            bridge_import_serato,
+            bridge_import_soundiiz_tidal,
+            bridge_source_collections,
+            bridge_source_members,
+            bridge_source_collection_rename,
             bridge_import_apple_music,
             bridge_import_opensubsonic,
             offline_opensubsonic_import,

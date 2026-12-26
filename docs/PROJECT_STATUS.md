@@ -135,3 +135,10 @@ The original Stitch export and extracted references are in `design/reference/`. 
 ## Historical next-step proposal — 2026-12-17
 
 Next: resume the R2 preview when the desktop is available, import only the R2 synthetic-fixture folder through the native picker, and capture the Preparation route at exact 1440×900, 1280×800, 800×700, and 480×700 client sizes. Export captures and compare the narrow result against the committed 480×700 responsive reference. Prior 1282×832, 801×632, and 482×832 observations were outer-window bounds. After this responsive phrase-map slice, continue remaining Screen 04, owner, device, and audio acceptance. Do not infer playback quality, phrase accuracy, or human alignment from generated fixtures and code tests.
+
+## M4 offline interoperability
+
+Source changes add Serato crate import, Traktor Smartlist snapshot handling
+and Soundiiz TIDAL metadata imports with typed collection browsing. Runtime
+and migration behavior remain unverified for this change. Live provider
+connections and TIDAL playback are outside this scope.

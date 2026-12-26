@@ -64,6 +64,7 @@ fn parse(csv: &str, fixed_provider: Option<&str>) -> Result<Vec<SourcePlaylist>,
         let index = *indexes.entry(playlist_key.clone()).or_insert_with(|| {
             let index = playlists.len();
             playlists.push(SourcePlaylist {
+                smart: None,
                 key: playlist_key.clone(),
                 legacy_key: None,
                 name: name.to_owned(),
@@ -98,6 +99,8 @@ fn parse(csv: &str, fixed_provider: Option<&str>) -> Result<Vec<SourcePlaylist>,
             })
             .transpose()?;
         playlists[index].items.push(SourceTrack {
+            artwork_url: None,
+            source_url: None,
             key,
             source_id,
             title: track_title.to_owned(),

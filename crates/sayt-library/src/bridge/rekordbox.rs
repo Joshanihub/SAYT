@@ -214,6 +214,8 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
                 *occurrence += 1;
                 let track = tracks.get(&id);
                 items.push(SourceTrack {
+                    artwork_url: None,
+                    source_url: None,
                     key: item_key,
                     source_id: track
                         .map(|track| track.id.clone())
@@ -237,6 +239,7 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
             let key = unstable_playlist_key(&scope, &content_hash, *occurrence);
             *occurrence += 1;
             Ok(SourcePlaylist {
+                smart: None,
                 key,
                 legacy_key: Some(legacy_key),
                 name,

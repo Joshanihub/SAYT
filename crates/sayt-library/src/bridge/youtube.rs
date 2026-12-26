@@ -103,6 +103,8 @@ pub(super) fn parse(csv: &str) -> Result<Vec<SourcePlaylist>, String> {
                 .cloned()
         };
         items.push(SourceTrack {
+            artwork_url: None,
+            source_url: None,
             key,
             source_id,
             title: value(title).unwrap_or_else(|| "Unavailable YouTube item".into()),
@@ -114,6 +116,7 @@ pub(super) fn parse(csv: &str) -> Result<Vec<SourcePlaylist>, String> {
         });
     }
     Ok(vec![SourcePlaylist {
+        smart: None,
         key: if title.is_some() {
             "saved-songs"
         } else {

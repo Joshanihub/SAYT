@@ -19,7 +19,7 @@ mod bridge;
 pub use bridge::{
     AudiusPlaylistInput, BridgeCopySummary, BridgeImportSummary, BridgeItem, BridgeMatchCandidate,
     BridgePlaylist, BridgePlaylistDetail, OfflineLibrary, OfflinePage, OfflinePlaylist, OfflineTrack,
-    OnlineMatch, OnlineTrackMetadata,
+    OnlineMatch, OnlineTrackMetadata, SmartDefinition, CollectionMember, CollectionPage, RelatedEntity, SourceCollection,
 };
 
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
@@ -38,7 +38,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use walkdir::WalkDir;
 
-const SCHEMA_VERSION: i32 = 9;
+const SCHEMA_VERSION: i32 = 10;
 const SEARCH_PAGE_SIZE: u32 = 100;
 const MAX_PAGE_SIZE: u32 = 200;
 const MAX_SEARCH_CHARS: usize = 256;
@@ -723,6 +723,38 @@ impl LibraryCatalog {
                  PRAGMA user_version = 9;
                  COMMIT;"
             ).map_err(|error| format!("Could not add offline OpenSubsonic catalog storage: {error}"))?;
+        }
+        if version < 10 {
+            connection.execute_batch(
+                "BEGIN IMMEDIATE;
+                 ALTER TABLE bridge_playlists ADD COLUMN smart_definition TEXT;
+                 CREATE TABLE bridge_source_entities (
+                   provider TEXT NOT NULL, kind TEXT NOT NULL, source_id TEXT NOT NULL,
+                   name TEXT, artist TEXT, album TEXT, isrc TEXT, duration_ms INTEGER,
+                   source_url TEXT, artwork_url TEXT, extra_json TEXT,
+                   PRIMARY KEY(provider, kind, source_id)
+                 );
+                 CREATE TABLE bridge_source_collections (
+                   id TEXT PRIMARY KEY, provider TEXT NOT NULL, file_identity TEXT NOT NULL,
+                   file_name TEXT NOT NULL, kind TEXT NOT NULL, source_name TEXT NOT NULL,
+                   local_name TEXT, imported_at INTEGER NOT NULL
+                 );
+                 CREATE TABLE bridge_source_relations (
+                   provider TEXT NOT NULL, from_kind TEXT NOT NULL, from_id TEXT NOT NULL,
+                   to_kind TEXT NOT NULL, to_id TEXT NOT NULL,
+                   PRIMARY KEY(provider, from_kind, from_id, to_kind, to_id),
+                   FOREIGN KEY(provider, from_kind, from_id) REFERENCES bridge_source_entities(provider, kind, source_id),
+                   FOREIGN KEY(provider, to_kind, to_id) REFERENCES bridge_source_entities(provider, kind, source_id)
+                 );
+                 CREATE TABLE bridge_source_members (
+                   collection_id TEXT NOT NULL REFERENCES bridge_source_collections(id) ON DELETE CASCADE,
+                   position INTEGER NOT NULL, provider TEXT NOT NULL, kind TEXT NOT NULL, source_id TEXT NOT NULL,
+                   PRIMARY KEY(collection_id, position),
+                   FOREIGN KEY(provider, kind, source_id) REFERENCES bridge_source_entities(provider, kind, source_id)
+                 );
+                 PRAGMA user_version = 10;
+                 COMMIT;"
+            ).map_err(|error| format!("Could not add typed Bridge collections: {error}"))?;
         }
         Ok(())
     }

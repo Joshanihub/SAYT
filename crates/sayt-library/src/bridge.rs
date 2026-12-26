@@ -22,6 +22,9 @@ mod opensubsonic;
 mod offline_opensubsonic;
 pub use offline_opensubsonic::{OfflineLibrary, OfflinePage, OfflinePlaylist, OfflineTrack};
 mod rekordbox;
+mod serato;
+mod soundiiz;
+pub use soundiiz::{CollectionMember, CollectionPage, RelatedEntity, SourceCollection};
 mod spotify;
 mod traktor;
 mod youtube;
@@ -37,7 +40,17 @@ const ONLINE_MATCH_CACHE_MILLIS: i64 = 7 * 24 * 60 * 60 * 1_000;
 const ONLINE_MATCH_ALGORITHM_VERSION: &str = "2";
 const MAX_ONLINE_CANDIDATES: usize = 50;
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SmartDefinition {
+    pub query: Option<String>,
+    pub version: Option<String>,
+    pub state: String,
+    pub detail: String,
+}
+
 struct SourcePlaylist {
+    smart: Option<SmartDefinition>,
     key: String,
     legacy_key: Option<String>,
     name: String,
@@ -45,6 +58,8 @@ struct SourcePlaylist {
 }
 
 struct SourceTrack {
+    artwork_url: Option<String>,
+    source_url: Option<String>,
     key: String,
     source_id: String,
     title: String,
@@ -96,12 +111,14 @@ pub struct BridgePlaylist {
     pub source_key: String,
     pub source_name: String,
     pub source_file_name: String,
+    pub source_hierarchy: Option<Vec<String>>,
     pub source_artwork_url: Option<String>,
     pub name: String,
     pub item_count: u32,
     pub resolved_count: u32,
     pub source_present: bool,
     pub synced_at: i64,
+    pub smart_definition: Option<SmartDefinition>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -110,6 +127,7 @@ pub struct BridgeItem {
     pub key: String,
     pub origin: String,
     pub source_track_id: Option<String>,
+    pub source_location: Option<String>,
     pub artwork_url: Option<String>,
     pub title: String,
     pub artist: Option<String>,
@@ -1059,6 +1077,21 @@ impl LibraryCatalog {
         self.import_playlist_export(path, "apple music", apple::parse)
     }
 
+    pub fn import_serato_crate(&self, path: &Path) -> Result<BridgeImportSummary, String> {
+        let canonical = path.canonicalize().map_err(|_| "The selected Serato crate is unavailable.")?;
+        let mut bytes = Vec::new();
+        File::open(&canonical).map_err(|_| "Could not open the Serato crate.")?
+            .take(MAX_EXPORT_BYTES + 1).read_to_end(&mut bytes)
+            .map_err(|_| "Could not read the Serato crate.")?;
+        if bytes.len() as u64 > MAX_EXPORT_BYTES {
+            return Err("The Serato crate exceeds the 32 MiB import limit.".into());
+        }
+        let name = canonical.file_stem().and_then(|name| name.to_str()).unwrap_or("Serato crate");
+        let playlists = serato::parse(&bytes, name)?;
+        let file_name = canonical.file_name().and_then(|name| name.to_str()).unwrap_or("Serato crate");
+        self.persist_bridge_playlists("serato", &normalized_path(&canonical.to_string_lossy()), file_name, playlists, None)
+    }
+
     /// Import metadata from a user-selected OpenSubsonic JSON response.
     pub fn import_opensubsonic(&self, path: &Path) -> Result<BridgeImportSummary, String> {
         self.import_playlist_export(path, "opensubsonic", opensubsonic::parse)
@@ -1143,6 +1176,8 @@ impl LibraryCatalog {
             let key = identity_hash(&[&source_id, &occurrence.to_string()]);
             *occurrence += 1;
             items.push(SourceTrack {
+                artwork_url: None,
+                source_url: None,
                 key,
                 source_id,
                 title: track.title.clone(),
@@ -1155,6 +1190,7 @@ impl LibraryCatalog {
         }
         let identity = format!("audius:{}", playlist.id);
         let source = SourcePlaylist {
+            smart: None,
             key: playlist.id.clone(),
             legacy_key: None,
             name: playlist.name.clone(),
@@ -1234,6 +1270,12 @@ impl LibraryCatalog {
                      source_file_name = excluded.source_file_name, synced_at = excluded.synced_at, source_present = 1",
                 params![id, playlist.key, playlist.name, file_name, unix_time_millis(), provider, file_identity],
             ).map_err(|error| format!("Could not save the imported playlist: {error}"))?;
+            let smart = playlist.smart.as_ref().map(serde_json::to_string).transpose()
+                .map_err(|error| format!("Could not encode the Smartlist definition: {error}"))?;
+            transaction.execute(
+                "UPDATE bridge_playlists SET smart_definition = ?2 WHERE id = ?1",
+                params![id, smart],
+            ).map_err(|error| format!("Could not save the Smartlist definition: {error}"))?;
             if let Some(remote) = online {
                 transaction
                     .execute(
@@ -1301,7 +1343,7 @@ impl LibraryCatalog {
                         .map_err(|error| {
                             format!("Could not save online track metadata: {error}")
                         })?;
-                } else if item.isrc.is_some() {
+                } else if item.isrc.is_some() || item.artwork_url.is_some() || item.source_url.is_some() {
                     let metadata = OnlineTrackMetadata {
                         id: item.source_id.clone(),
                         title: item.title.clone(),
@@ -1309,19 +1351,19 @@ impl LibraryCatalog {
                         artists: item.artist.iter().cloned().collect(),
                         album: item.album.clone(),
                         duration_ms: item.duration_ms,
-                        artwork_url: None,
-                        permalink: None,
+                        artwork_url: item.artwork_url.clone(),
+                        permalink: item.source_url.clone(),
                         isrc: item.isrc.clone(),
                     };
                     let json = serde_json::to_string(&metadata)
                         .map_err(|error| format!("Could not store track metadata: {error}"))?;
                     transaction.execute(
-                        "UPDATE bridge_items SET source_metadata = ?3 WHERE playlist_id = ?1 AND item_key = ?2",
-                        params![id, item.key, json],
+                        "UPDATE bridge_items SET source_metadata = ?3, artwork_url = ?4 WHERE playlist_id = ?1 AND item_key = ?2",
+                        params![id, item.key, json, item.artwork_url],
                     ).map_err(|error| format!("Could not save track identifiers: {error}"))?;
                 } else {
                     transaction.execute(
-                        "UPDATE bridge_items SET source_metadata = NULL WHERE playlist_id = ?1 AND item_key = ?2",
+                        "UPDATE bridge_items SET source_metadata = NULL, artwork_url = NULL WHERE playlist_id = ?1 AND item_key = ?2",
                         params![id, item.key],
                     ).map_err(|error| format!("Could not update track identifiers: {error}"))?;
                 }
@@ -1359,7 +1401,7 @@ impl LibraryCatalog {
             "SELECT p.id, p.provider, p.source_key, p.source_name, p.source_file_name,
                     p.source_artwork_url, coalesce(p.local_name, p.source_name), count(i.item_key),
                     coalesce(sum(CASE WHEN i.local_track_id IS NOT NULL THEN 1 ELSE 0 END), 0), p.synced_at,
-                    p.source_present
+                    p.source_present, p.smart_definition
              FROM bridge_playlists p LEFT JOIN bridge_items i ON i.playlist_id = p.id
              GROUP BY p.id ORDER BY coalesce(p.local_name, p.source_name) COLLATE NOCASE, p.id"
         ).map_err(|error| format!("Could not read imported playlists: {error}"))?;
@@ -1399,7 +1441,8 @@ impl LibraryCatalog {
                        AND i2.source_present = 1 AND p2.source_present = 1 AND p2.provider <> p.provider),
                     i.source_metadata,
                     (SELECT m.candidate_json FROM bridge_online_matches m
-                     WHERE m.playlist_id = i.playlist_id AND m.item_key = i.item_key AND m.selected = 1)
+                     WHERE m.playlist_id = i.playlist_id AND m.item_key = i.item_key AND m.selected = 1),
+                    i.source_location
              FROM bridge_items i JOIN bridge_playlists p ON p.id = i.playlist_id
              LEFT JOIN tracks t ON t.id = i.local_track_id
              WHERE i.playlist_id = ?1 ORDER BY i.local_position, i.item_key LIMIT ?2 OFFSET ?3"
@@ -1426,6 +1469,7 @@ impl LibraryCatalog {
                     other_provider_count: row.get(16)?,
                     source_metadata: optional_json(row, 17)?,
                     online_match: optional_json(row, 18)?,
+                    source_location: row.get(19)?,
                 })
             })
             .map_err(|error| format!("Could not read playlist entries: {error}"))?;
@@ -1515,6 +1559,8 @@ impl LibraryCatalog {
             "SELECT coalesce(source_track_id, ''), title, artist, album, duration_ms, source_location
              FROM bridge_items WHERE playlist_id = ?1 AND item_key = ?2 AND origin = 'source'",
             params![id, key], |row| Ok(SourceTrack {
+                artwork_url: None,
+                source_url: None,
                 key: key.to_owned(), source_id: row.get(0)?, title: row.get(1)?,
                 artist: row.get(2)?, album: row.get(3)?, duration_ms: row.get(4)?, isrc: None, location: row.get(5)?,
             }),
@@ -1699,17 +1745,27 @@ fn require_changed(changed: usize) -> Result<(), String> {
 }
 
 fn playlist_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<BridgePlaylist> {
+    let provider: String = row.get(1)?;
+    let file_name: String = row.get(4)?;
+    // Serato encodes regular subcrate ancestry in the crate filename.
+    let source_hierarchy = if provider == "serato" {
+        let stem = Path::new(&file_name).file_stem().and_then(|name| name.to_str()).unwrap_or("");
+        let parts: Vec<String> = stem.split("%%").map(str::to_owned).collect();
+        (parts.len() > 1 && parts.iter().all(|part| !part.is_empty())).then_some(parts)
+    } else { None };
     Ok(BridgePlaylist {
         id: row.get(0)?,
-        provider: row.get(1)?,
+        provider,
         source_key: row.get(2)?,
         source_name: row.get(3)?,
-        source_file_name: row.get(4)?,
+        source_file_name: file_name,
+        source_hierarchy,
         source_artwork_url: row.get(5)?,
         name: row.get(6)?,
         item_count: row.get(7)?,
         resolved_count: row.get(8)?,
         synced_at: row.get(9)?,
         source_present: row.get::<_, i64>(10)? != 0,
+        smart_definition: optional_json(row, 11)?,
     })
 }

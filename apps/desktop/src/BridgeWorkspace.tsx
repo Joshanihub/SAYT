@@ -7,15 +7,17 @@ import {
   type OnlineTrackMetadata,
 } from "./audiusMetadata";
 import { OfflineOpenSubsonicBrowser } from "./OfflineOpenSubsonicBrowser";
+import { SourceCollectionsBrowser } from "./SourceCollectionsBrowser";
 import "./bridge.css";
 
 const IMPORT_OPTIONS = [
   { command: "bridge_import_rekordbox", label: "Import rekordbox XML" },
-  { command: "bridge_import_traktor", label: "Import Traktor NML" },
+  { command: "bridge_import_traktor", label: "Import Traktor NML / Smartlists" },
+  { command: "bridge_import_serato", label: "Import Serato crate" },
   { command: "bridge_import_apple_music", label: "Import Apple Music XML" },
   { command: "bridge_import_spotify", label: "Import Spotify JSON" },
   { command: "bridge_import_youtube_music", label: "Import YouTube Music CSV" },
-  { command: "bridge_import_tidal_csv", label: "Import Tidal CSV" },
+  { command: "bridge_import_tidal_csv", label: "SAYT interchange CSV (TIDAL preset)" },
   { command: "bridge_import_custom_csv", label: "Import other providers CSV" },
 ] as const;
 
@@ -36,17 +38,20 @@ type BridgePlaylist = {
   sourceKey: string;
   sourceName: string;
   sourceFileName: string;
+  sourceHierarchy: string[] | null;
   name: string;
   itemCount: number;
   resolvedCount: number;
   sourcePresent: boolean;
   syncedAt: number;
+  smartDefinition: { query: string | null; version: string | null; state: string; detail: string } | null;
 };
 
 type BridgeItem = {
   key: string;
   origin: "source" | "local";
   sourceTrackId: string | null;
+  sourceLocation: string | null;
   title: string;
   artist: string | null;
   album: string | null;
@@ -460,6 +465,9 @@ function BridgeRow({
               : ""}
             {" · License unknown · OpenSubsonic playback unavailable"}
           </small>
+        )}
+        {sourceProvider === "serato" && item.sourceLocation && (
+          <small>Serato source path · {item.sourceLocation}</small>
         )}
         {sourceProvider === "opensubsonic" && (
           <small>OpenSubsonic playback is unavailable. Imported metadata cannot load to a deck.</small>
@@ -986,6 +994,7 @@ export function BridgeWorkspace({
         </div>
       </header>
       <OfflineOpenSubsonicBrowser />
+      <SourceCollectionsBrowser onChanged={() => setRevision((value) => value + 1)} />
       <section aria-label="Built-in audio providers">
         <h3>Built-in audio providers</h3>
         {providersLoading && <p role="status">Loading provider information…</p>}
@@ -1035,10 +1044,11 @@ export function BridgeWorkspace({
         )}
       </form>
       <details className="bridge-note">
-        <summary>Tidal and other provider CSV format</summary>
+        <summary>SAYT interchange CSV format</summary>
         <p>
-          Use a UTF-8 CSV with playlist_name and title columns. For other
-          providers, include provider. Optional columns are playlist_id,
+          Use a UTF-8 SAYT interchange CSV with playlist_name and title columns.
+          Include provider for the generic importer. The TIDAL preset uses the
+          same interchange format. For Soundiiz exports, use the Soundiiz controls above. Optional columns are playlist_id,
           track_id, artist, album and duration_ms. Rows retain their order.
           Convert your export to this format before importing.
         </p>
@@ -1054,6 +1064,7 @@ export function BridgeWorkspace({
         </p>
       )}
       {message && <p role="status">{message}</p>}
+      {busy && !onlineProgress && <p role="status">Updating the Bridge catalog…</p>}
       {loading ? (
         <p role="status">Loading imported playlists…</p>
       ) : (
@@ -1080,7 +1091,7 @@ export function BridgeWorkspace({
               >
                 <strong>{playlist.name}</strong>
                 <small>
-                  {playlist.provider} · {playlist.itemCount} entries
+                  {playlist.sourceHierarchy ? playlist.sourceHierarchy.join(" / ") : playlist.provider} · {playlist.itemCount} entries
                   {!playlist.sourcePresent ? " · Removed from source" : ""}
                 </small>
               </button>
@@ -1116,6 +1127,14 @@ export function BridgeWorkspace({
                       Source: {detail.playlist.sourceName} ·{" "}
                       {detail.playlist.sourceFileName}
                     </p>
+                    {detail.playlist.smartDefinition && (
+                      <details open>
+                        <summary>Traktor Smartlist · {detail.playlist.smartDefinition.state.replaceAll("_", " ")}</summary>
+                        <p>{detail.playlist.smartDefinition.detail}</p>
+                        <p>Expression version · {detail.playlist.smartDefinition.version || "Unknown"}</p>
+                        <pre>{detail.playlist.smartDefinition.query || "No expression in export"}</pre>
+                      </details>
+                    )}
                     {!detail.playlist.sourcePresent && (
                       <p>
                         Source playlist no longer appears in the export. Local

@@ -116,3 +116,13 @@ removal. Playlist summaries require a matching getPlaylist import to view
 entries. This is source-level implementation only. Runtime behavior, migration
 on an existing catalog and accessibility remain unverified. Live connections
 and OpenSubsonic playback are outside this slice.
+
+## M4 offline interoperability source status
+
+Serato crate parsing, Traktor Smartlist snapshot evaluation and Soundiiz
+TIDAL playlist/typed collection imports are implemented in source. The
+Smartlist evaluator supports only the documented text-rule subset. Other
+rules and missing collection metadata remain visible as unsupported or
+incomplete definitions. No runtime, migration, packaged-app or hardware
+verification was performed for this change. Representative exporter files
+and the version-10 migration still require execution evidence.

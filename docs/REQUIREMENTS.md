@@ -149,3 +149,25 @@ The first real Track Preparation capability is available both in the selected-tr
 | BPM, waveform, and manual-grid persistence                   | Schema v1-to-v4, v2-to-v4, v3-to-v4 migrations, anchor persistence/clear/bounds, BPM correction, and effective-deck-BPM tests | Restart SAYT and confirm saved waveform, tag, analysis, correction, and manual anchor remain distinct and restore for the same catalog identity |
 
 The 0–1 periodicity score and the 60–200 search range are an initial engineering choice, not a validated commercial-music accuracy claim. The 160-bin waveform is a compact display summary, not a lossless audio signal. A representative, licensed test corpus and manual beat references are required before SAYT advertises analysis accuracy beyond deterministic fixtures.
+
+## M4 offline interoperability
+
+- Import Serato .crate files through the native picker. Read vrsn and ordered
+  otrk/ptrk records, preserve duplicate paths and keep unmatched entries.
+  The supported version is 1.0/Serato ScratchLive Crate. Preserve subcrate
+  ancestry encoded with %% in the filename when present. Do not infer a drive
+  mount from relative track paths.
+- Import Traktor SMARTLIST definitions and their SEARCH_EXPRESSION query.
+  Materialize supported version-1 text rules against the exported collection
+  in collection order. The supported fields are ARTIST, GENRE and TITLE with
+  contains, equality and inequality, joined by AND/OR and parentheses.
+  Unsupported rules or insufficient metadata retain their definition and
+  report why no snapshot was produced. Reimport to refresh the snapshot.
+  Traktor's live evaluation and display sorting are not reproduced.
+- Import Soundiiz TIDAL JSON or CSV as a playlist, liked tracks, saved albums
+  or followed artists. Validate the platform and item type when supplied.
+  Keep source entities separate from ordered collection membership and local
+  names. Store supplied identifiers, metadata and explicit relationships.
+  The SAYT interchange CSV remains a separate format.
+- Preserve existing Bridge snapshots, offline OpenSubsonic data and playback
+  behavior across the catalog migration. Imports never modify source files.

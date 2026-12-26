@@ -41,6 +41,8 @@ fn items(references: &[String], tracks: &HashMap<String, AppleTrack>) -> Vec<Sou
             let key = identity_hash(&[source_id, &occurrence.to_string()]);
             *occurrence += 1;
             SourceTrack {
+                artwork_url: None,
+                source_url: None,
                 key,
                 source_id: source_id.to_owned(),
                 title: track
@@ -135,6 +137,7 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
                 })
                 .collect::<Vec<_>>();
             playlists.push(SourcePlaylist {
+                smart: None,
                 key,
                 legacy_key: None,
                 name,

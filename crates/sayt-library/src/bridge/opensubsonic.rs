@@ -30,6 +30,7 @@ pub(super) fn parse(json: &str) -> Result<Vec<SourcePlaylist>, String> {
                 Some(value) => value.as_array().ok_or("The playlist entries are invalid.")?,
                 None if playlist.get("songCount").and_then(Value::as_u64) == Some(0) => {
                     return Ok(vec![SourcePlaylist {
+                        smart: None,
                         key: format!("playlist:{id}"), legacy_key: None, name, items: Vec::new(),
                     }]);
                 }
@@ -63,6 +64,8 @@ pub(super) fn parse(json: &str) -> Result<Vec<SourcePlaylist>, String> {
         let key = identity_hash(&[&id, &occurrence.to_string()]);
         *occurrence += 1;
         items.push(SourceTrack {
+            artwork_url: None,
+            source_url: None,
             key,
             source_id: format!("opensubsonic:{id}"),
             title,
@@ -75,7 +78,13 @@ pub(super) fn parse(json: &str) -> Result<Vec<SourcePlaylist>, String> {
             location: None,
         });
     }
-    Ok(vec![SourcePlaylist { key, legacy_key: None, name, items }])
+    Ok(vec![SourcePlaylist {
+        smart: None,
+        key,
+        legacy_key: None,
+        name,
+        items,
+    }])
 }
 
 

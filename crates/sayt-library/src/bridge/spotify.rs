@@ -69,6 +69,8 @@ fn track_items(values: &[Value], library: bool) -> Vec<SourceTrack> {
             let key = identity_hash(&[&source_id, &occurrence.to_string()]);
             *occurrence += 1;
             SourceTrack {
+                artwork_url: None,
+                source_url: None,
                 key,
                 source_id,
                 title,
@@ -127,6 +129,7 @@ pub(super) fn parse(json: &str) -> Result<Vec<SourcePlaylist>, String> {
                 key
             };
             playlists.push(SourcePlaylist {
+                smart: None,
                 key,
                 legacy_key: (!has_stable_key).then_some(legacy_key),
                 name,
@@ -138,6 +141,7 @@ pub(super) fn parse(json: &str) -> Result<Vec<SourcePlaylist>, String> {
             return Err("The Spotify export contains too many saved tracks.".into());
         }
         playlists.push(SourcePlaylist {
+            smart: None,
             key: "saved-tracks".into(),
             legacy_key: None,
             name: "Spotify saved tracks".into(),

@@ -178,3 +178,12 @@ The UI test suite uses static rendering and direct component callback checks; it
 **0.2.27 — 21 December 2026.** Reconciled packaged shell, Library, and Settings evidence with the recorded `b74cee6` walkthrough; kept user-selected folder import and device operations open.
 
 **0.2.24 — 20 December 2026.** Clarified delegated token reconciliation and documented the explicit M1 acceptance gate before M2 in the roadmap and decision register.
+
+## M4 offline import surfaces
+
+BridgeWorkspace hosts the existing playlist and OpenSubsonic browsers and the
+SourceCollectionsBrowser for typed Soundiiz collections. Serato and Traktor
+use the existing playlist persistence. Smartlist definitions and evaluation
+status are stored with their source snapshots. Soundiiz album, artist and
+track entities have separate membership records in the existing catalog.
+The native picker is the import boundary. No provider connection is added.
