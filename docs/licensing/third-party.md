@@ -24,9 +24,11 @@ The project owner has not selected a license. No SAYT license grant is included 
 | Rust      | `hound`                |                 3.5.1 | Apache-2.0        | Experimental PCM WAV decoder                                                                            |
 | Rust      | `base64`               |                0.23.1 | MIT OR Apache-2.0 | Bounded embedded-artwork data URLs for the selected-track inspector                                     |
 | Rust      | `lofty`                |                0.25.5 | MIT OR Apache-2.0 | Local tag, duration, BPM/key, and on-demand artwork metadata parsing                                    |
+| Rust      | `plist`                |                1.10.4 | MIT               | Apple Music/iTunes XML property-list export reader                                                      |
+| Rust      | `quick-xml`            |                0.42.0 | MIT               | rekordbox and Traktor playlist XML parsing                                                              |
 | Rust      | `rusqlite`             |                0.43.0 | MIT               | App-local transactional music catalog and online backup                                                 |
 | Rust      | `serde`                |               1.0.228 | MIT OR Apache-2.0 | Tauri and engine snapshot serialization                                                                 |
-| Rust      | `serde_json`           |               1.0.157 | MIT OR Apache-2.0 | Tauri snapshot and persisted Hot Cue JSON encoding                                                      |
+| Rust      | `serde_json`           |               1.0.157 | MIT OR Apache-2.0 | Tauri snapshots, persisted Hot Cue encoding and Spotify export parsing                                  |
 | Rust      | `sha2`                 |                0.11.2 | MIT OR Apache-2.0 | Full-file content identity for duplicate/move recovery                                                  |
 | Rust      | `walkdir`              |                 2.5.1 | Unlicense/MIT     | Recursive selected-root scan with symlink following disabled                                            |
 | Rust      | `tracing`              |                0.1.44 | MIT               | Structured startup logging                                                                              |

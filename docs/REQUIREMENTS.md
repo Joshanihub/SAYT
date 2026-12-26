@@ -2,8 +2,8 @@
 
 **Status:** PROPOSED acceptance contract<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-20<br>
-**Version:** 0.1.19
+**Date:** 2026-12-26<br>
+**Version:** 0.1.21
 
 ## Functional requirements
 
@@ -79,6 +79,32 @@ The Browse view selects one catalog track for its contextual inspector. It shows
 | Runtime layout                                                                          | Frontend tests and production build                                            | Capture the running library at 1440×900, 1280×800, and narrow size; check focus, scroll areas, and error/empty states                       |
 
 The 10,000-row test verifies search paging against catalog rows; it is not evidence of 10,000-file scan throughput. Physical audio output and sustained performance-control tests remain separate M1 acceptance items.
+
+## Screen 03 — Playlist and Collection Bridge first import slice
+
+**Status:** PROPOSED acceptance contract; local export import is implemented in this branch and provider-connected sync remains open<br>
+**Owner:** SAYT project owner<br>
+**Date:** 2026-12-26<br>
+**Version:** 0.3
+
+This M4 slice imports user-selected local exports into a durable source snapshot. It does not log in to streaming accounts, poll provider APIs, write to external playlists, or grant remote playback. Account connection, provider permissions and remote synchronization require separate accepted designs and provider capability checks. Stream resolution is distinct from import: this slice resolves only to indexed local tracks that the engine can actually load, and keeps other entries visible as unavailable.
+
+1. Import fixed ordered playlists from rekordbox DJ_PLAYLISTS XML, Traktor NML, Apple Music/iTunes XML library exports, Spotify Playlist/YourLibrary JSON exports, and Google Takeout YouTube Music CSV files. Preserve source IDs where present, repeated entries, names, source order and metadata available in the export.
+2. Store provider, export-file and playlist identity with each imported snapshot. Reimporting the same export updates source metadata and items in place. Source order refreshes until the user chooses local reordering; afterwards source order continues updating separately and the local order is retained. Locally added entries, name, hidden state and notes survive source refresh.
+3. Mark source tracks removed from their export without silently deleting their local records. Mark source playlists missing when absent on a later import from the same export file. Rekordbox playlists without stable IDs use folder path and playlist name as their identity scope; renames or moves therefore appear as a missing old playlist and a new playlist. Within that scope, same-name playlists without provider IDs use an order-independent source-track fingerprint so source reordering does not swap SAYT-local state. A changed snapshot may retain its prior playlist identity only when source-track overlap gives a unique mutual match. Ambiguous matches remain separate rather than transferring local names, notes, hidden state, or manual mappings. Identical same-name siblings have no distinguishable provider identity; source occurrence is the deterministic tie-breaker.
+4. Match against local catalog paths or unique normalized title/artist plus compatible album or duration metadata. Ambiguous, incomplete, unavailable or missing source entries remain visible and unresolved. Manual mapping is retained only while imported track metadata is unchanged. Show whether each match can load in a deck; unsupported local formats never become enabled deck actions.
+5. A playlist can add a local catalog track, keep local notes, hide entries, rename and reorder without changing the source export. Repeated source entries remain distinct; duplicate local additions are prevented.
+6. Import requires an explicit native file selection. Each import is bounded to 32 MiB and runs as a database transaction. Cancellation of the file picker changes no catalog state. A malformed or oversized export reports an actionable error and leaves the previous snapshot intact.
+7. Stream accounts, account status, permissions, artwork refresh, external edits, album/artist collection import, Tidal, and Serato crate parsing are not implemented by this slice. Traktor smart lists are not materialized. YouTube video identifiers alone do not establish music identity or playability.
+
+| Scenario                             | Automated evidence                                                                                                              | Runtime evidence required                                                                            |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Export parsing, metadata and order   | Parser fixtures for each implemented format, malformed input, repeated and missing entries                                      | Import representative exports from the supported desktop provider versions                           |
+| Refresh and local organization       | Catalog tests for source reorder, user reorder, added items, notes, hidden items, changed source metadata and removed playlists | Reimport changed exports in the packaged app and restart to confirm durable state                    |
+| Track resolution and deck capability | Unique/ambiguous/local matching, stale manual match invalidation and unsupported-format states                                  | Load an actually matched local PCM WAV into each deck; no stream playback claim                      |
+| Account and online resolution        | Not implemented                                                                                                                 | Separate provider authorization, permission, service availability and source-specific playback gates |
+
+**Recorded runtime evidence, 2026-12-26:** one generated rekordbox export was imported into the private Windows package, matched by local file location, loaded to Deck A while stopped, reimported without duplication, and confirmed present after normal app relaunch. This does not complete the representative-export, each-deck, account, provider, hardware, or acceptance gates in the table.
 
 ## Screen 04 — Local BPM analysis first slice
 

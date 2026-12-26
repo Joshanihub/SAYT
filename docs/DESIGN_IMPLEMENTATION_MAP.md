@@ -2,8 +2,8 @@
 
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-21<br>
-**Version:** 0.2.27
+**Date:** 2026-12-26<br>
+**Version:** 0.2.28
 
 This maps every screen in the supplied Stitch archive to the current product boundary. The task handoff identifies the designs as founder-approved; that provenance is recorded here without implying that the Stitch prototype or every screen's behavior was independently re-tested. Prototype simulations are reference material, not evidence of working SAYT features. Surface authority follows the master guide §2.1. Hex values below are Stitch references/current implementation facts. Routine token reconciliation is delegated to Codex: sample the original PNGs, record the semantic mapping and runtime evidence, and retain founder final product acceptance. Escalate a material change to accepted SAYT brand meaning. Clean-room Mochy observations and the local source audit are recorded in [`MOCHY_REFERENCE_RESEARCH.md`](MOCHY_REFERENCE_RESEARCH.md) and [`DESIGN_AUDIT_MOCHY.md`](DESIGN_AUDIT_MOCHY.md).
 
@@ -15,7 +15,7 @@ This maps every screen in the supplied Stitch archive to the current product bou
 | Deck A / Deck B signals                          | Signal Lime `#C7F36B` / Ice Cyan `#38BDF8`                                      | Used for deck identity, waveform, transport, and crate accents.                                                                                                                                                                                                                   |
 | Text / warning                                   | Neutral text ramp / coral `#F43F5E` / amber `#FB923C` (provisional references)  | Current CSS values are applied to text, errors, and actual master-meter presentation; they remain provisional until original-PNG sampling and runtime reconciliation are recorded.                                                                                                |
 | Typography                                       | Space Grotesk, Inter, JetBrains Mono                                            | 16 local variable text-font subsets and the 66-ligature Material Symbols subset are loaded via `fonts.css`; build manifest records sources and hashes. The corrected Windows render showed the roles/icons at a 1280×800 client viewport; matched Stitch comparison remains open. |
-| Application shell                                | Persistent workspace navigation, current-page context, engine and device status | A left workspace rail links the implemented DJ, Library, Preparation, Studio, and Settings routes. Bridge and FX/Sampler have no inert navigation controls; their accepted dependencies remain deferred. Searchable Settings exposes only Audio & devices and Keyboard shortcuts. |
+| Application shell                                | Persistent workspace navigation, current-page context, engine and device status | A left workspace rail links the implemented DJ, Library, Preparation, Studio, and Settings routes. Playlist Bridge is a Library subworkspace. FX/Sampler remain deferred. Searchable Settings exposes Audio & devices and Keyboard shortcuts.                                     |
 | Responsive layout                                | Desktop 1440×900, compact 1280, narrow stacked layout                           | The current Windows Tauri window rendered at a 1280×800 client viewport. 1440×900 and narrow captures, plus matched Stitch comparisons at all target sizes, remain NOT RUN.                                                                                                       |
 
 ## Screen-by-screen implementation record
@@ -57,12 +57,11 @@ This maps every screen in the supplied Stitch archive to the current product bou
 ### Screen 03 — Playlist & Collection Bridge
 
 - **Reference / asset:** `design/reference/SAYT-Stitch-v1/stitch_sayt_dj_audio_studio/sayt_playlist_collection_bridge/screen.png` and `code.html`.
-- **Workspace / target:** Collection/import bridge; deferred, target milestone not assigned.
-- **Required frontend:** Collection source selection, mapping/preview, progress, conflict and error states.
-- **Required backend:** Provider authorization, import/export, mapping persistence, and conflict handling; none exists in M1.
-- **Current source:** No Bridge route is exposed in the workspace rail. There is no bridge screen or provider integration; accepted dependency and consent decisions remain open.
-- **Verification:** Design complete/approved: yes, per supplied handoff. Prototype interaction complete: not verified. Source implementation: deferred. Automated/runtime/physical verification: N/A. Deferred: yes.
-- **Manual requirements / limitations:** Define supported providers, consent, credentials handling, and conflict policy before implementation. No playlist or account data is accessed.
+- **Workspace / target:** Playlist Bridge tab within the Library; M4 first import slice.
+- **Current source:** Native user-selected import for rekordbox XML, Traktor NML, Apple Music/iTunes XML, Spotify data-export JSON and Google Takeout YouTube Music CSV. Source snapshots and local edits use the music catalog; locally matched decoder-supported files can load into either deck. Imported streaming identities without a local match remain unavailable.
+- **Interactions:** Import or refresh an export, browse ordered entries, match by local catalog search, add local tracks, rename and reorder locally, hide and annotate entries, retry a local match, and load a supported local WAV to Deck A or B.
+- **Verification:** Parser and catalog regression tests are present. Full workspace runtime and packaged import/reimport have not yet been verified.
+- **Manual requirements / limitations:** Account authorization, provider permissions, Tidal, Serato crate files, streaming resolution/playback, album/artist collections and automatic provider sync are not implemented. Imported metadata and local organization remain separate. Rekordbox exports lack a stable playlist identity, so moving or renaming a playlist results in a retained locally organized missing source and a new import entry.
 
 ### Screen 04 — Track Preparation & Analysis
 

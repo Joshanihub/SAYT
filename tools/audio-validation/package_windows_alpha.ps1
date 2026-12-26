@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [string]$OutputRoot
+    [string]$OutputRoot,
+    [string]$CargoTargetRoot
 )
 
 Set-StrictMode -Version Latest
@@ -81,7 +82,12 @@ try {
     $ownsReservation = $false
     $ownsStagingDirectory = $false
     $ownsArchivePartial = $false
-    $buildTargetRoot = Join-Path $repositoryRoot 'target\windows-alpha'
+    $buildTargetRoot = if ([string]::IsNullOrWhiteSpace($CargoTargetRoot)) {
+        Join-Path $repositoryRoot 'target\windows-alpha'
+    }
+    else {
+        [System.IO.Path]::GetFullPath($CargoTargetRoot)
+    }
     $applicationPath = Join-Path $buildTargetRoot 'release\sayt-desktop.exe'
     $frontendDist = Join-Path $buildTargetRoot 'frontend-dist'
 }
@@ -240,10 +246,10 @@ START
 5. Deck transport, deck gain/EQ, master level/crossfader, and output-device state are available for evaluation.
 
 SCOPE
-Local library/catalog, supported PCM WAV deck loading, two-deck transport and mixing controls, output-device selection, hot cues/manual loops, local preparation annotations, DJ workspace, and a Studio shell connected to M1 master controls.
+Local library/catalog, local playlist export imports (rekordbox XML, Traktor NML, Apple Music/iTunes XML, Spotify data-export JSON, and Google Takeout YouTube Music CSV), local metadata matching, supported PCM WAV deck loading, two-deck transport and mixing controls, output-device selection, hot cues/manual loops, local preparation annotations, DJ workspace, and a Studio shell connected to M1 master controls.
 
 NOT AVAILABLE OR NOT ACCEPTED
-Streaming, accounts/cloud sync, recording, plugins, controller support, mobile, and a professional multitrack project/routing engine are unavailable. Physical audio quality, latency/dropouts, device-loss recovery, gig safety, exact viewport acceptance, M1 acceptance, and production readiness are not established by this package.
+Streaming playback, provider accounts/permissions, cloud sync, Tidal imports, Serato crate imports, album/artist collection imports, recording, plugins, controller support, mobile, and a professional multitrack project/routing engine are unavailable. Physical audio quality, latency/dropouts, device-loss recovery, gig safety, exact viewport acceptance, M1 acceptance, and production readiness are not established by this package.
 
 FILES AND DATA
 The portable app does not install Start Menu shortcuts. Removing this package does not remove your local catalog or cues. This private alpha stores its catalog, cues, and WebView profile under %LOCALAPPDATA%\org.sayt.desktop.alpha; catalog and cue subfolders are music-library-v1 and hot-cues-v1. Review this folder in File Explorer before removing alpha data. No personal music folder is scanned unless you explicitly choose it inside SAYT.

@@ -2,8 +2,24 @@
 
 **Status:** ACTIVE<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-21<br>
-**Version:** 0.4.21
+**Date:** 2026-12-26<br>
+**Version:** 0.4.24
+
+## 2026-12-26 — Stable identity for playlists without provider IDs
+
+- Same-name Rekordbox and ID-less Spotify playlists now use an order-independent source-track fingerprint within the provider's existing identity scope. A changed snapshot follows an earlier identity only when track-count overlap produces a unique mutual match. Repeated track IDs retain their multiplicity; ambiguous and zero-overlap replacements remain separate so local metadata cannot silently transfer.
+- Reconciliation reads only currently-present playlists and applies deterministic playlist-pair and shared-track comparison budgets across the entire import. Schema-v6-to-v7 migration coverage verifies Bridge tables are added while preparation markers remain intact.
+- Independent review found three P2 findings and one P3 bound issue; the current revision addresses zero-overlap state transfer, repeated-entry loss in legacy matching, stale-snapshot candidates, per-pair item scans, and per-scope budget resets. A second read-only pass found no remaining P0–P3 issues and did not run tests. Regressions cover same-name reorder/content-edit, repeated-track fingerprints, unrelated replacement, and v6 migration.
+- Executed on C: `cargo fmt --all --check`, `cargo test -p sayt-library --locked` (58 passed), and strict library Clippy (passed). Full-workspace checks, exact-head remote CI, a rebuilt package, and packaged runtime verification for this revision remain pending. The prior package/runtime record is historical and does not cover these code changes.
+
+## 2026-12-26 — First local Bridge import and matching slice
+
+- Added a persistent Bridge catalog for local rekordbox XML, Traktor NML, Apple Music/iTunes XML, Spotify account-export JSON, and Google Takeout YouTube Music CSV. Re-import refreshes source-owned values while keeping SAYT playlist naming, ordering, notes, hidden entries, and extra local tracks separately stored.
+- Added local catalog matching, explicit unresolved and missing-source states, manual match correction, and stopped-deck load actions only for supported matched files. This slice does not authenticate streaming accounts, resolve remote streams, download artwork, or import Tidal, Serato crates, or album/artist collections.
+- Independent read-only review found that Google's documented YouTube Music `Artist Name` header was not recognized and hidden entries made the sidebar count disagree with playlist details. The parser now accepts the documented header and its earlier `Artist Name 1` alias; sidebar counts include retained hidden entries, matching the detail total. Google's current [YouTube Music export schema](https://developers.google.com/data-portability/schema-reference/youtube) defines the library-song artist column as `Artist Name`.
+- The earlier local Rust workspace run passed 135/135 before two review fixes. After the fixes, all-target check and strict Clippy passed; the latest C: Library test run passed 52/52. The full post-review workspace test on C: stopped with `os error 112` before completion. An alternate-target retry that began before the C:-only instruction was stopped before tests ran; no cache was cleaned. The frontend checks (`format:check`, `lint`, `typecheck`, `test` at 156 tests, and `build`) passed after the Bridge UI was added. Exact-head CI remains pending.
+- Built the clean-source Windows portable candidate from `8d8617b496abff225e52d670574c1bb915216aa4` at `C:\Dev\SAYT\target\bridge-packages\SAYT-Windows-Alpha-0.1.0-8d8617b496ab` and `.zip`. Independent payload and archive verification passed. ZIP SHA-256: `176b3154d7e71308e6b75f2bd193e90a50cf48c61fe9c94c1c85609d360726be`; executable SHA-256: `fa5f1f0d9805291393ed883006e25cddcb6d06abedd1d8b991c63317ceab2dd2`.
+- In the packaged Tauri app, imported a generated one-item rekordbox XML fixture, observed a local file-location match, and loaded the match into Deck A in Ready/Stopped state. Reimport retained one playlist and one item. The playlist persisted after normal close/relaunch; deck session state returned empty. No playback started. The private alpha profile now contains the added `Codex Runtime Verification` playlist. Account-provider access, remote stream playback, physical audio, accessibility acceptance, and M1 acceptance remain unverified.
 
 ## 2026-12-21 — Keep imported library folder labels readable
 

@@ -15,3 +15,11 @@ When a library track is loaded into a deck, SAYT applies a user correction first
 Run the library regression suite from the repository root with `cargo test -p sayt-library`. It uses temporary directories and actual generated audio files for scanner tests; the 10,000-row search test isolates paging behavior and is not a scan-throughput benchmark or a user-library demonstration.
 
 For the current operator flow and recovery steps, see [`docs/music-library-runbook.md`](../../docs/music-library-runbook.md).
+
+## Playlist Bridge import
+
+The local catalog can import rekordbox DJ_PLAYLISTS XML, Traktor NML fixed playlists, Apple Music/iTunes XML, Spotify account-export JSON, and Google Takeout YouTube Music CSV. The desktop obtains file paths from its native picker. Source snapshots and local names, order, added tracks, hidden state and notes persist independently. Reimport updates source entries without writing to the external file. Removed entries and unmatched items remain visible.
+
+When Rekordbox or a Spotify export does not provide a stable playlist ID, SAYT scopes identity to the Rekordbox folder/name path or Spotify playlist name and uses an order-independent source-track fingerprint. A changed snapshot can reuse the former identity only when source-track overlap gives a unique mutual match; ambiguous or zero-overlap matches are kept separate. Reconciliation reads active snapshots only and applies deterministic playlist-pair and shared-track comparison budgets to the entire import. Identical same-name siblings without provider IDs remain indistinguishable beyond their source occurrence.
+
+Only a unique local catalog match is eligible for deck loading, and the decoder capability is checked separately. There is no streaming playback, account connection, provider API synchronization, Tidal integration, Serato crate reader, or album/artist collection importer in this slice. Traktor smart lists are skipped. See [`docs/REQUIREMENTS.md`](../../docs/REQUIREMENTS.md) for the Screen 03 contract.
