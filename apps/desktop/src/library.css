@@ -2463,3 +2463,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.library-track-candidate-beat {
+  border-left-color: #f6ac62;
+}
+
+.library-track-candidate-beat[data-downbeat="true"] {
+  border-left-color: #ffdf96;
+}

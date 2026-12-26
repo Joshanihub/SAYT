@@ -18,7 +18,7 @@ use sayt_engine::{
 use sayt_library::{
     AudiusPlaylistInput, BpmAnalysisProgress, BpmAnalysisStart, BridgeCopySummary,
     BridgeImportSummary, BridgeMatchCandidate, BridgePlaylist, BridgePlaylistDetail,
-    LibraryCatalog, LibraryCollection, LibraryFolder, OfflineLibrary, OfflinePage, OfflinePlaylist,
+    BeatgridAnalysisRecord, LibraryCatalog, LibraryCollection, LibraryFolder, OfflineLibrary, OfflinePage, OfflinePlaylist,
     OfflineTrack, OnlineMatch, OnlineTrackMetadata, CollectionPage, SourceCollection,
     PhraseSection, PhraseSectionKind, PreparationCuePoint, PreparationLoopRegion, ScanCancellation,
     ScanProgress, ScanStart, TrackPage, TrackQuery,
@@ -38,6 +38,8 @@ struct LibraryService {
     bpm_analysis_active: Arc<AtomicBool>,
     bpm_analysis_progress: Arc<Mutex<Option<BpmAnalysisProgress>>>,
     bpm_analysis_cancellation: Arc<AtomicBool>,
+    beatgrid_job: Arc<Mutex<Option<String>>>,
+    beatgrid_progress: Arc<Mutex<Option<BpmAnalysisProgress>>>,
     initialized: Arc<OnceLock<Result<(), String>>>,
 }
 
@@ -51,6 +53,8 @@ impl LibraryService {
             bpm_analysis_active: Arc::new(AtomicBool::new(false)),
             bpm_analysis_progress: Arc::new(Mutex::new(None)),
             bpm_analysis_cancellation: Arc::new(AtomicBool::new(false)),
+            beatgrid_job: Arc::new(Mutex::new(None)),
+            beatgrid_progress: Arc::new(Mutex::new(None)),
             initialized: Arc::new(OnceLock::new()),
         }
     }
@@ -102,7 +106,8 @@ impl LibraryService {
 
     fn bpm_analysis_status(&self) -> BackgroundProgress<BpmAnalysisProgress> {
         BackgroundProgress {
-            active: self.bpm_analysis_active.load(Ordering::Acquire),
+            active: self.bpm_analysis_active.load(Ordering::Acquire)
+                && self.beatgrid_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_none(),
             progress: self
                 .bpm_analysis_progress
                 .lock()
@@ -535,13 +540,117 @@ fn library_start_bpm_analysis(
 
 #[tauri::command]
 fn library_cancel_bpm_analysis(library: tauri::State<'_, LibraryService>) -> bool {
-    if !library.bpm_analysis_active.load(Ordering::Acquire) {
+    if library.beatgrid_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_some()
+        || !library.bpm_analysis_active.load(Ordering::Acquire) {
         return false;
     }
     library
         .bpm_analysis_cancellation
         .store(true, Ordering::Release);
     true
+}
+
+struct BeatgridJobGuard {
+    active: Arc<AtomicBool>,
+    job: Arc<Mutex<Option<String>>>,
+}
+
+impl Drop for BeatgridJobGuard {
+    fn drop(&mut self) {
+        *self.job.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        self.active.store(false, Ordering::Release);
+    }
+}
+
+#[tauri::command]
+fn library_start_beatgrid_analysis(
+    app: tauri::AppHandle, library: tauri::State<'_, LibraryService>, track_id: String,
+) -> Result<BpmAnalysisStart, String> {
+    library.begin_bpm_analysis()?;
+    *library.beatgrid_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(track_id.clone());
+    let initial = BpmAnalysisProgress {
+        track_id: track_id.clone(), state: "preparing".into(), processed_frames: 0,
+        total_frames: None, candidate_bpm: None, confidence: None,
+        message: "Checking the selected library file".into(),
+    };
+    *library.beatgrid_progress.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(initial);
+    let service = library.inner().clone();
+    let spawned = thread::Builder::new().name("sayt-beatgrid-analysis".into()).spawn(move || {
+        let _guard = BeatgridJobGuard {
+            active: Arc::clone(&service.bpm_analysis_active), job: Arc::clone(&service.beatgrid_job),
+        };
+        let publish = |progress: BpmAnalysisProgress| {
+            *service.beatgrid_progress.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(progress.clone());
+            if let Err(error) = app.emit("library-beatgrid-progress", &progress) {
+                tracing::warn!(component = "beatgrid", error = %error, "Could not publish beatgrid progress");
+            }
+        };
+        if let Err(error) = service.catalog().and_then(|catalog| {
+            catalog.analyze_beatgrid(&track_id, &service.bpm_analysis_cancellation, &publish)
+        }) {
+            publish(BpmAnalysisProgress {
+                track_id, state: "failed".into(), processed_frames: 0, total_frames: None,
+                candidate_bpm: None, confidence: None, message: error,
+            });
+        }
+    });
+    if let Err(error) = spawned {
+        *library.beatgrid_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        library.end_bpm_analysis();
+        return Err(format!("Could not start beatgrid analysis: {error}"));
+    }
+    Ok(BpmAnalysisStart { started: true, message: "Beatgrid analysis started".into() })
+}
+
+#[tauri::command]
+fn library_beatgrid_status(
+    library: tauri::State<'_, LibraryService>, track_id: String,
+) -> Option<BpmAnalysisProgress> {
+    let job = library.beatgrid_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if job.as_deref() != Some(track_id.as_str()) { return None; }
+    let progress = library.beatgrid_progress.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+    progress
+}
+
+#[tauri::command]
+fn library_cancel_beatgrid_analysis(library: tauri::State<'_, LibraryService>, track_id: String) -> bool {
+    let job = library.beatgrid_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if job.as_deref() != Some(track_id.as_str()) { return false; }
+    library.bpm_analysis_cancellation.store(true, Ordering::Release);
+    true
+}
+
+#[tauri::command]
+async fn library_beatgrid_result(
+    library: tauri::State<'_, LibraryService>, track_id: String,
+) -> Result<Option<BeatgridAnalysisRecord>, String> {
+    let service = library.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || service.catalog()?.beatgrid_analysis(&track_id))
+        .await.map_err(|_| "Could not read the beatgrid candidate.".to_string())?
+}
+
+#[tauri::command]
+async fn library_apply_beatgrid_tempo(library: tauri::State<'_, LibraryService>, track_id: String) -> Result<(), String> {
+    let service = library.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || service.catalog()?.apply_beatgrid_tempo(&track_id))
+        .await.map_err(|_| "Could not apply the beatgrid tempo.".to_string())?
+}
+
+#[tauri::command]
+async fn library_apply_beatgrid_downbeat(
+    library: tauri::State<'_, LibraryService>, track_id: String, position_ms: u64,
+) -> Result<(), String> {
+    let service = library.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || service.catalog()?.apply_beatgrid_downbeat(&track_id, position_ms))
+        .await.map_err(|_| "Could not apply the manual downbeat.".to_string())?
+}
+
+#[tauri::command]
+fn library_clear_beatgrid_candidate(library: tauri::State<'_, LibraryService>, track_id: String) -> Result<(), String> {
+    if library.beatgrid_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_deref() == Some(track_id.as_str()) {
+        return Err("Cancel the active beatgrid analysis first.".into());
+    }
+    library.catalog()?.clear_beatgrid_analysis(&track_id)
 }
 
 #[tauri::command]
@@ -1634,6 +1743,13 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             library_bpm_analysis_status,
             library_start_bpm_analysis,
             library_cancel_bpm_analysis,
+            library_start_beatgrid_analysis,
+            library_beatgrid_status,
+            library_cancel_beatgrid_analysis,
+            library_beatgrid_result,
+            library_apply_beatgrid_tempo,
+            library_apply_beatgrid_downbeat,
+            library_clear_beatgrid_candidate,
             library_set_bpm_correction,
             library_track_waveform,
             library_beatgrid_anchor,

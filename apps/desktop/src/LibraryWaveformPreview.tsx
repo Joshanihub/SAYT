@@ -1,4 +1,5 @@
 import { buildBeatgridMarkers } from "./libraryBeatgrid";
+import { buildCandidateBeatMarkers, type CandidateGrid } from "./libraryCandidateBeatgrid";
 import {
   formatPhraseTime,
   MILLISECONDS_PER_SECOND,
@@ -21,6 +22,7 @@ export type LibraryWaveformPreviewProps = {
     firstDownbeatMs: number;
     draft: boolean;
   } | null;
+  candidateGrid?: CandidateGrid | null;
   phraseSections?: PhraseSection[];
   preparationCuePoints?: PreparationCuePoint[];
   preparationLoopRegions?: PreparationLoopRegion[];
@@ -32,6 +34,7 @@ export function LibraryWaveformPreview({
   peaks,
   durationSeconds,
   beatgrid,
+  candidateGrid = null,
   phraseSections = [],
   preparationCuePoints = [],
   preparationLoopRegions = [],
@@ -68,6 +71,7 @@ export function LibraryWaveformPreview({
         <span role="status">Loading saved waveform…</span>
       ) : peaks ||
         beatgrid ||
+        candidateGrid ||
         phraseSections.length > 0 ||
         preparationCuePoints.length > 0 ||
         preparationLoopRegions.length > 0 ? (
@@ -78,7 +82,7 @@ export function LibraryWaveformPreview({
             beatgrid
               ? `${beatgrid.draft ? "Draft" : "Saved"} manual 4/4 beatgrid for ${trackTitle} at ${beatgrid.bpm.toFixed(1)} BPM, with first downbeat at ${(beatgrid.firstDownbeatMs / MILLISECONDS_PER_SECOND).toFixed(3)} seconds`
               : `Saved waveform for ${trackTitle}`
-          }${phraseMapLabel}${preparationMarkerLabel}`}
+          }${candidateGrid ? "; automatic beat phase candidate" : ""}${phraseMapLabel}${preparationMarkerLabel}`}
         >
           {peaks === null ? (
             <span
@@ -177,6 +181,13 @@ export function LibraryWaveformPreview({
                   aria-hidden="true"
                   style={{ left: `${marker.positionPercent}%` }}
                 />
+              ))
+            : null}
+          {candidateGrid && durationSeconds !== null
+            ? buildCandidateBeatMarkers(durationSeconds, candidateGrid).map((marker, index) => (
+                <span className="library-track-beatgrid-marker library-track-candidate-beat"
+                  key={"candidate-" + index} data-downbeat={marker.downbeat} data-draft="true"
+                  aria-hidden="true" style={{ left: marker.positionPercent + "%" }} />
               ))
             : null}
           {durationSeconds !== null &&

@@ -144,3 +144,31 @@ Format references include the [Serato crate record description](https://github.c
 [Traktor playlist documentation](https://docs.native-instruments.com/ni-tech-manuals/traktor-pro-manual/en/working-with-playlists),
 [Traktor query examples](https://community.native-instruments.com/discussion/9203/smartlist-conditional-logic-and-or-which-includes-matching-key-and-adjacent-key/p2),
 and [Soundiiz export column descriptions](https://support.soundiiz.com/hc/en-us/articles/38063068900754-How-to-Export-Your-Playlists-and-Favorites-to-a-File).
+
+## Automatic beatgrid analysis
+
+The local library reuses the existing integer PCM WAV decoder, 100 Hz RMS
+envelope, waveform generation and single analysis-worker policy. Inputs are
+limited to mono/stereo 16-, 24- or 32-bit integer WAV, 8-192 kHz, 512 MiB
+and 32 million frames. No network or audio callback is involved.
+
+Positive envelope differences form the onset signal. Normalized
+autocorrelation searches 60-200 BPM. Up to eight local peaks are refined
+using nearby transient intervals and ranked by correlation, phase alignment
+and occupied beat slots. Up to four alternatives are retained. The score
+combines these heuristics and phase concentration. It is not a probability.
+Weak evidence or similar alternatives yields an uncertain result.
+
+Beat phase is a position within one interval. An optional 4/4 downbeat
+requires repeated accent evidence across all four slots and is still a
+candidate requiring user acceptance. Constant-tempo grids can drift on
+expressive recordings, and intros, sparse percussion, syncopation and changing
+meter can defeat the estimator. Representative independent music evaluation
+is outstanding.
+
+Schema v11 stores candidates by track, source digest and algorithm version.
+The file is hashed before and after analysis and before restoring or applying
+a candidate. Cancellation rolls back an uncommitted result. Manual corrections
+and anchors are separate. Applying tempo uses the existing manual BPM deck
+handoff. The anchor remains a preparation annotation and does not provide
+sample-accurate sync or quantized transport.

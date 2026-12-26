@@ -14,8 +14,12 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+mod beatgrid_analysis;
+mod beatgrid_catalog;
 mod bpm_analysis;
 mod bridge;
+pub use beatgrid_analysis::{GridConfidence, GridEstimate, GridStatus, TempoAlternative};
+pub use beatgrid_catalog::BeatgridAnalysisRecord;
 pub use bridge::{
     AudiusPlaylistInput, BridgeCopySummary, BridgeImportSummary, BridgeItem, BridgeMatchCandidate,
     BridgePlaylist, BridgePlaylistDetail, OfflineLibrary, OfflinePage, OfflinePlaylist, OfflineTrack,
@@ -38,7 +42,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use walkdir::WalkDir;
 
-const SCHEMA_VERSION: i32 = 10;
+const SCHEMA_VERSION: i32 = 11;
 const SEARCH_PAGE_SIZE: u32 = 100;
 const MAX_PAGE_SIZE: u32 = 200;
 const MAX_SEARCH_CHARS: usize = 256;
@@ -755,6 +759,19 @@ impl LibraryCatalog {
                  PRAGMA user_version = 10;
                  COMMIT;"
             ).map_err(|error| format!("Could not add typed Bridge collections: {error}"))?;
+        }
+        if version < 11 {
+            connection.execute_batch(
+                "BEGIN IMMEDIATE;
+                 CREATE TABLE automatic_beatgrids (
+                   track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                   source_sha256 TEXT NOT NULL, algorithm_version TEXT NOT NULL,
+                   estimate_json TEXT NOT NULL, analyzed_at INTEGER NOT NULL,
+                   PRIMARY KEY(track_id, source_sha256, algorithm_version)
+                 );
+                 PRAGMA user_version = 11;
+                 COMMIT;"
+            ).map_err(|error| format!("Could not add automatic beatgrid storage: {error}"))?;
         }
         Ok(())
     }
@@ -2731,6 +2748,7 @@ fn hash_file_cancellable(path: &Path, cancellation: &AtomicBool) -> Result<Optio
         .map_err(|error| format!("Could not read the selected library file: {error}"))?;
     let mut hasher = Sha256::new();
     let mut buffer = vec![0; HASH_BUFFER_BYTES];
+    let mut bytes_read = 0_u64;
     loop {
         if cancellation.load(Ordering::Acquire) {
             return Ok(None);
@@ -2740,6 +2758,10 @@ fn hash_file_cancellable(path: &Path, cancellation: &AtomicBool) -> Result<Optio
             .map_err(|error| format!("Could not read the selected library file: {error}"))?;
         if count == 0 {
             break;
+        }
+        bytes_read += count as u64;
+        if bytes_read > MAX_PCM_FILE_BYTES {
+            return Err("The selected file grew beyond the analysis size limit.".into());
         }
         hasher.update(&buffer[..count]);
     }
@@ -3822,6 +3844,103 @@ mod tests {
     }
 
     #[test]
+    fn automatic_grid_persists_without_overwriting_manual_annotations() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_click_wav(&root.join("Tempo.wav"), 120.0, 16);
+        let data = fixture.path().join("app-data");
+        let catalog = LibraryCatalog::open(&data).unwrap();
+        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
+        let id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
+        catalog.set_bpm_correction(&id, Some(123.0)).unwrap();
+        catalog.set_beatgrid_anchor_ms(&id, Some(20)).unwrap();
+        let result = catalog.analyze_beatgrid(&id, &AtomicBool::new(false), |_| {}).unwrap().unwrap();
+        assert!(result.estimate.candidate_bpm.is_some());
+        assert_eq!(catalog.playback_bpm(&id).unwrap(), Some(123.0));
+        assert_eq!(catalog.beatgrid_anchor_ms(&id).unwrap(), Some(20));
+        drop(catalog);
+        let reopened = LibraryCatalog::open(&data).unwrap();
+        assert_eq!(reopened.beatgrid_analysis(&id).unwrap().unwrap().estimate, result.estimate);
+        reopened.clear_beatgrid_analysis(&id).unwrap();
+        assert!(reopened.beatgrid_analysis(&id).unwrap().is_none());
+        assert_eq!(reopened.beatgrid_anchor_ms(&id).unwrap(), Some(20));
+        assert_eq!(reopened.playback_bpm(&id).unwrap(), Some(123.0));
+    }
+
+    #[test]
+    fn automatic_grid_acceptance_and_v10_migration_preserve_manual_data() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_click_wav(&root.join("Tempo.wav"), 120.0, 16);
+        let data = fixture.path().join("app-data");
+        let catalog = LibraryCatalog::open(&data).unwrap();
+        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
+        let id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
+        catalog.set_bpm_correction(&id, Some(123.0)).unwrap();
+        catalog.set_beatgrid_anchor_ms(&id, Some(20)).unwrap();
+        catalog.connection().unwrap().execute_batch(
+            "DROP TABLE automatic_beatgrids; PRAGMA user_version = 10;"
+        ).unwrap();
+        drop(catalog);
+        let migrated = LibraryCatalog::open(&data).unwrap();
+        assert_eq!(migrated.playback_bpm(&id).unwrap(), Some(123.0));
+        assert_eq!(migrated.beatgrid_anchor_ms(&id).unwrap(), Some(20));
+        let estimate = GridEstimate {
+            candidate_bpm: Some(120.0), interval_ms: Some(500.0), phase_ms: Some(125.0),
+            downbeat_ms: Some(625.0), confidence: 0.9, classification: GridConfidence::High,
+            alternatives: Vec::new(), status: GridStatus::Candidate, reason: "Fixture".into(),
+        };
+        migrated.connection().unwrap().execute(
+            "INSERT INTO automatic_beatgrids(track_id, source_sha256, algorithm_version, estimate_json, analyzed_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, id.strip_prefix("sha256:").unwrap(), beatgrid_analysis::VERSION,
+                serde_json::to_string(&estimate).unwrap(), unix_time_millis()],
+        ).unwrap();
+        migrated.apply_beatgrid_tempo(&id).unwrap();
+        assert_eq!(migrated.playback_bpm(&id).unwrap(), Some(120.0));
+        assert_eq!(migrated.beatgrid_anchor_ms(&id).unwrap(), Some(20));
+        migrated.apply_beatgrid_downbeat(&id, 626).unwrap();
+        assert_eq!(migrated.beatgrid_anchor_ms(&id).unwrap(), Some(626));
+        migrated.clear_beatgrid_analysis(&id).unwrap();
+        assert_eq!(migrated.beatgrid_anchor_ms(&id).unwrap(), Some(626));
+        assert!(migrated.apply_beatgrid_tempo(&id).is_err());
+    }
+
+    #[test]
+    fn automatic_grid_cancellation_and_staleness_do_not_apply_candidates() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        let wav = root.join("Tempo.wav");
+        write_click_wav(&wav, 120.0, 16);
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
+        let id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
+        assert!(catalog.analyze_beatgrid(&id, &AtomicBool::new(true), |_| {}).unwrap().is_none());
+        assert!(catalog.beatgrid_analysis(&id).unwrap().is_none());
+        let cancellation = AtomicBool::new(false);
+        assert!(catalog.analyze_beatgrid(&id, &cancellation, |progress| {
+            if progress.state == "analyzing" { cancellation.store(true, Ordering::Release); }
+        }).unwrap().is_none());
+        assert!(catalog.beatgrid_analysis(&id).unwrap().is_none());
+        catalog.analyze_beatgrid(&id, &AtomicBool::new(false), |_| {}).unwrap().unwrap();
+        catalog.connection().unwrap().execute(
+            "UPDATE automatic_beatgrids SET algorithm_version = 'older-version' WHERE track_id = ?1", [&id],
+        ).unwrap();
+        assert_eq!(catalog.beatgrid_analysis(&id).unwrap().unwrap().estimate.status, GridStatus::Stale);
+        assert!(catalog.apply_beatgrid_tempo(&id).is_err());
+        catalog.connection().unwrap().execute(
+            "UPDATE automatic_beatgrids SET algorithm_version = ?2 WHERE track_id = ?1",
+            params![id, beatgrid_analysis::VERSION],
+        ).unwrap();
+        write_pcm_wav(&wav, 2_000);
+        assert_eq!(catalog.beatgrid_analysis(&id).unwrap().unwrap().estimate.status, GridStatus::Stale);
+        assert!(catalog.analyze_beatgrid(&id, &AtomicBool::new(false), |_| {}).is_err());
+    }
+
+    #[test]
     fn confident_analysis_is_available_to_the_existing_deck_bpm_control() {
         let fixture = FixtureDirectory::new();
         let root = fixture.path().join("music");
@@ -4302,7 +4421,18 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE bridge_items;
+                "DROP TABLE IF EXISTS automatic_beatgrids;
+                 DROP TABLE IF EXISTS bridge_source_members;
+                 DROP TABLE IF EXISTS bridge_source_relations;
+                 DROP TABLE IF EXISTS bridge_source_collections;
+                 DROP TABLE IF EXISTS bridge_source_entities;
+                 DROP TABLE IF EXISTS offline_subsonic_entries;
+                 DROP TABLE IF EXISTS offline_subsonic_playlists;
+                 DROP TABLE IF EXISTS offline_subsonic_tracks;
+                 DROP TABLE IF EXISTS offline_subsonic_libraries;
+                 DROP TABLE IF EXISTS bridge_online_matches;
+                 DROP TABLE IF EXISTS bridge_online_search_cache;
+                 DROP TABLE bridge_items;
                  DROP TABLE bridge_playlists;
                  DROP TABLE track_preparation_cue_points;
                  DROP TABLE track_preparation_loop_regions;
@@ -4359,7 +4489,18 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE bridge_items;
+                "DROP TABLE IF EXISTS automatic_beatgrids;
+                 DROP TABLE IF EXISTS bridge_source_members;
+                 DROP TABLE IF EXISTS bridge_source_relations;
+                 DROP TABLE IF EXISTS bridge_source_collections;
+                 DROP TABLE IF EXISTS bridge_source_entities;
+                 DROP TABLE IF EXISTS offline_subsonic_entries;
+                 DROP TABLE IF EXISTS offline_subsonic_playlists;
+                 DROP TABLE IF EXISTS offline_subsonic_tracks;
+                 DROP TABLE IF EXISTS offline_subsonic_libraries;
+                 DROP TABLE IF EXISTS bridge_online_matches;
+                 DROP TABLE IF EXISTS bridge_online_search_cache;
+                 DROP TABLE bridge_items;
                  DROP TABLE bridge_playlists;
                  PRAGMA user_version = 6;",
             )
@@ -4417,7 +4558,18 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE bridge_items;
+                "DROP TABLE IF EXISTS automatic_beatgrids;
+                 DROP TABLE IF EXISTS bridge_source_members;
+                 DROP TABLE IF EXISTS bridge_source_relations;
+                 DROP TABLE IF EXISTS bridge_source_collections;
+                 DROP TABLE IF EXISTS bridge_source_entities;
+                 DROP TABLE IF EXISTS offline_subsonic_entries;
+                 DROP TABLE IF EXISTS offline_subsonic_playlists;
+                 DROP TABLE IF EXISTS offline_subsonic_tracks;
+                 DROP TABLE IF EXISTS offline_subsonic_libraries;
+                 DROP TABLE IF EXISTS bridge_online_matches;
+                 DROP TABLE IF EXISTS bridge_online_search_cache;
+                 DROP TABLE bridge_items;
                  DROP TABLE bridge_playlists;
                  DROP TABLE track_preparation_cue_points;
                  DROP TABLE track_preparation_loop_regions;
@@ -4469,7 +4621,18 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE bridge_items;
+                "DROP TABLE IF EXISTS automatic_beatgrids;
+                 DROP TABLE IF EXISTS bridge_source_members;
+                 DROP TABLE IF EXISTS bridge_source_relations;
+                 DROP TABLE IF EXISTS bridge_source_collections;
+                 DROP TABLE IF EXISTS bridge_source_entities;
+                 DROP TABLE IF EXISTS offline_subsonic_entries;
+                 DROP TABLE IF EXISTS offline_subsonic_playlists;
+                 DROP TABLE IF EXISTS offline_subsonic_tracks;
+                 DROP TABLE IF EXISTS offline_subsonic_libraries;
+                 DROP TABLE IF EXISTS bridge_online_matches;
+                 DROP TABLE IF EXISTS bridge_online_search_cache;
+                 DROP TABLE bridge_items;
                  DROP TABLE bridge_playlists;
                  DROP TABLE bpm_corrections;
                  DROP TABLE bpm_analysis;
@@ -4544,7 +4707,18 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE bridge_items;
+                "DROP TABLE IF EXISTS automatic_beatgrids;
+                 DROP TABLE IF EXISTS bridge_source_members;
+                 DROP TABLE IF EXISTS bridge_source_relations;
+                 DROP TABLE IF EXISTS bridge_source_collections;
+                 DROP TABLE IF EXISTS bridge_source_entities;
+                 DROP TABLE IF EXISTS offline_subsonic_entries;
+                 DROP TABLE IF EXISTS offline_subsonic_playlists;
+                 DROP TABLE IF EXISTS offline_subsonic_tracks;
+                 DROP TABLE IF EXISTS offline_subsonic_libraries;
+                 DROP TABLE IF EXISTS bridge_online_matches;
+                 DROP TABLE IF EXISTS bridge_online_search_cache;
+                 DROP TABLE bridge_items;
                  DROP TABLE bridge_playlists;
                  DROP TABLE track_phrase_sections;
                  DROP TABLE track_preparation_cue_points;
@@ -4593,7 +4767,18 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE bridge_items;
+                "DROP TABLE IF EXISTS automatic_beatgrids;
+                 DROP TABLE IF EXISTS bridge_source_members;
+                 DROP TABLE IF EXISTS bridge_source_relations;
+                 DROP TABLE IF EXISTS bridge_source_collections;
+                 DROP TABLE IF EXISTS bridge_source_entities;
+                 DROP TABLE IF EXISTS offline_subsonic_entries;
+                 DROP TABLE IF EXISTS offline_subsonic_playlists;
+                 DROP TABLE IF EXISTS offline_subsonic_tracks;
+                 DROP TABLE IF EXISTS offline_subsonic_libraries;
+                 DROP TABLE IF EXISTS bridge_online_matches;
+                 DROP TABLE IF EXISTS bridge_online_search_cache;
+                 DROP TABLE bridge_items;
                  DROP TABLE bridge_playlists;
                  DROP TABLE track_phrase_sections;
                  DROP TABLE track_preparation_cue_points;

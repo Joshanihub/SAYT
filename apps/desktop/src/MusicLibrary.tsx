@@ -21,6 +21,8 @@ import {
 } from "./libraryTempo";
 import { validateLibraryWaveform } from "./libraryWaveform";
 import { LibraryWaveformPreview } from "./LibraryWaveformPreview";
+import { AutomaticBeatgridControls } from "./AutomaticBeatgridControls";
+import { isCurrentBeatgridTrack, type CandidateGrid } from "./libraryCandidateBeatgrid";
 import {
   createLibraryCatalogQueryState,
   reduceLibraryCatalogQuery,
@@ -902,6 +904,7 @@ export function MusicLibrary({
     peaks: number[] | null;
     loading: boolean;
   } | null>(null);
+  const [automaticGrid, setAutomaticGrid] = useState<{ trackId: string; grid: CandidateGrid } | null>(null);
   const [beatgridAnchorState, setBeatgridAnchorState] = useState<{
     trackId: string;
     firstDownbeatMs: number | null;
@@ -963,6 +966,22 @@ export function MusicLibrary({
   useEffect(() => {
     selectedTrackIdRef.current = selectedTrack?.id ?? null;
   }, [selectedTrack?.id]);
+  useEffect(() => {
+    setBpmCorrectionDraft(selectedTrack?.bpm_correction?.toString() ?? "");
+  }, [selectedTrack?.id, selectedTrack?.bpm_correction]);
+  const updateAutomaticPreview = useCallback((trackId: string, grid: CandidateGrid | null) => {
+    if (!isCurrentBeatgridTrack(selectedTrackIdRef.current, trackId)) return;
+    setAutomaticGrid(grid ? { trackId, grid } : null);
+  }, []);
+  const automaticGridChanged = useCallback((trackId: string, downbeatMs?: number) => {
+    if (!isCurrentBeatgridTrack(selectedTrackIdRef.current, trackId)) return;
+    if (downbeatMs !== undefined) {
+      setBeatgridAnchorState({ trackId, firstDownbeatMs: downbeatMs, loading: false });
+      setBeatgridDraftSeconds((downbeatMs / 1000).toFixed(3));
+      setBeatgridMessage("Manual downbeat saved from your reviewed position.");
+    }
+    setRefreshNumber((value) => value + 1);
+  }, []);
   const selectTrack = (trackId: string | null) => {
     selectedTrackIdRef.current = trackId;
     setSelectedId(trackId);
@@ -3296,6 +3315,7 @@ export function MusicLibrary({
                     trackTitle={selectedTrack.title}
                     durationSeconds={selectedTrack.duration_seconds}
                     beatgrid={beatgridPreview}
+                    candidateGrid={automaticGrid?.trackId === selectedTrack.id ? automaticGrid.grid : null}
                     phraseSections={phraseSections}
                     preparationCuePoints={preparationCuePoints}
                     preparationLoopRegions={preparationLoopRegions}
@@ -3309,6 +3329,17 @@ export function MusicLibrary({
                         ? trackWaveform.peaks
                         : null
                     }
+                  />
+                  <AutomaticBeatgridControls
+                    key={selectedTrack.id}
+                    trackId={selectedTrack.id}
+                    durationSeconds={selectedTrack.duration_seconds}
+                    effectiveBpm={beatgridBpm}
+                    hasCorrection={selectedTrack.bpm_correction !== null}
+                    savedDownbeatMs={savedDownbeatMs}
+                    available={selectedTrack.load_supported && !selectedTrack.missing}
+                    onPreview={updateAutomaticPreview}
+                    onChanged={automaticGridChanged}
                   />
                   {selectedAnalysisProgress?.state === "analyzing" &&
                   selectedAnalysisProgress.totalFrames !== null &&

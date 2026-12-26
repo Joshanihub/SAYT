@@ -178,3 +178,12 @@ Passed on 2026-11-26: `cargo fmt --all --check`, `cargo check --workspace --all-
 - Ran `cargo clean`; Cargo reported 7,790 files and 4.4 GiB removed. The target directory is absent.
 - C: available space rose from `24,089,985,024` to `28,768,837,632` bytes immediately around the command, a `4,678,852,608`-byte volume-level increase. Later measurement was `28,762,062,848` bytes free; volume readings can vary.
 - No source, media, fixtures, dependency caches, or other checkouts were touched. The clone and empty expansion shell remain preserved because their previously attempted recursive removal was blocked by tool policy.
+
+## 2026-12-26 - M3 Screen 04 automatic beatgrid
+
+- Added bounded onset autocorrelation, transient-pair period refinement,
+  phase concentration and occupancy scoring to the shared WAV analysis path.
+- Added schema-v11 candidate storage, content/version invalidation, worker
+  cancellation and explicit tempo/downbeat/clear actions in Preparation.
+- Added source-level regression coverage. Tests, builds, formatters, launches
+  and CI were NOT RUN for this change. Desktop and real-music acceptance remain open.

@@ -34,6 +34,7 @@ pub(crate) enum AnalysisAttempt {
 pub(crate) struct AudioAnalysisResult {
     pub tempo: TempoEstimate,
     pub waveform_peaks: Vec<f32>,
+    pub beatgrid: Option<crate::beatgrid_analysis::GridEstimate>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -65,7 +66,16 @@ pub(crate) fn algorithm_version() -> &'static str {
 pub(crate) fn analyze_wav(
     path: &Path,
     cancellation: &AtomicBool,
+    progress: impl FnMut(u64, Option<u64>),
+) -> Result<AnalysisAttempt, String> {
+    analyze_wav_with_grid(path, cancellation, progress, false)
+}
+
+pub(crate) fn analyze_wav_with_grid(
+    path: &Path,
+    cancellation: &AtomicBool,
     mut progress: impl FnMut(u64, Option<u64>),
+    include_grid: bool,
 ) -> Result<AnalysisAttempt, String> {
     let metadata = fs::metadata(path)
         .map_err(|error| format!("Could not inspect the track for BPM analysis: {error}"))?;
@@ -180,9 +190,18 @@ pub(crate) fn analyze_wav(
     let Some(estimate) = estimate_envelope(&envelope, cancellation) else {
         return Ok(AnalysisAttempt::Cancelled);
     };
+    let beatgrid = if include_grid {
+        let Some(grid) = crate::beatgrid_analysis::estimate(&envelope, cancellation) else {
+            return Ok(AnalysisAttempt::Cancelled);
+        };
+        Some(grid)
+    } else {
+        None
+    };
     Ok(AnalysisAttempt::Complete(AudioAnalysisResult {
         tempo: estimate,
         waveform_peaks,
+        beatgrid,
     }))
 }
 

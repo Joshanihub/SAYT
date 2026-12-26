@@ -126,7 +126,7 @@ This M4 slice imports user-selected local exports into a durable source snapshot
 **Date:** 2026-12-20<br>
 **Version:** 0.8
 
-The first real Track Preparation capability is available both in the selected-track inspector in the local library and through the dedicated Preparation workspace. The workspace reuses the native catalog's track list, selected-track identity, BPM state, corrections, and saved waveform; it does not accept arbitrary paths or create a second analysis store. Its wider responsive layout emphasizes the selected track, catalog-backed metadata, and the actual saved 160-peak preview. Half/double presets and manual Tap BPM stage a correction in the existing input and require an explicit Save correction action before persistence. Tap BPM is operator-timed input, not audio analysis. A manual 4/4 grid anchor can be set per catalog track and previewed over the saved waveform; it uses the available effective BPM (saved correction, confident analysis, or in-range file tag) and does not claim automatic downbeat detection or quantized deck playback. A manual phrase-section editor stores bounded, non-overlapping, timestamped user annotations by catalog track identity and overlays those saved ranges on the waveform. A manual cue/loop editor stores bounded, timestamped user annotations by catalog track identity and overlays saved positions/ranges on the waveform; these markers are not deck hot cues or active loops. Manual annotations do not represent automatic phrase analysis or inferred musical structure. This remains a partial Screen 04 implementation. Automatic beatgrid analysis, key and phrase detection, vocal/stem analysis, automatic cue/loop suggestions, deck application of preparation markers, and precision beat-jump controls remain unavailable and must not be represented as working until their algorithms, persisted state, controls, and verification exist.
+The first real Track Preparation capability is available both in the selected-track inspector in the local library and through the dedicated Preparation workspace. The workspace reuses the native catalog's track list, selected-track identity, BPM state, corrections, and saved waveform; it does not accept arbitrary paths or create a second analysis store. Its wider responsive layout emphasizes the selected track, catalog-backed metadata, and the actual saved 160-peak preview. Half/double presets and manual Tap BPM stage a correction in the existing input and require an explicit Save correction action before persistence. Tap BPM is operator-timed input, not audio analysis. A manual 4/4 grid anchor can be set per catalog track and previewed over the saved waveform; it uses the available effective BPM (saved correction, confident analysis, or in-range file tag) and does not claim automatic downbeat detection or quantized deck playback. A manual phrase-section editor stores bounded, non-overlapping, timestamped user annotations by catalog track identity and overlays those saved ranges on the waveform. A manual cue/loop editor stores bounded, timestamped user annotations by catalog track identity and overlays saved positions/ranges on the waveform; these markers are not deck hot cues or active loops. Manual annotations do not represent automatic phrase analysis or inferred musical structure. This remains a partial Screen 04 implementation. The later M3 automatic beatgrid source implementation is described below. Key and phrase detection, vocal/stem analysis, automatic cue/loop suggestions, further deck application of preparation markers, and precision beat-jump controls remain open until their implementation and verification exist.
 
 1. Analysis is started for a selected catalog track ID; the UI cannot submit an arbitrary filesystem path. The native catalog resolves and canonicalizes the file under its registered root. Missing, unsupported, unreadable, or changed files fail with an actionable message and do not receive a result.
 2. The current analyzer accepts only the existing decoder's 16/24/32-bit integer PCM WAV, mono/stereo, 8,000–192,000 Hz, up to 512 MiB and 32,000,000 frames. It reads and analyzes on a bounded cancellable worker outside the CPAL callback. Only one BPM analysis runs at a time. The file identity is checked before and after processing; cancellation persists no partial result.
@@ -171,3 +171,25 @@ The 0–1 periodicity score and the 60–200 search range are an initial enginee
   The SAYT interchange CSV remains a separate format.
 - Preserve existing Bridge snapshots, offline OpenSubsonic data and playback
   behavior across the catalog migration. Imports never modify source files.
+
+## M3 Screen 04 automatic beatgrid
+
+- Analyze only a selected catalog track through the shared bounded integer PCM
+  WAV decoder and analysis worker. Check the content digest before and after
+  decoding. Cancellation or failure must not save partial results.
+- Store the versioned candidate, source digest, analysis time, tempo, interval,
+  beat phase, optional downbeat, heuristic score, alternatives and uncertainty
+  separately from manual BPM corrections and manual downbeat anchors.
+  Reopening checks the file digest and algorithm version before showing a
+  candidate as current. Changed files require a rescan.
+- Present actual candidate markers over the saved waveform. Phase alone
+  does not identify bar one. A downbeat candidate requires recurring
+  four-beat accent evidence. The user must explicitly apply a confident
+  tempo or save an edited, user-reviewed downbeat. Clearing a candidate
+  leaves all manual corrections and anchors intact.
+- Keep deck behavior unchanged. An explicitly saved BPM correction uses the
+  existing deck handoff. A manual downbeat remains a preparation annotation.
+  No automatic cue, loop or quantized transport action follows analysis.
+- Keep the remaining Screen 04 work open for key estimation, automatic
+  phrase detection, cue/loop suggestions, vocal/stem analysis and any
+  additional manual-to-deck handoff.
