@@ -9,7 +9,7 @@ use std::{
 };
 
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::{
@@ -30,6 +30,9 @@ const MATCH_DURATION_TOLERANCE_MS: i64 = 1_500;
 const UNSTABLE_PLAYLIST_KEY_PREFIX: &str = "source-v1";
 const MAX_PLAYLIST_IDENTITY_COMPARISONS: usize = 100_000;
 const MAX_PLAYLIST_TRACK_OVERLAP_COMPARISONS: usize = 1_000_000;
+const ONLINE_MATCH_CACHE_MILLIS: i64 = 7 * 24 * 60 * 60 * 1_000;
+const ONLINE_MATCH_ALGORITHM_VERSION: &str = "2";
+const MAX_ONLINE_CANDIDATES: usize = 50;
 
 struct SourcePlaylist {
     key: String,
@@ -45,7 +48,41 @@ struct SourceTrack {
     artist: Option<String>,
     album: Option<String>,
     duration_ms: Option<i64>,
+    isrc: Option<String>,
     location: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineTrackMetadata {
+    pub id: String,
+    pub title: String,
+    pub artist: Option<String>,
+    pub artists: Vec<String>,
+    pub album: Option<String>,
+    pub duration_ms: Option<i64>,
+    pub artwork_url: Option<String>,
+    pub permalink: Option<String>,
+    pub isrc: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiusPlaylistInput {
+    pub id: String,
+    pub name: String,
+    pub permalink: Option<String>,
+    pub artwork_url: Option<String>,
+    pub tracks: Vec<OnlineTrackMetadata>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineMatch {
+    pub track: OnlineTrackMetadata,
+    pub score: u8,
+    pub reason: String,
+    pub manual: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -84,6 +121,8 @@ pub struct BridgeItem {
     pub load_supported: bool,
     pub missing: bool,
     pub other_provider_count: u32,
+    pub source_metadata: Option<OnlineTrackMetadata>,
+    pub online_match: Option<OnlineMatch>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -151,6 +190,23 @@ fn identity_hash(parts: &[&str]) -> String {
         write!(&mut hex, "{byte:02x}").expect("writing to a String cannot fail");
     }
     hex
+}
+
+fn optional_json<T: serde::de::DeserializeOwned>(
+    row: &rusqlite::Row<'_>,
+    index: usize,
+) -> rusqlite::Result<Option<T>> {
+    row.get::<_, Option<String>>(index)?
+        .map(|json| {
+            serde_json::from_str(&json).map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    index,
+                    rusqlite::types::Type::Text,
+                    Box::new(error),
+                )
+            })
+        })
+        .transpose()
 }
 
 fn source_playlist_content_hash(items: &[SourceTrack]) -> String {
@@ -445,6 +501,168 @@ fn normalized_name(value: &str) -> String {
         .to_lowercase()
 }
 
+fn matching_name(value: &str) -> String {
+    value
+        .to_lowercase()
+        .chars()
+        .map(|character| {
+            if character.is_alphanumeric() {
+                character
+            } else {
+                ' '
+            }
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+struct MatchSource {
+    provider: String,
+    title: String,
+    artist: Option<String>,
+    album: Option<String>,
+    duration_ms: Option<i64>,
+    metadata: Option<OnlineTrackMetadata>,
+}
+
+fn match_source(connection: &Connection, id: &str, key: &str) -> Result<MatchSource, String> {
+    connection
+        .query_row(
+            "SELECT i.title, i.artist, i.album, i.duration_ms, i.source_metadata, p.provider
+         FROM bridge_items i JOIN bridge_playlists p ON p.id = i.playlist_id
+         WHERE i.playlist_id = ?1 AND i.item_key = ?2 AND i.origin = 'source'",
+            params![id, key],
+            |row| {
+                Ok(MatchSource {
+                    title: row.get(0)?,
+                    artist: row.get(1)?,
+                    album: row.get(2)?,
+                    duration_ms: row.get(3)?,
+                    metadata: optional_json(row, 4)?,
+                    provider: row.get(5)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(|error| format!("Could not read the imported track: {error}"))?
+        .ok_or_else(|| "This imported track is no longer available.".into())
+}
+
+fn match_fingerprint(source: &MatchSource) -> String {
+    identity_hash(&[
+        ONLINE_MATCH_ALGORITHM_VERSION,
+        &source.title,
+        source.artist.as_deref().unwrap_or_default(),
+        source.album.as_deref().unwrap_or_default(),
+        &source
+            .duration_ms
+            .map(|value| value.to_string())
+            .unwrap_or_default(),
+        source
+            .metadata
+            .as_ref()
+            .and_then(|track| track.isrc.as_deref())
+            .unwrap_or_default(),
+    ])
+}
+
+fn recording_versions(title: &str) -> Vec<&'static str> {
+    const VERSIONS: &[&str] = &[
+        "live",
+        "remix",
+        "acoustic",
+        "instrumental",
+        "karaoke",
+        "nightcore",
+        "sped up",
+        "slowed",
+        "clean",
+        "explicit",
+        "extended",
+        "radio edit",
+        "acapella",
+    ];
+    let normalized = format!(" {} ", matching_name(title));
+    VERSIONS
+        .iter()
+        .copied()
+        .filter(|version| normalized.contains(&format!(" {version} ")))
+        .collect()
+}
+
+fn rank_online_track(source: &MatchSource, track: OnlineTrackMetadata) -> OnlineMatch {
+    let exact_id = source.provider == "audius"
+        && source
+            .metadata
+            .as_ref()
+            .is_some_and(|original| original.id == track.id);
+    let same_isrc = source
+        .metadata
+        .as_ref()
+        .and_then(|original| original.isrc.as_ref())
+        .zip(track.isrc.as_ref())
+        .is_some_and(|(left, right)| {
+            !left.trim().is_empty() && left.trim().eq_ignore_ascii_case(right.trim())
+        });
+    let title = matching_name(&source.title) == matching_name(&track.title);
+    let artist = source
+        .artist
+        .as_ref()
+        .zip(track.artist.as_ref())
+        .is_some_and(|(left, right)| matching_name(left) == matching_name(right));
+    let album = source
+        .album
+        .as_ref()
+        .zip(track.album.as_ref())
+        .is_some_and(|(left, right)| matching_name(left) == matching_name(right));
+    let duration = duration_agrees(source.duration_ms, track.duration_ms);
+    let version_conflict = recording_versions(&source.title) != recording_versions(&track.title);
+    let (score, reason) = if exact_id {
+        (100, "Same Audius track ID")
+    } else if version_conflict {
+        (0, "Recording version differs; review manually")
+    } else if same_isrc {
+        (98, "Same ISRC")
+    } else if title && artist && duration {
+        (92, "Same title, artist and duration")
+    } else if title && artist && album {
+        (85, "Same title, artist and album")
+    } else if title && artist {
+        (75, "Same title and artist; check the recording")
+    } else if title {
+        (45, "Same title; artist or recording differs")
+    } else {
+        (0, "Different title; review recording manually")
+    };
+    OnlineMatch {
+        track,
+        score,
+        reason: reason.into(),
+        manual: false,
+    }
+}
+
+fn store_online_match(
+    connection: &Connection,
+    id: &str,
+    key: &str,
+    candidate: &OnlineMatch,
+    manual: bool,
+) -> Result<(), String> {
+    let json = serde_json::to_string(candidate)
+        .map_err(|error| format!("Could not encode the selected match: {error}"))?;
+    connection.execute(
+        "INSERT INTO bridge_online_matches(playlist_id, item_key, provider, track_id, candidate_json, manual, selected, updated_at)
+         VALUES (?1, ?2, 'audius', ?3, ?4, ?5, 1, ?6)
+         ON CONFLICT(playlist_id, item_key, provider, track_id) DO UPDATE SET
+         candidate_json = excluded.candidate_json, manual = excluded.manual, selected = 1, updated_at = excluded.updated_at",
+        params![id, key, candidate.track.id, json, manual, unix_time_millis()],
+    ).map_err(|error| format!("Could not save the selected match: {error}"))?;
+    Ok(())
+}
+
 fn normalized_path(value: &str) -> String {
     let path = value.replace('\\', "/");
     let path = path.strip_prefix("//?/").unwrap_or(&path);
@@ -587,6 +805,117 @@ impl LocalIndex {
 }
 
 impl LibraryCatalog {
+    pub fn cached_online_candidates(
+        &self,
+        id: &str,
+        key: &str,
+    ) -> Result<Option<Vec<OnlineMatch>>, String> {
+        let connection = self.connection()?;
+        let source = match_source(&connection, id, key)?;
+        let cached: Option<(String, String, i64)> = connection
+            .query_row(
+                "SELECT fingerprint, candidates_json, updated_at FROM bridge_online_search_cache
+             WHERE playlist_id = ?1 AND item_key = ?2",
+                params![id, key],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(|error| format!("Could not read cached matches: {error}"))?;
+        let Some((fingerprint, json, updated)) = cached else {
+            return Ok(None);
+        };
+        if fingerprint != match_fingerprint(&source)
+            || unix_time_millis().saturating_sub(updated) > ONLINE_MATCH_CACHE_MILLIS
+        {
+            return Ok(None);
+        }
+        serde_json::from_str(&json)
+            .map(Some)
+            .map_err(|error| format!("Could not read cached matches: {error}"))
+    }
+
+    pub fn save_online_candidates(
+        &self,
+        id: &str,
+        key: &str,
+        tracks: Vec<OnlineTrackMetadata>,
+    ) -> Result<Vec<OnlineMatch>, String> {
+        if tracks.len() > MAX_ONLINE_CANDIDATES {
+            return Err("Too many online match candidates.".into());
+        }
+        let connection = self.connection()?;
+        let transaction = connection
+            .unchecked_transaction()
+            .map_err(|error| format!("Could not start match storage: {error}"))?;
+        let source = match_source(&transaction, id, key)?;
+        let mut seen = HashSet::new();
+        let mut candidates: Vec<_> = tracks
+            .into_iter()
+            .filter(|track| {
+                !track.id.is_empty() && !track.title.is_empty() && seen.insert(track.id.clone())
+            })
+            .map(|track| rank_online_track(&source, track))
+            .collect();
+        candidates.sort_by(|left, right| {
+            right
+                .score
+                .cmp(&left.score)
+                .then_with(|| left.track.id.cmp(&right.track.id))
+        });
+        let json = serde_json::to_string(&candidates)
+            .map_err(|error| format!("Could not store match candidates: {error}"))?;
+        let now = unix_time_millis();
+        transaction.execute(
+            "INSERT INTO bridge_online_search_cache(playlist_id, item_key, fingerprint, candidates_json, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(playlist_id, item_key) DO UPDATE SET
+             fingerprint = excluded.fingerprint, candidates_json = excluded.candidates_json, updated_at = excluded.updated_at",
+            params![id, key, match_fingerprint(&source), json, now],
+        ).map_err(|error| format!("Could not save match candidates: {error}"))?;
+        let manual: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM bridge_online_matches WHERE playlist_id = ?1 AND item_key = ?2 AND selected = 1 AND manual = 1)",
+            params![id, key], |row| row.get(0),
+        ).map_err(|error| format!("Could not read the selected match: {error}"))?;
+        if !manual {
+            transaction.execute("UPDATE bridge_online_matches SET selected = 0 WHERE playlist_id = ?1 AND item_key = ?2", params![id, key])
+                .map_err(|error| format!("Could not update the selected match: {error}"))?;
+            if let Some(best) = candidates.first().filter(|best| {
+                best.score >= 92 && candidates.get(1).is_none_or(|next| next.score < best.score)
+            }) {
+                store_online_match(&transaction, id, key, best, false)?;
+            }
+        }
+        transaction
+            .commit()
+            .map_err(|error| format!("Could not finish saving matches: {error}"))?;
+        Ok(candidates)
+    }
+
+    pub fn select_online_match(&self, id: &str, key: &str, track_id: &str) -> Result<(), String> {
+        let connection = self.connection()?;
+        let transaction = connection
+            .unchecked_transaction()
+            .map_err(|error| format!("Could not start match selection: {error}"))?;
+        let json: String = transaction.query_row(
+            "SELECT candidates_json FROM bridge_online_search_cache WHERE playlist_id = ?1 AND item_key = ?2",
+            params![id, key], |row| row.get(0),
+        ).optional().map_err(|error| format!("Could not read match candidates: {error}"))?
+            .ok_or_else(|| "Search for candidates before selecting a match.".to_string())?;
+        let candidates: Vec<OnlineMatch> = serde_json::from_str(&json)
+            .map_err(|error| format!("Could not read match candidates: {error}"))?;
+        let candidate = candidates
+            .iter()
+            .find(|candidate| candidate.track.id == track_id)
+            .ok_or_else(|| "That match is no longer in the candidate list.".to_string())?;
+        transaction.execute("UPDATE bridge_online_matches SET selected = 0 WHERE playlist_id = ?1 AND item_key = ?2", params![id, key])
+            .map_err(|error| format!("Could not change the selected match: {error}"))?;
+        let mut selected = candidate.clone();
+        selected.manual = true;
+        store_online_match(&transaction, id, key, &selected, true)?;
+        transaction
+            .commit()
+            .map_err(|error| format!("Could not save the selected match: {error}"))
+    }
+
     /// Copy resolved, visible tracks in Bridge order without changing the source.
     /// Repeating a copy into the same playlist leaves existing entries in place.
     pub fn copy_bridge_to_collection(
@@ -782,6 +1111,64 @@ impl LibraryCatalog {
                 }
             }
         }
+        self.persist_bridge_playlists(provider, &file_identity, file_name, playlists, None)
+    }
+
+    pub fn import_audius_playlist(
+        &self,
+        playlist: AudiusPlaylistInput,
+    ) -> Result<BridgeImportSummary, String> {
+        if playlist.id.trim().is_empty() || playlist.name.trim().is_empty() {
+            return Err("Audius did not return a playlist identity and name.".into());
+        }
+        if playlist.tracks.len() > 50_000 {
+            return Err("This playlist exceeds the 50,000 entry import limit.".into());
+        }
+        let mut occurrences = HashMap::<String, usize>::new();
+        let mut items = Vec::with_capacity(playlist.tracks.len());
+        for track in &playlist.tracks {
+            if track.id.trim().is_empty() || track.title.trim().is_empty() {
+                return Err("An Audius playlist entry has no track identity or title.".into());
+            }
+            let source_id = format!("audius:{}", track.id);
+            let occurrence = occurrences.entry(source_id.clone()).or_default();
+            let key = identity_hash(&[&source_id, &occurrence.to_string()]);
+            *occurrence += 1;
+            items.push(SourceTrack {
+                key,
+                source_id,
+                title: track.title.clone(),
+                artist: track.artist.clone(),
+                album: track.album.clone(),
+                duration_ms: track.duration_ms.filter(|duration| *duration >= 0),
+                isrc: track.isrc.clone(),
+                location: track.permalink.clone(),
+            });
+        }
+        let identity = format!("audius:{}", playlist.id);
+        let source = SourcePlaylist {
+            key: playlist.id.clone(),
+            legacy_key: None,
+            name: playlist.name.clone(),
+            items,
+        };
+        self.persist_bridge_playlists(
+            "audius",
+            &identity,
+            playlist.permalink.as_deref().unwrap_or("Audius"),
+            vec![source],
+            Some(&playlist),
+        )
+    }
+
+    fn persist_bridge_playlists(
+        &self,
+        provider: &str,
+        file_identity: &str,
+        file_name: &str,
+        playlists: Vec<SourcePlaylist>,
+        online: Option<&AudiusPlaylistInput>,
+    ) -> Result<BridgeImportSummary, String> {
         let mut connection = self.connection()?;
         let transaction = connection
             .transaction()
@@ -819,7 +1206,8 @@ impl LibraryCatalog {
         } else {
             HashMap::new()
         };
-        reconcile_unstable_playlist_keys(&transaction, provider, &file_identity, &mut playlists)?;
+        let mut playlists = playlists;
+        reconcile_unstable_playlist_keys(&transaction, provider, file_identity, &mut playlists)?;
         transaction.execute(
             "UPDATE bridge_playlists SET source_present = 0 WHERE provider = ?1 AND source_file_key = ?2",
             params![provider, file_identity],
@@ -830,7 +1218,7 @@ impl LibraryCatalog {
             resolved: 0,
         };
         for playlist in playlists {
-            let id = identity_hash(&[provider, &file_identity, &playlist.key]);
+            let id = identity_hash(&[provider, file_identity, &playlist.key]);
             transaction.execute(
                 "INSERT INTO bridge_playlists(id, provider, source_key, source_name, source_file_name, synced_at, source_file_key)
                  VALUES (?1, ?6, ?2, ?3, ?4, ?5, ?7)
@@ -838,6 +1226,16 @@ impl LibraryCatalog {
                      source_file_name = excluded.source_file_name, synced_at = excluded.synced_at, source_present = 1",
                 params![id, playlist.key, playlist.name, file_name, unix_time_millis(), provider, file_identity],
             ).map_err(|error| format!("Could not save the imported playlist: {error}"))?;
+            if let Some(remote) = online {
+                transaction
+                    .execute(
+                        "UPDATE bridge_playlists SET source_artwork_url = ?2 WHERE id = ?1",
+                        params![id, remote.artwork_url],
+                    )
+                    .map_err(|error| {
+                        format!("Could not save playlist artwork metadata: {error}")
+                    })?;
+            }
             transaction.execute(
                 "UPDATE bridge_items SET source_present = 0 WHERE playlist_id = ?1 AND origin = 'source'",
                 [&id],
@@ -882,6 +1280,43 @@ impl LibraryCatalog {
                     params![id, item.key, item.source_id, item.location, item.title, item.artist,
                         item.album, item.duration_ms, position, next_position, track_id, match_kind],
                 ).map_err(|error| format!("Could not save an imported playlist entry: {error}"))?;
+                if let Some(track) = online.and_then(|remote| remote.tracks.get(position as usize))
+                {
+                    let metadata = serde_json::to_string(track)
+                        .map_err(|error| format!("Could not store track metadata: {error}"))?;
+                    transaction
+                        .execute(
+                            "UPDATE bridge_items SET source_metadata = ?3, artwork_url = ?4
+                         WHERE playlist_id = ?1 AND item_key = ?2",
+                            params![id, item.key, metadata, track.artwork_url],
+                        )
+                        .map_err(|error| {
+                            format!("Could not save online track metadata: {error}")
+                        })?;
+                } else if item.isrc.is_some() {
+                    let metadata = OnlineTrackMetadata {
+                        id: item.source_id.clone(),
+                        title: item.title.clone(),
+                        artist: item.artist.clone(),
+                        artists: item.artist.iter().cloned().collect(),
+                        album: item.album.clone(),
+                        duration_ms: item.duration_ms,
+                        artwork_url: None,
+                        permalink: None,
+                        isrc: item.isrc.clone(),
+                    };
+                    let json = serde_json::to_string(&metadata)
+                        .map_err(|error| format!("Could not store track metadata: {error}"))?;
+                    transaction.execute(
+                        "UPDATE bridge_items SET source_metadata = ?3 WHERE playlist_id = ?1 AND item_key = ?2",
+                        params![id, item.key, json],
+                    ).map_err(|error| format!("Could not save track identifiers: {error}"))?;
+                } else {
+                    transaction.execute(
+                        "UPDATE bridge_items SET source_metadata = NULL WHERE playlist_id = ?1 AND item_key = ?2",
+                        params![id, item.key],
+                    ).map_err(|error| format!("Could not update track identifiers: {error}"))?;
+                }
                 summary.entries += 1;
             }
             let customized: bool = transaction
@@ -953,7 +1388,10 @@ impl LibraryCatalog {
                     (SELECT count(DISTINCT p2.provider) FROM bridge_items i2
                      JOIN bridge_playlists p2 ON p2.id = i2.playlist_id
                      WHERE i2.local_track_id = i.local_track_id AND i2.origin = 'source'
-                       AND i2.source_present = 1 AND p2.source_present = 1 AND p2.provider <> p.provider)
+                       AND i2.source_present = 1 AND p2.source_present = 1 AND p2.provider <> p.provider),
+                    i.source_metadata,
+                    (SELECT m.candidate_json FROM bridge_online_matches m
+                     WHERE m.playlist_id = i.playlist_id AND m.item_key = i.item_key AND m.selected = 1)
              FROM bridge_items i JOIN bridge_playlists p ON p.id = i.playlist_id
              LEFT JOIN tracks t ON t.id = i.local_track_id
              WHERE i.playlist_id = ?1 ORDER BY i.local_position, i.item_key LIMIT ?2 OFFSET ?3"
@@ -978,6 +1416,8 @@ impl LibraryCatalog {
                     load_supported: row.get::<_, i64>(14)? != 0,
                     missing: row.get::<_, i64>(15)? != 0,
                     other_provider_count: row.get(16)?,
+                    source_metadata: optional_json(row, 17)?,
+                    online_match: optional_json(row, 18)?,
                 })
             })
             .map_err(|error| format!("Could not read playlist entries: {error}"))?;
@@ -1068,7 +1508,7 @@ impl LibraryCatalog {
              FROM bridge_items WHERE playlist_id = ?1 AND item_key = ?2 AND origin = 'source'",
             params![id, key], |row| Ok(SourceTrack {
                 key: key.to_owned(), source_id: row.get(0)?, title: row.get(1)?,
-                artist: row.get(2)?, album: row.get(3)?, duration_ms: row.get(4)?, location: row.get(5)?,
+                artist: row.get(2)?, album: row.get(3)?, duration_ms: row.get(4)?, isrc: None, location: row.get(5)?,
             }),
         ).optional().map_err(|error| format!("Could not read the imported entry: {error}"))?
             .ok_or_else(|| "This imported entry is no longer available.".to_string())?;

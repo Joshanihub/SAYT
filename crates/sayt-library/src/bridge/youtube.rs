@@ -109,6 +109,7 @@ pub(super) fn parse(csv: &str) -> Result<Vec<SourcePlaylist>, String> {
             artist: value(artist),
             album: value(album),
             duration_ms: None,
+            isrc: None,
             location: None,
         });
     }

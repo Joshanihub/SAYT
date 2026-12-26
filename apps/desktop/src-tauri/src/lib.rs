@@ -16,10 +16,11 @@ use sayt_engine::{
     render_studio_wav, DeviceInfo, HotCueColor, MixerSnapshot, StudioRenderClip, StudioRenderReport,
 };
 use sayt_library::{
-    BpmAnalysisProgress, BpmAnalysisStart, BridgeCopySummary, BridgeImportSummary,
-    BridgeMatchCandidate, BridgePlaylist, BridgePlaylistDetail, LibraryCatalog, LibraryCollection,
-    LibraryFolder, PhraseSection, PhraseSectionKind, PreparationCuePoint, PreparationLoopRegion,
-    ScanCancellation, ScanProgress, ScanStart, TrackPage, TrackQuery,
+    AudiusPlaylistInput, BpmAnalysisProgress, BpmAnalysisStart, BridgeCopySummary,
+    BridgeImportSummary, BridgeMatchCandidate, BridgePlaylist, BridgePlaylistDetail,
+    LibraryCatalog, LibraryCollection, LibraryFolder, OnlineMatch, OnlineTrackMetadata,
+    PhraseSection, PhraseSectionKind, PreparationCuePoint, PreparationLoopRegion, ScanCancellation,
+    ScanProgress, ScanStart, TrackPage, TrackQuery,
 };
 use tauri::{Emitter, Manager};
 use tracing_subscriber::EnvFilter;
@@ -898,6 +899,43 @@ fn bridge_rename_playlist(
 }
 
 #[tauri::command]
+fn bridge_import_audius(
+    library: tauri::State<'_, LibraryService>,
+    playlist: AudiusPlaylistInput,
+) -> Result<BridgeImportSummary, String> {
+    library.catalog()?.import_audius_playlist(playlist)
+}
+
+#[tauri::command]
+fn bridge_cached_online_candidates(
+    library: tauri::State<'_, LibraryService>,
+    id: String,
+    key: String,
+) -> Result<Option<Vec<OnlineMatch>>, String> {
+    library.catalog()?.cached_online_candidates(&id, &key)
+}
+
+#[tauri::command]
+fn bridge_save_online_candidates(
+    library: tauri::State<'_, LibraryService>,
+    id: String,
+    key: String,
+    tracks: Vec<OnlineTrackMetadata>,
+) -> Result<Vec<OnlineMatch>, String> {
+    library.catalog()?.save_online_candidates(&id, &key, tracks)
+}
+
+#[tauri::command]
+fn bridge_select_online_match(
+    library: tauri::State<'_, LibraryService>,
+    id: String,
+    key: String,
+    track_id: String,
+) -> Result<(), String> {
+    library.catalog()?.select_online_match(&id, &key, &track_id)
+}
+
+#[tauri::command]
 fn bridge_copy_to_library(
     library: tauri::State<'_, LibraryService>,
     id: String,
@@ -1486,6 +1524,10 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             bridge_playlists,
             bridge_playlist,
             bridge_rename_playlist,
+            bridge_import_audius,
+            bridge_cached_online_candidates,
+            bridge_save_online_candidates,
+            bridge_select_online_match,
             bridge_copy_to_library,
             bridge_update_item,
             bridge_move_item,

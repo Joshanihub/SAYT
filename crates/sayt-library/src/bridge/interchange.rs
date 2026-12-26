@@ -38,6 +38,7 @@ fn parse(csv: &str, fixed_provider: Option<&str>) -> Result<Vec<SourcePlaylist>,
     let artist = columns.get("artist").copied();
     let album = columns.get("album").copied();
     let duration = columns.get("duration_ms").copied();
+    let isrc = columns.get("isrc").copied();
     let mut playlists = Vec::<SourcePlaylist>::new();
     let mut indexes = HashMap::<String, usize>::new();
     let mut occurrences = HashMap::<(String, String), usize>::new();
@@ -103,6 +104,7 @@ fn parse(csv: &str, fixed_provider: Option<&str>) -> Result<Vec<SourcePlaylist>,
             artist: value(artist).map(str::to_owned),
             album: value(album).map(str::to_owned),
             duration_ms,
+            isrc: value(isrc).map(str::to_owned),
             location: None,
         });
     }

@@ -17,8 +17,8 @@ use std::{
 mod bpm_analysis;
 mod bridge;
 pub use bridge::{
-    BridgeCopySummary, BridgeImportSummary, BridgeItem, BridgeMatchCandidate, BridgePlaylist,
-    BridgePlaylistDetail,
+    AudiusPlaylistInput, BridgeCopySummary, BridgeImportSummary, BridgeItem, BridgeMatchCandidate,
+    BridgePlaylist, BridgePlaylistDetail, OnlineMatch, OnlineTrackMetadata,
 };
 
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
@@ -37,7 +37,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use walkdir::WalkDir;
 
-const SCHEMA_VERSION: i32 = 7;
+const SCHEMA_VERSION: i32 = 8;
 const SEARCH_PAGE_SIZE: u32 = 100;
 const MAX_PAGE_SIZE: u32 = 200;
 const MAX_SEARCH_CHARS: usize = 256;
@@ -646,6 +646,36 @@ impl LibraryCatalog {
                      COMMIT;",
                 )
                 .map_err(|error| format!("Could not add playlist bridge storage: {error}"))?;
+        }
+        if version < 8 {
+            connection.execute_batch(
+                "BEGIN IMMEDIATE;
+                 ALTER TABLE bridge_items ADD COLUMN source_metadata TEXT;
+                 CREATE TABLE bridge_online_matches (
+                     playlist_id TEXT NOT NULL,
+                     item_key TEXT NOT NULL,
+                     provider TEXT NOT NULL,
+                     track_id TEXT NOT NULL,
+                     candidate_json TEXT NOT NULL,
+                     manual INTEGER NOT NULL DEFAULT 0,
+                     selected INTEGER NOT NULL DEFAULT 0,
+                     updated_at INTEGER NOT NULL,
+                     PRIMARY KEY(playlist_id, item_key, provider, track_id),
+                     FOREIGN KEY(playlist_id, item_key) REFERENCES bridge_items(playlist_id, item_key) ON DELETE CASCADE
+                 );
+                 CREATE UNIQUE INDEX bridge_online_selected_idx ON bridge_online_matches(playlist_id, item_key) WHERE selected = 1;
+                 CREATE TABLE bridge_online_search_cache (
+                     playlist_id TEXT NOT NULL,
+                     item_key TEXT NOT NULL,
+                     fingerprint TEXT NOT NULL,
+                     candidates_json TEXT NOT NULL,
+                     updated_at INTEGER NOT NULL,
+                     PRIMARY KEY(playlist_id, item_key),
+                     FOREIGN KEY(playlist_id, item_key) REFERENCES bridge_items(playlist_id, item_key) ON DELETE CASCADE
+                 );
+                 PRAGMA user_version = 8;
+                 COMMIT;"
+            ).map_err(|error| format!("Could not add online playlist match storage: {error}"))?;
         }
         Ok(())
     }

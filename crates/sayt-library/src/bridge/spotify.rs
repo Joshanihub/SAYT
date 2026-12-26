@@ -78,6 +78,8 @@ fn track_items(values: &[Value], library: bool) -> Vec<SourceTrack> {
                     .get("durationMs")
                     .and_then(Value::as_i64)
                     .filter(|ms| *ms > 0 && *ms <= 86_400_000),
+                isrc: text(track, "isrc")
+                    .or_else(|| track.get("external_ids").and_then(|ids| text(ids, "isrc"))),
                 location: None,
             }
         })

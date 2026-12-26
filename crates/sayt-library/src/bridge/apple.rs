@@ -49,6 +49,7 @@ fn items(references: &[String], tracks: &HashMap<String, AppleTrack>) -> Vec<Sou
                 artist: track.and_then(|track| track.artist.clone()),
                 album: track.and_then(|track| track.album.clone()),
                 duration_ms: track.and_then(|track| track.duration_ms),
+                isrc: None,
                 location: track.and_then(|track| track.location.clone()),
             }
         })

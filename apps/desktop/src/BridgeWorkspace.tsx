@@ -1,5 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  importAudiusLink,
+  searchAudiusTracks,
+  type OnlineMatch,
+  type OnlineTrackMetadata,
+} from "./audiusMetadata";
 import "./bridge.css";
 
 const IMPORT_OPTIONS = [
@@ -15,6 +21,7 @@ const IMPORT_OPTIONS = [
 type BridgePlaylist = {
   id: string;
   provider: string;
+  sourceKey: string;
   sourceName: string;
   sourceFileName: string;
   name: string;
@@ -40,6 +47,8 @@ type BridgeItem = {
   loadSupported: boolean;
   missing: boolean;
   otherProviderCount: number;
+  sourceMetadata: OnlineTrackMetadata | null;
+  onlineMatch: OnlineMatch | null;
 };
 
 type BridgeDetail = {
@@ -223,6 +232,156 @@ function LocalPicker({
   );
 }
 
+function OnlinePicker({
+  playlistId,
+  item,
+  onClose,
+  onSaved,
+}: {
+  playlistId: string;
+  item: BridgeItem;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [query, setQuery] = useState(item.title);
+  const [search, setSearch] = useState({
+    title: item.title,
+    artist: item.artist,
+    sourceId: item.sourceTrackId?.startsWith("audius:")
+      ? item.sourceMetadata?.id
+      : undefined,
+    refresh: false,
+    revision: 0,
+  });
+  const [candidates, setCandidates] = useState<OnlineMatch[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    const load = async () => {
+      try {
+        const cached = search.refresh
+          ? null
+          : await invoke<OnlineMatch[] | null>(
+              "bridge_cached_online_candidates",
+              { id: playlistId, key: item.key },
+            );
+        if (controller.signal.aborted) return;
+        if (cached !== null) {
+          setCandidates(cached);
+          return;
+        }
+        const tracks = await searchAudiusTracks(
+          search.title,
+          search.artist,
+          controller.signal,
+          search.sourceId,
+        );
+        if (controller.signal.aborted) return;
+        const ranked = await invoke<OnlineMatch[]>(
+          "bridge_save_online_candidates",
+          { id: playlistId, key: item.key, tracks },
+        );
+        if (!controller.signal.aborted) setCandidates(ranked);
+      } catch (cause) {
+        if (!controller.signal.aborted) {
+          setCandidates([]);
+          setError(errorMessage(cause));
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+    void load();
+    return () => controller.abort();
+  }, [playlistId, item.key, search]);
+  async function select(id: string) {
+    setSaving(true);
+    setError("");
+    try {
+      await invoke("bridge_select_online_match", {
+        id: playlistId,
+        key: item.key,
+        trackId: id,
+      });
+      onSaved();
+      onClose();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <section className="bridge-picker" aria-label="Audius recording matches">
+      <div className="bridge-line">
+        <h3>Match on Audius</h3>
+        <button type="button" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      <p>
+        Review the recording and artist. A metadata match does not enable deck
+        playback.
+      </p>
+      <form
+        className="bridge-note"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSearch((previous) => ({
+            title: query.trim(),
+            artist: null,
+            sourceId: undefined,
+            refresh: true,
+            revision: previous.revision + 1,
+          }));
+        }}
+      >
+        <label>
+          Search title or artist
+          <input
+            value={query}
+            maxLength={256}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        <button type="submit" disabled={loading || !query.trim()}>
+          Search Audius
+        </button>
+      </form>
+      {loading && <p role="status">Looking for Audius metadata…</p>}
+      {error && <p role="alert">{error}</p>}
+      {!loading && !error && candidates.length === 0 && (
+        <p>No candidates found. Try a different search.</p>
+      )}
+      <ul className="bridge-choices">
+        {candidates.map((candidate) => (
+          <li key={candidate.track.id}>
+            <div>
+              <strong>{candidate.track.title}</strong>
+              <small>
+                {candidate.track.artist ?? "Unknown artist"} ·{" "}
+                {durationLabel(candidate.track.durationMs)} · {candidate.score}
+                /100 · {candidate.reason}
+              </small>
+            </div>
+            <button
+              type="button"
+              disabled={saving || loading}
+              onClick={() => void select(candidate.track.id)}
+            >
+              Pin match
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function BridgeRow({
   item,
   index,
@@ -231,6 +390,7 @@ function BridgeRow({
   loadingDeck,
   onAction,
   onReview,
+  onReviewOnline,
   onLoad,
   note,
   onNoteChange,
@@ -246,6 +406,7 @@ function BridgeRow({
     args: Record<string, unknown>,
   ) => Promise<boolean>;
   onReview: () => void;
+  onReviewOnline: () => void;
   onLoad: LoadTrack;
   note: string;
   onNoteChange: (note: string) => void;
@@ -273,6 +434,15 @@ function BridgeRow({
           {!item.sourcePresent ? " · Removed from source" : ""}
           {item.hidden ? " · Hidden locally" : ""}
         </small>
+        {item.onlineMatch && (
+          <small>
+            Audius metadata match ·{" "}
+            {item.onlineMatch.manual
+              ? "Selected manually"
+              : item.onlineMatch.reason}{" "}
+            · Deck playback unavailable
+          </small>
+        )}
         <details>
           <summary>Organize entry</summary>
           <div className="bridge-row-actions">
@@ -311,6 +481,9 @@ function BridgeRow({
               <>
                 <button type="button" disabled={busy} onClick={onReview}>
                   Review match
+                </button>
+                <button type="button" disabled={busy} onClick={onReviewOnline}>
+                  Find Audius match
                 </button>
                 <button
                   type="button"
@@ -406,6 +579,133 @@ export function BridgeWorkspace({
   const [destinations, setDestinations] = useState<LibraryPlaylist[]>([]);
   const [copyTarget, setCopyTarget] = useState("new");
   const [copyName, setCopyName] = useState("");
+  const [audiusLink, setAudiusLink] = useState("");
+  const [onlineProgress, setOnlineProgress] = useState("");
+  const [onlineItem, setOnlineItem] = useState<BridgeItem | null>(null);
+  const importController = useRef<AbortController | null>(null);
+
+  useEffect(() => () => importController.current?.abort(), []);
+
+  async function importLink(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !audiusLink.trim()) return;
+    const controller = new AbortController();
+    importController.current = controller;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const playlist = await importAudiusLink(
+        audiusLink,
+        controller.signal,
+        setOnlineProgress,
+      );
+      if (controller.signal.aborted) return;
+      setOnlineProgress("Saving playlist metadata…");
+      const summary = await invoke<ImportSummary>("bridge_import_audius", {
+        playlist,
+      });
+      const rows = await invoke<BridgePlaylist[]>("bridge_playlists");
+      const imported = rows.find(
+        (row) => row.provider === "audius" && row.sourceKey === playlist.id,
+      );
+      if (imported) {
+        setSelected(imported.id);
+        setDetail(null);
+        setOffset(0);
+      }
+      setMessage(
+        `Imported ${summary.entries} Audius entries. Audio was not downloaded.`,
+      );
+      setRevision((value) => value + 1);
+      setAudiusLink("");
+    } catch (cause) {
+      if (controller.signal.aborted) setMessage("Playlist import cancelled.");
+      else setError(errorMessage(cause));
+    } finally {
+      importController.current = null;
+      setOnlineProgress("");
+      setBusy(false);
+    }
+  }
+
+  async function matchPlaylistOnline() {
+    if (!selected || !detail || busy) return;
+    const playlistId = selected;
+    const provider = detail.playlist.provider;
+    const controller = new AbortController();
+    importController.current = controller;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    let processed = 0;
+    const searches = new Map<string, OnlineTrackMetadata[]>();
+    try {
+      for (let offset = 0; offset < detail.total; offset += PAGE_SIZE) {
+        const page = await invoke<BridgeDetail>("bridge_playlist", {
+          id: playlistId,
+          offset,
+          limit: PAGE_SIZE,
+        });
+        for (const item of page.items) {
+          if (controller.signal.aborted) return;
+          if (item.origin !== "source" || item.hidden || !item.sourcePresent)
+            continue;
+          setOnlineProgress(
+            `Matching Audius metadata · ${processed} entries checked`,
+          );
+          const cached = await invoke<OnlineMatch[] | null>(
+            "bridge_cached_online_candidates",
+            { id: playlistId, key: item.key },
+          );
+          if (cached === null) {
+            const sourceId =
+              provider === "audius" ? item.sourceMetadata?.id : undefined;
+            const searchKey = JSON.stringify([
+              item.title,
+              item.artist,
+              sourceId,
+            ]);
+            let tracks = searches.get(searchKey);
+            if (!tracks) {
+              tracks = await searchAudiusTracks(
+                item.title,
+                item.artist,
+                controller.signal,
+                sourceId,
+              );
+              if (searches.size >= 500) searches.clear();
+              searches.set(searchKey, tracks);
+            }
+            if (controller.signal.aborted) return;
+            await invoke("bridge_save_online_candidates", {
+              id: playlistId,
+              key: item.key,
+              tracks,
+            });
+          }
+          processed += 1;
+        }
+      }
+      setMessage(
+        `Checked ${processed} entries for Audius metadata matches. Review candidates before using them.`,
+      );
+    } catch (cause) {
+      if (!controller.signal.aborted)
+        setError(
+          `Matching stopped after ${processed} entries. ${errorMessage(cause)}`,
+        );
+    } finally {
+      if (controller.signal.aborted)
+        setMessage(
+          `Matching cancelled after ${processed} entries. Saved matches remain available.`,
+        );
+      importController.current = null;
+      setOnlineProgress("");
+      setBusy(false);
+      setRevision((value) => value + 1);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -569,12 +869,12 @@ export function BridgeWorkspace({
           <p className="bridge-kicker">LIBRARY / BRIDGE</p>
           <h2>Playlist Bridge</h2>
           <p>
-            Import a playlist snapshot and organize it locally. Refresh by
-            choosing the same export again.
+            Import a playlist snapshot and organize it locally. Reimport the
+            same link or export to refresh its source entries.
           </p>
           <p>
-            Imports use files on this computer. Account connections and
-            streaming playback are not available in this Bridge slice.
+            Audius links import metadata over the internet. Deck playback
+            currently requires a supported local file.
           </p>
         </div>
         <div className="bridge-row-actions">
@@ -591,6 +891,33 @@ export function BridgeWorkspace({
           ))}
         </div>
       </header>
+      <form
+        className="bridge-note"
+        onSubmit={(event) => void importLink(event)}
+      >
+        <label>
+          Public Audius playlist or album link
+          <input
+            type="url"
+            value={audiusLink}
+            onChange={(event) => setAudiusLink(event.target.value)}
+            placeholder="https://audius.co/…"
+            disabled={busy}
+          />
+        </label>
+        <button type="submit" disabled={busy || !audiusLink.trim()}>
+          Import link
+        </button>
+        {onlineProgress && <span role="status">{onlineProgress}</span>}
+        {onlineProgress && onlineProgress !== "Saving playlist metadata…" && (
+          <button
+            type="button"
+            onClick={() => importController.current?.abort()}
+          >
+            Cancel operation
+          </button>
+        )}
+      </form>
       <details className="bridge-note">
         <summary>Tidal and other provider CSV format</summary>
         <p>
@@ -632,6 +959,7 @@ export function BridgeWorkspace({
                   setPicker(null);
                   setRename(null);
                   setCopyOpen(false);
+                  setOnlineItem(null);
                 }}
               >
                 <strong>{playlist.name}</strong>
@@ -680,6 +1008,13 @@ export function BridgeWorkspace({
                     )}
                   </div>
                   <div className="bridge-row-actions">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void matchPlaylistOnline()}
+                    >
+                      Find Audius matches
+                    </button>
                     <button
                       type="button"
                       disabled={busy}
@@ -784,6 +1119,18 @@ export function BridgeWorkspace({
                     onClose={() => setPicker(null)}
                   />
                 )}
+                {onlineItem && (
+                  <OnlinePicker
+                    key={onlineItem.key}
+                    playlistId={detail.playlist.id}
+                    item={onlineItem}
+                    onSaved={() => setRevision((value) => value + 1)}
+                    onClose={() => {
+                      setOnlineItem(null);
+                      setRevision((value) => value + 1);
+                    }}
+                  />
+                )}
                 {detail.total === 0 ? (
                   <p>This playlist has no entries.</p>
                 ) : (
@@ -815,6 +1162,10 @@ export function BridgeWorkspace({
                           })
                         }
                         onAction={action}
+                        onReviewOnline={() => {
+                          setPicker(null);
+                          setOnlineItem(item);
+                        }}
                         onReview={() =>
                           setPicker({ kind: "match", key: item.key })
                         }
