@@ -518,6 +518,15 @@
   width: 34px;
   min-height: 32px;
 }
+.library-queue-add {
+  width: 30px;
+  min-height: 32px;
+  border: 1px solid #343942;
+  border-radius: 4px;
+  color: var(--text);
+  background: #20252b;
+  font-size: 1rem;
+}
 
 .library-browse-empty,
 .library-browse-loading {

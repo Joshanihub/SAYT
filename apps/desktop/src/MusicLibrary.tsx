@@ -182,6 +182,7 @@ type MusicLibraryProps = {
     deck: 0 | 1,
     trackTitle: string,
   ) => Promise<boolean>;
+  onQueueTrack?: (trackId: string, title: string) => void;
   workspace?: "library" | "preparation";
 };
 
@@ -246,6 +247,7 @@ export function LibraryBrowseView({
   onSetFavorite,
   favoriteBusy,
   onLoadTrack,
+  onQueueTrack,
   onSortField,
   onToggleSortDirection,
   onPageChange,
@@ -278,6 +280,7 @@ export function LibraryBrowseView({
   onSetFavorite: (trackId: string, favorite: boolean) => void;
   favoriteBusy: boolean;
   onLoadTrack: MusicLibraryProps["onLoadTrack"];
+  onQueueTrack?: MusicLibraryProps["onQueueTrack"];
   onSortField: (field: string) => void;
   onToggleSortDirection: () => void;
   onPageChange: (offset: number) => void;
@@ -533,6 +536,20 @@ export function LibraryBrowseView({
                       </td>
                       <td>
                         <div className="library-browse-load-actions">
+                          {onQueueTrack && (
+                            <button
+                              className="library-queue-add"
+                              type="button"
+                              aria-label={`Add ${track.title} to player queue`}
+                              title="Add to player queue"
+                              disabled={!track.load_supported || track.missing}
+                              onClick={() =>
+                                onQueueTrack(track.id, track.title)
+                              }
+                            >
+                              +
+                            </button>
+                          )}
                           <button
                             className="library-deck-load library-deck-a"
                             type="button"
@@ -650,6 +667,20 @@ export function LibraryBrowseView({
                 </div>
               </dl>
               <div className="library-browse-inspector-actions">
+                {onQueueTrack && (
+                  <button
+                    className="library-button secondary"
+                    type="button"
+                    disabled={
+                      !selectedTrack.load_supported || selectedTrack.missing
+                    }
+                    onClick={() =>
+                      onQueueTrack(selectedTrack.id, selectedTrack.title)
+                    }
+                  >
+                    Add to player queue
+                  </button>
+                )}
                 {loadingDeck !== null && (
                   <p
                     className="library-browse-load-status"
@@ -767,6 +798,7 @@ export function MusicLibrary({
   loadingDeck,
   loadingTrack = null,
   onLoadTrack,
+  onQueueTrack,
   workspace = "library",
 }: MusicLibraryProps) {
   const [catalogQuery, dispatchCatalogQuery] = useReducer(
@@ -2495,6 +2527,7 @@ export function MusicLibrary({
           }
           favoriteBusy={favoriteBusy}
           onLoadTrack={onLoadTrack}
+          onQueueTrack={onQueueTrack}
           onSortField={(field) => {
             if (sort !== field) setDescending(false);
             setSort(field);

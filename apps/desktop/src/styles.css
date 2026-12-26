@@ -214,6 +214,202 @@ a:focus-visible {
   min-width: 0;
   min-height: 100vh;
 }
+
+.global-player {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: minmax(125px, 1fr) minmax(220px, 2fr) auto auto auto;
+  align-items: center;
+  gap: 0.9rem;
+  min-height: 68px;
+  padding: 0.55rem 1.2rem;
+  border-top: 1px solid #343942;
+  background: #13171c;
+  box-shadow: 0 -5px 20px #080a0d60;
+}
+.global-player-source,
+.global-player-transport,
+.global-player-decks,
+.global-player-progress,
+.global-player-volume {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0.55rem;
+}
+.global-player-source > div {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.global-player-source strong {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.global-player-kicker,
+.global-player-progress,
+.global-player-volume output {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+}
+.global-player-mark {
+  display: grid;
+  flex: 0 0 36px;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+}
+.global-player-decks {
+  gap: 0.15rem;
+}
+.global-player button {
+  border: 1px solid #343942;
+  border-radius: 5px;
+  color: var(--text);
+  background: #20252b;
+}
+.global-player-decks button {
+  width: 27px;
+  height: 30px;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+.global-player-decks button[aria-pressed="true"] {
+  border-color: var(--lime);
+  color: var(--lime);
+}
+.global-player .global-player-play,
+.global-player .global-player-stop {
+  display: grid;
+  flex: 0 0 34px;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+}
+.global-player .global-player-play:not(:disabled) {
+  border-color: var(--lime);
+  color: var(--lime-ink);
+  background: var(--lime);
+}
+.global-player-progress {
+  flex: 1;
+  white-space: nowrap;
+}
+.global-player input[type="range"] {
+  min-width: 0;
+  accent-color: var(--lime);
+}
+.global-player-progress input {
+  width: 100%;
+}
+.global-player-volume input {
+  width: 70px;
+}
+.global-player-workspace,
+.global-player-queue {
+  min-height: 32px;
+  padding: 0 0.65rem;
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+.player-queue-panel,
+.player-queue-message {
+  position: absolute;
+  right: 1rem;
+  bottom: calc(100% + 0.4rem);
+  width: min(420px, calc(100% - 2rem));
+  padding: 0.85rem;
+  border: 1px solid #414852;
+  border-radius: 7px;
+  color: var(--text);
+  background: #191e24;
+  box-shadow: 0 8px 28px #080a0db0;
+}
+.player-queue-panel {
+  display: grid;
+  gap: 0.65rem;
+  max-height: min(55vh, 480px);
+  overflow: auto;
+}
+.player-queue-panel header,
+.player-queue-panel li,
+.player-queue-actions,
+.player-queue-message {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+.player-queue-panel h2,
+.player-queue-panel p,
+.player-queue-panel ol {
+  margin: 0;
+}
+.player-queue-panel h2 {
+  font-size: 1rem;
+}
+.player-queue-panel p,
+.player-queue-message {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.player-queue-panel ol {
+  display: grid;
+  gap: 0.35rem;
+  padding-left: 1.5rem;
+}
+.player-queue-panel li {
+  display: list-item;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid #30363e;
+}
+.player-queue-panel li strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player-queue-actions {
+  justify-content: flex-end;
+}
+.player-queue-panel button,
+.player-queue-message button {
+  padding: 0.3rem 0.5rem;
+  font-size: 0.7rem;
+}
+.player-queue-message {
+  bottom: calc(100% + 0.4rem);
+  z-index: 1;
+}
+@media (max-width: 1000px) {
+  .global-player {
+    grid-template-columns: minmax(110px, 1fr) minmax(180px, 2fr) auto auto;
+    gap: 0.5rem;
+    padding: 0.5rem 0.7rem;
+  }
+  .global-player-workspace {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .global-player {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .global-player-transport {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .global-player-volume input {
+    width: 50px;
+  }
+}
 .topbar-context {
   display: flex;
   align-items: center;
@@ -517,9 +713,17 @@ a:focus-visible {
 
 .studio-channel-actions {
   display: grid;
-  grid-template-columns: 34px 34px 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   align-items: center;
+}
+.studio-channel-controls {
+  display: grid;
+  gap: 0.9rem;
+}
+.studio-channel-actions button:not(:disabled) {
+  color: var(--text);
+  cursor: pointer;
 }
 
 .studio-channel-actions button {

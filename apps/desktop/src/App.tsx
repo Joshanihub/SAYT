@@ -3,6 +3,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MaterialIcon } from "./MaterialIcon";
 import { MusicLibrary } from "./MusicLibrary";
 import {
+  PlayerQueuePanel,
+  usePlayerQueue,
+  type PlayerQueueState,
+} from "./PlayerQueue";
+import {
   searchSettingsCategories,
   type SettingsCategoryId,
 } from "./settingsSearch";
@@ -1535,6 +1540,160 @@ export function SettingsWorkspace({
   );
 }
 
+function GlobalPlayer({
+  mixer,
+  deckId,
+  loadingDeck,
+  onCommand,
+  queue,
+  onLoadQueuedTrack,
+}: {
+  mixer: MixerSnapshot;
+  deckId: DeckId;
+  loadingDeck: number | null;
+  onCommand: CommandDispatcher;
+  queue: PlayerQueueState;
+  onLoadQueuedTrack: (id: string, title: string) => Promise<boolean>;
+}) {
+  const deck = deckId === 0 ? mixer.deck_a : mixer.deck_b;
+  const deckLabel = deckId === 0 ? "A" : "B";
+  const unavailable = !deck.loaded || loadingDeck === deckId;
+  return (
+    <section className="global-player" aria-label="Global deck player">
+      <div className="global-player-source">
+        <span
+          className={`global-player-mark deck-badge ${deckId === 0 ? "lime" : "cyan"}`}
+          aria-hidden="true"
+        >
+          <MaterialIcon name="graphic_eq" />
+        </span>
+        <div>
+          <span className="global-player-kicker">DECK {deckLabel} PLAYER</span>
+          <strong title={deck.filename || undefined}>
+            {deck.loaded ? deck.filename : "No track loaded"}
+          </strong>
+        </div>
+      </div>
+      <div className="global-player-transport">
+        <div
+          className="global-player-decks"
+          role="group"
+          aria-label="Player deck"
+        >
+          {([0, 1] as const).map((id) => (
+            <button
+              type="button"
+              key={id}
+              aria-label={`Select Deck ${id === 0 ? "A" : "B"} for player`}
+              aria-pressed={deckId === id}
+              onClick={() =>
+                onCommand({ id: "deck.focus", payload: { deck: id } })
+              }
+            >
+              {id === 0 ? "A" : "B"}
+            </button>
+          ))}
+        </div>
+        <button
+          className="global-player-play"
+          type="button"
+          disabled={unavailable}
+          aria-label={`${deck.playing ? "Pause" : "Play"} Deck ${deckLabel}`}
+          onClick={() =>
+            onCommand({ id: "deck.playPause", payload: { deck: deckId } })
+          }
+        >
+          <MaterialIcon name={deck.playing ? "pause" : "play_arrow"} />
+        </button>
+        <button
+          className="global-player-stop"
+          type="button"
+          disabled={unavailable}
+          aria-label={`Stop Deck ${deckLabel}`}
+          onClick={() =>
+            onCommand({ id: "deck.stop", payload: { deck: deckId } })
+          }
+        >
+          <MaterialIcon name="stop" />
+        </button>
+        <div className="global-player-progress">
+          <span>{formatTime(deck.position_seconds)}</span>
+          <input
+            type="range"
+            aria-label={`Player position for Deck ${deckLabel}`}
+            min="0"
+            max={deck.duration_seconds || 1}
+            step="0.01"
+            value={deck.position_seconds}
+            disabled={unavailable}
+            onChange={(event) =>
+              onCommand({
+                id: "deck.seekTo",
+                payload: { deck: deckId, position: Number(event.target.value) },
+              })
+            }
+          />
+          <span>{formatTime(deck.duration_seconds)}</span>
+        </div>
+      </div>
+      <label className="global-player-volume">
+        <MaterialIcon name="volume_up" />
+        <span className="sr-only">Master level</span>
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step="0.01"
+          value={mixer.master_volume}
+          onChange={(event) =>
+            onCommand({
+              id: "mixer.setMaster",
+              payload: { value: Number(event.target.value) },
+            })
+          }
+        />
+        <output>{Math.round(mixer.master_volume * 100)}%</output>
+      </label>
+      <button
+        className="global-player-workspace"
+        type="button"
+        onClick={() =>
+          onCommand({ id: "workspace.navigate", payload: { workspace: "dj" } })
+        }
+      >
+        DJ workspace
+      </button>
+      <button
+        type="button"
+        className="global-player-queue"
+        aria-expanded={queue.open}
+        onClick={() => queue.setOpen(!queue.open)}
+      >
+        Queue ({queue.tracks.length})
+      </button>
+      {queue.message && (
+        <div className="player-queue-message" role="status">
+          <span>{queue.message}</span>
+          <button
+            type="button"
+            aria-label="Dismiss queue message"
+            onClick={() => queue.setMessage("")}
+          >
+            ×
+          </button>
+        </div>
+      )}
+      <PlayerQueuePanel
+        queue={queue}
+        deckLabel={deckLabel}
+        deckPlaying={deck.playing}
+        loading={loadingDeck !== null}
+        onLoad={onLoadQueuedTrack}
+      />
+    </section>
+  );
+}
+
 export function AppShell({
   page,
   onNavigate,
@@ -1544,6 +1703,7 @@ export function AppShell({
   engineConnected,
   onShortcuts,
   shortcutHelpHint,
+  player,
   children,
 }: {
   page: Page;
@@ -1554,6 +1714,7 @@ export function AppShell({
   engineConnected: boolean;
   onShortcuts: () => void;
   shortcutHelpHint: string;
+  player?: ReactNode;
   children: ReactNode;
 }) {
   const pages: {
@@ -1651,6 +1812,7 @@ export function AppShell({
           </div>
         </header>
         {children}
+        {player}
         <footer className="statusbar">
           <span>
             <i
@@ -1675,6 +1837,7 @@ export function AppShell({
 }
 
 export function App() {
+  const playerQueue = usePlayerQueue();
   const [mixer, setMixer] = useState<MixerSnapshot>(emptyMixer);
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [deviceListStatus, setDeviceListStatus] =
@@ -1843,6 +2006,7 @@ export function App() {
         deck,
       });
       setMixer(snapshot);
+      setFocusedDeck(deck);
       return true;
     } catch (cause) {
       setError(getErrorMessage(cause));
@@ -2207,6 +2371,18 @@ export function App() {
           dispatchCommand({ id: "shortcuts.open", payload: {} })
         }
         shortcutHelpHint={shortcutText("openShortcutHelp")}
+        player={
+          <GlobalPlayer
+            mixer={mixer}
+            deckId={focusedDeck}
+            loadingDeck={loadingDeck}
+            onCommand={dispatchCommand}
+            queue={playerQueue}
+            onLoadQueuedTrack={(id, title) =>
+              loadLibraryTrack(id, focusedDeck, title)
+            }
+          />
+        }
       >
         <main className="main-content" id="workspace">
           <div className="page-heading">
@@ -2303,6 +2479,7 @@ export function App() {
               onLoadTrack={(trackId, deck, trackTitle) =>
                 loadLibraryTrack(trackId, deck, trackTitle)
               }
+              onQueueTrack={playerQueue.add}
             />
           )}
 

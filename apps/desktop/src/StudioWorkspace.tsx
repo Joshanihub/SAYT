@@ -1,4 +1,9 @@
-import type { CommandDispatcher } from "./commands/commandRegistry";
+import {
+  DECK_CONTROL_LIMITS,
+  type CommandDispatcher,
+  type DeckControlId,
+  type DeckId,
+} from "./commands/commandRegistry";
 
 type StudioDeck = {
   loaded: boolean;
@@ -34,11 +39,21 @@ function ChannelStrip({
   label,
   accent,
   deck,
+  deckId,
+  onCommand,
 }: {
   label: string;
   accent: "lime" | "cyan";
   deck: StudioDeck;
+  deckId: DeckId;
+  onCommand: CommandDispatcher;
 }) {
+  const controls: { id: DeckControlId; label: string }[] = [
+    { id: "gain", label: "Gain" },
+    { id: "low", label: "Low EQ" },
+    { id: "mid", label: "Mid EQ" },
+    { id: "high", label: "High EQ" },
+  ];
   return (
     <article className={`studio-channel studio-channel-${accent}`}>
       <header className="studio-channel-header">
@@ -53,55 +68,63 @@ function ChannelStrip({
       <p className="studio-channel-source" title={sourceLabel(deck)}>
         {sourceLabel(deck)}
       </p>
-      <div className="studio-insert-list" aria-label={`${label} insert slots`}>
-        <span className="studio-insert-slot">M1 deck bus</span>
-        <span className="studio-insert-slot studio-insert-slot-empty">
-          + Insert unavailable
-        </span>
-      </div>
-      <div
-        className="studio-channel-meter"
-        role="img"
-        aria-label={`${label} per-channel meter unavailable`}
-      >
-        <div className="studio-meter-rail" aria-hidden="true">
-          <span />
-        </div>
-        <span>Per-channel meter unavailable</span>
-      </div>
       <div
         className="studio-channel-actions"
         aria-label={`${label} channel actions`}
       >
-        <button type="button" disabled>
-          M
+        <button
+          type="button"
+          disabled={!deck.loaded}
+          onClick={() =>
+            onCommand({ id: "deck.playPause", payload: { deck: deckId } })
+          }
+        >
+          {deck.playing ? "Pause" : "Play"}
         </button>
-        <button type="button" disabled>
-          S
+        <button
+          type="button"
+          disabled={!deck.loaded}
+          onClick={() =>
+            onCommand({ id: "deck.stop", payload: { deck: deckId } })
+          }
+        >
+          Stop
         </button>
-        <span className="studio-channel-pan">PAN CENTER</span>
       </div>
-      <dl className="studio-channel-values">
-        <div>
-          <dt>GAIN</dt>
-          <dd>{formatGain(deck.gain)}</dd>
-        </div>
-        <div>
-          <dt>LOW</dt>
-          <dd>{formatDb(deck.low)}</dd>
-        </div>
-        <div>
-          <dt>MID</dt>
-          <dd>{formatDb(deck.mid)}</dd>
-        </div>
-        <div>
-          <dt>HIGH</dt>
-          <dd>{formatDb(deck.high)}</dd>
-        </div>
-      </dl>
+      <div
+        className="studio-channel-controls"
+        aria-label={`${label} channel controls`}
+      >
+        {controls.map(({ id, label: controlLabel }) => (
+          <label key={id} className="studio-range-control">
+            <span>{controlLabel}</span>
+            <output>
+              {id === "gain" ? formatGain(deck[id]) : formatDb(deck[id])}
+            </output>
+            <input
+              type="range"
+              aria-label={`${label} ${controlLabel}`}
+              min={DECK_CONTROL_LIMITS[id].min}
+              max={DECK_CONTROL_LIMITS[id].max}
+              step={DECK_CONTROL_LIMITS[id].step}
+              value={deck[id]}
+              onChange={(event) =>
+                onCommand({
+                  id: "deck.setControl",
+                  payload: {
+                    deck: deckId,
+                    control: id,
+                    value: Number(event.target.value),
+                  },
+                })
+              }
+            />
+          </label>
+        ))}
+      </div>
       <footer className="studio-channel-footer">
         <span className="studio-signal-line" aria-hidden="true" />
-        <span>Controls live in DJ workspace</span>
+        <span>Shared with DJ workspace</span>
       </footer>
     </article>
   );
@@ -180,8 +203,20 @@ export function StudioWorkspace({
       </div>
 
       <div className="studio-channel-rack">
-        <ChannelStrip label="Deck A" accent="lime" deck={mixer.deck_a} />
-        <ChannelStrip label="Deck B" accent="cyan" deck={mixer.deck_b} />
+        <ChannelStrip
+          label="Deck A"
+          accent="lime"
+          deck={mixer.deck_a}
+          deckId={0}
+          onCommand={onCommand}
+        />
+        <ChannelStrip
+          label="Deck B"
+          accent="cyan"
+          deck={mixer.deck_b}
+          deckId={1}
+          onCommand={onCommand}
+        />
         <aside className="studio-master-panel" aria-label="Studio master bus">
           <header className="studio-channel-header">
             <div>
