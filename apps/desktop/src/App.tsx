@@ -80,6 +80,19 @@ type DeckSnapshot = {
   loop_release_pending: boolean;
   manual_bpm: number | null;
   loop_roll_active: boolean;
+  pitch_percent?: number;
+  capabilities?: {
+    source_kind: "local_pcm_wav";
+    can_play: boolean;
+    can_seek: boolean;
+    can_jog: boolean;
+    can_scratch: boolean;
+    can_pitch: boolean;
+    can_time_stretch: boolean;
+    can_cue: boolean;
+    can_loop: boolean;
+    duration_known: boolean;
+  } | null;
 };
 
 type HotCueSnapshot = {
@@ -128,6 +141,7 @@ const emptyDeck = (): DeckSnapshot => ({
   loop_release_pending: false,
   manual_bpm: null,
   loop_roll_active: false,
+  pitch_percent: 0,
 });
 
 const emptyMixer = (): MixerSnapshot => ({
@@ -880,6 +894,106 @@ export function HotCueControls({
   );
 }
 
+const PITCH_LIMIT_PERCENT = 16;
+const PITCH_UPDATE_INTERVAL_MS = 33;
+
+type PitchChange = (
+  deck: DeckId,
+  sourceTrackId: string,
+  percent: number,
+) => Promise<void>;
+
+function PitchControl({
+  deck,
+  deckIndex,
+  loading,
+  onChange,
+}: {
+  deck: DeckSnapshot;
+  deckIndex: DeckId;
+  loading: boolean;
+  onChange?: PitchChange;
+}) {
+  const [draft, setDraft] = useState(deck.pitch_percent ?? 0);
+  const queued = useRef<number | null>(null);
+  const inFlight = useRef(false);
+  const timer = useRef<number | null>(null);
+  const mounted = useRef(true);
+  const latest = useRef({ pitch: deck.pitch_percent ?? 0, onChange });
+  latest.current = { pitch: deck.pitch_percent ?? 0, onChange };
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    };
+  }, []);
+  useEffect(() => {
+    if (
+      queued.current === null &&
+      !inFlight.current &&
+      timer.current === null
+    ) {
+      setDraft(deck.pitch_percent ?? 0);
+    }
+  }, [deck.pitch_percent]);
+
+  const schedule = () => {
+    if (timer.current !== null || inFlight.current) return;
+    timer.current = window.setTimeout(() => {
+      timer.current = null;
+      const value = queued.current;
+      const change = latest.current.onChange;
+      if (
+        !mounted.current ||
+        value === null ||
+        !change ||
+        !deck.source_track_id
+      )
+        return;
+      queued.current = null;
+      inFlight.current = true;
+      void change(deckIndex, deck.source_track_id, value)
+        .catch(() => {
+          queued.current = null;
+          if (mounted.current) setDraft(latest.current.pitch);
+        })
+        .finally(() => {
+          inFlight.current = false;
+          if (mounted.current && queued.current !== null) schedule();
+        });
+    }, PITCH_UPDATE_INTERVAL_MS);
+  };
+
+  const update = (value: number) => {
+    setDraft(value);
+    queued.current = value;
+    schedule();
+  };
+  return (
+    <label className="channel-control pitch-control">
+      <span>Pitch / tempo</span>
+      <input
+        type="range"
+        aria-label={`Deck ${deckIndex === 0 ? "A" : "B"} pitch and tempo`}
+        min={-PITCH_LIMIT_PERCENT}
+        max={PITCH_LIMIT_PERCENT}
+        step={0.1}
+        value={draft}
+        disabled={
+          !deck.loaded || loading || !onChange || !deck.capabilities?.can_pitch
+        }
+        onChange={(event) => update(Number(event.target.value))}
+      />
+      <output>
+        {draft > 0 ? "+" : ""}
+        {draft.toFixed(1)}%
+      </output>
+    </label>
+  );
+}
+
 export function DeckPanel({
   deck,
   deckIndex,
@@ -887,6 +1001,7 @@ export function DeckPanel({
   focused,
   shortcutText,
   onCommand,
+  onPitchChange,
 }: {
   deck: DeckSnapshot;
   deckIndex: DeckId;
@@ -894,6 +1009,7 @@ export function DeckPanel({
   focused: boolean;
   shortcutText: (shortcutId: ShortcutId) => string;
   onCommand: CommandDispatcher;
+  onPitchChange?: PitchChange;
 }) {
   const label = deckIndex === 0 ? "A" : "B";
   const color = label === "A" ? "lime" : "cyan";
@@ -1003,7 +1119,9 @@ export function DeckPanel({
         <button
           className={`transport-primary ${color}`}
           type="button"
-          disabled={!deck.loaded || loading}
+          disabled={
+            !deck.loaded || loading || deck.capabilities?.can_play === false
+          }
           onClick={() =>
             onCommand({ id: "deck.playPause", payload: { deck: deckIndex } })
           }
@@ -1042,7 +1160,9 @@ export function DeckPanel({
           max={deck.duration_seconds || 1}
           step="0.01"
           value={deck.position_seconds}
-          disabled={!deck.loaded || loading}
+          disabled={
+            !deck.loaded || loading || deck.capabilities?.can_seek === false
+          }
           onChange={(event) =>
             onCommand({
               id: "deck.seekTo",
@@ -1054,6 +1174,14 @@ export function DeckPanel({
           }
         />
       </label>
+
+      <PitchControl
+        key={deck.source_track_id ?? `empty-${deckIndex}`}
+        deck={deck}
+        deckIndex={deckIndex}
+        loading={loading}
+        onChange={onPitchChange}
+      />
 
       <HotCueControls
         key={deck.source_track_id ?? `deck-${deckIndex}-empty`}
@@ -2026,6 +2154,20 @@ export function App() {
       });
   };
 
+  const changeDeckPitch: PitchChange = async (deck, sourceTrackId, percent) => {
+    try {
+      const snapshot = await invoke<MixerSnapshot>("set_deck_pitch", {
+        deck,
+        sourceTrackId,
+        percent,
+      });
+      setMixer(snapshot);
+    } catch (cause) {
+      setError(getErrorMessage(cause));
+      throw cause;
+    }
+  };
+
   const loadTrack = async (deck: DeckId) => {
     setLoadingDeck(deck);
     setError("");
@@ -2589,6 +2731,7 @@ export function App() {
                   focused={focusedDeck === 0}
                   shortcutText={shortcutText}
                   onCommand={dispatchCommand}
+                  onPitchChange={changeDeckPitch}
                 />
                 <MixerConsole
                   mixer={mixer}
@@ -2602,6 +2745,7 @@ export function App() {
                   focused={focusedDeck === 1}
                   shortcutText={shortcutText}
                   onCommand={dispatchCommand}
+                  onPitchChange={changeDeckPitch}
                 />
               </div>
               <QuickCrateBrowser

@@ -1247,6 +1247,16 @@ fn seek_track(
 }
 
 #[tauri::command]
+fn set_deck_pitch(
+    audio: tauri::State<'_, AudioService>,
+    deck: usize,
+    source_track_id: String,
+    percent: f32,
+) -> Result<MixerSnapshot, String> {
+    audio.set_pitch(deck, &source_track_id, percent)
+}
+
+#[tauri::command]
 fn set_deck_control(
     audio: tauri::State<'_, AudioService>,
     deck: usize,
@@ -1467,6 +1477,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             stop_track,
             stop_all,
             seek_track,
+            set_deck_pitch,
             set_deck_control,
             set_mixer,
             pick_track,

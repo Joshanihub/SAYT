@@ -13,7 +13,9 @@ pub use beat_performance::{
     validate_loop_roll_size, validate_manual_bpm, BEAT_JUMP_SIZES, LOOP_ROLL_SIZES_BEATS,
     MAX_MANUAL_BPM, MIN_MANUAL_BPM,
 };
-pub use engine::{DeckSnapshot, DeviceInfo, Engine, MixerSnapshot};
+pub use engine::{
+    DeckCapabilities, DeckSnapshot, DeckSourceKind, DeviceInfo, Engine, MixerSnapshot,
+};
 pub use hot_cue::{
     default_hot_cue, empty_hot_cue_slots, validate_hot_cue, validate_hot_cue_slots, HotCue,
     HotCueColor, HotCueSlots, HOT_CUE_NAME_MAX_CHARS, HOT_CUE_SLOT_COUNT,

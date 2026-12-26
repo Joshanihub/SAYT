@@ -33,6 +33,7 @@ enum ServiceCommand {
     StopTrack(usize, EngineReply<MixerSnapshot>),
     StopAll(EngineReply<MixerSnapshot>),
     SeekTrack(usize, f64, EngineReply<MixerSnapshot>),
+    SetPitch(usize, String, f32, EngineReply<MixerSnapshot>),
     SetDeckControl(
         usize,
         Option<f32>,
@@ -129,6 +130,17 @@ impl AudioService {
 
     pub fn seek_track(&self, deck: usize, position: f64) -> Result<MixerSnapshot, String> {
         self.request(|reply| ServiceCommand::SeekTrack(deck, position, reply))
+    }
+
+    pub fn set_pitch(
+        &self,
+        deck: usize,
+        source_track_id: &str,
+        percent: f32,
+    ) -> Result<MixerSnapshot, String> {
+        self.request(|reply| {
+            ServiceCommand::SetPitch(deck, source_track_id.to_owned(), percent, reply)
+        })
     }
 
     pub fn set_deck_control(
@@ -365,6 +377,9 @@ fn run_engine_actor(
             }
             ServiceCommand::SeekTrack(deck, position, reply) => {
                 reply_with(reply, engine.seek(deck, position));
+            }
+            ServiceCommand::SetPitch(deck, source_track_id, percent, reply) => {
+                reply_with(reply, engine.set_pitch(deck, &source_track_id, percent));
             }
             ServiceCommand::SetDeckControl(deck, gain, low, mid, high, reply) => {
                 reply_with(reply, engine.set_control(deck, gain, low, mid, high));

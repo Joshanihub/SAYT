@@ -30,6 +30,8 @@ const AUDIO_COMMAND_CAPACITY: usize = 64;
 const RETIRED_TRACK_CAPACITY: usize = 128;
 const MAX_COMMANDS_PER_CALLBACK: usize = 16;
 const METER_DECAY_PER_CALLBACK: f32 = 0.92;
+const MAX_PITCH_PERCENT: f32 = 16.0;
+const PITCH_SMOOTHING_SECONDS: f64 = 0.01;
 
 type OpenedStream = (
     cpal::Stream,
@@ -42,6 +44,43 @@ type OpenedStream = (
 pub struct DeviceInfo {
     pub id: String,
     pub name: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeckSourceKind {
+    LocalPcmWav,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct DeckCapabilities {
+    pub source_kind: DeckSourceKind,
+    pub can_play: bool,
+    pub can_seek: bool,
+    pub can_jog: bool,
+    pub can_scratch: bool,
+    pub can_pitch: bool,
+    pub can_time_stretch: bool,
+    pub can_cue: bool,
+    pub can_loop: bool,
+    pub duration_known: bool,
+}
+
+impl DeckCapabilities {
+    fn local_pcm_wav() -> Self {
+        Self {
+            source_kind: DeckSourceKind::LocalPcmWav,
+            can_play: true,
+            can_seek: true,
+            can_jog: false,
+            can_scratch: false,
+            can_pitch: true,
+            can_time_stretch: false,
+            can_cue: true,
+            can_loop: true,
+            duration_known: true,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -69,6 +108,8 @@ pub struct DeckSnapshot {
     pub loop_release_pending: bool,
     pub manual_bpm: Option<f64>,
     pub loop_roll_active: bool,
+    pub pitch_percent: f32,
+    pub capabilities: Option<DeckCapabilities>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -101,6 +142,7 @@ struct DeckSettings {
     loop_active: bool,
     loop_release_pending: bool,
     manual_bpm: Option<f64>,
+    pitch_percent: f32,
 }
 
 impl Default for DeckSettings {
@@ -123,6 +165,7 @@ impl Default for DeckSettings {
             loop_active: false,
             loop_release_pending: false,
             manual_bpm: None,
+            pitch_percent: 0.0,
         }
     }
 }
@@ -140,6 +183,7 @@ impl DeckSettings {
         self.loop_active = false;
         self.loop_release_pending = false;
         self.manual_bpm = None;
+        self.pitch_percent = 0.0;
     }
 }
 
@@ -304,6 +348,35 @@ impl Engine {
 
     pub fn seek(&mut self, deck: usize, position_seconds: f64) -> Result<MixerSnapshot, String> {
         self.seek_internal(deck, position_seconds, None)
+    }
+
+    /// Changes the deck's resampling rate. Pitch and tempo change together.
+    pub fn set_pitch(
+        &mut self,
+        deck: usize,
+        expected_source_track_id: &str,
+        percent: f32,
+    ) -> Result<MixerSnapshot, String> {
+        validate_deck(deck)?;
+        if !percent.is_finite() || percent.abs() > MAX_PITCH_PERCENT {
+            return Err(format!(
+                "Pitch must be between -{MAX_PITCH_PERCENT} and {MAX_PITCH_PERCENT} percent."
+            ));
+        }
+        let settings = &self.settings.decks[deck];
+        let Some(track) = &settings.track else {
+            return Err("Load a track before changing pitch.".into());
+        };
+        if track.source_track_id != expected_source_track_id {
+            return Err("This deck changed tracks. Adjust pitch again.".into());
+        }
+        self.enqueue(AudioCommand::SetPitch {
+            deck,
+            generation: settings.generation,
+            rate: 1.0 + f64::from(percent) / 100.0,
+        })?;
+        self.settings.decks[deck].pitch_percent = percent;
+        Ok(self.snapshot())
     }
 
     pub fn set_manual_bpm(
@@ -825,6 +898,8 @@ impl Engine {
                 settings.loop_release_pending
             },
             manual_bpm: settings.manual_bpm,
+            pitch_percent: settings.pitch_percent,
+            capabilities: Some(DeckCapabilities::local_pcm_wav()),
             loop_roll_active: if observed_generation == settings.generation {
                 self.telemetry.loop_roll_active[deck].load(Ordering::Acquire)
             } else {
@@ -1182,6 +1257,11 @@ enum AudioCommand {
         generation: u64,
         position: f64,
     },
+    SetPitch {
+        deck: usize,
+        generation: u64,
+        rate: f64,
+    },
     SetManualLoop {
         deck: usize,
         generation: u64,
@@ -1223,6 +1303,8 @@ struct PlaybackDeck {
     eq: EqBank,
     manual_loop: Option<PlaybackLoop>,
     loop_roll: Option<PlaybackLoopRoll>,
+    playback_rate: f64,
+    target_rate: f64,
 }
 
 #[derive(Clone, Copy)]
@@ -1278,6 +1360,8 @@ impl PlaybackDeck {
             )),
             manual_loop,
             loop_roll: None,
+            playback_rate: 1.0 + f64::from(settings.pitch_percent) / 100.0,
+            target_rate: 1.0 + f64::from(settings.pitch_percent) / 100.0,
         }
     }
 }
@@ -1337,6 +1421,19 @@ impl PlaybackState {
                 deck_state.playing = false;
                 deck_state.manual_loop = None;
                 deck_state.loop_roll = None;
+                deck_state.playback_rate = 1.0;
+                deck_state.target_rate = 1.0;
+                Ok(())
+            }
+            AudioCommand::SetPitch {
+                deck,
+                generation,
+                rate,
+            } => {
+                let deck_state = &mut self.decks[deck];
+                if deck_state.generation == generation {
+                    deck_state.target_rate = rate;
+                }
                 Ok(())
             }
             AudioCommand::SetPlaying { deck, playing } => {
@@ -1690,7 +1787,9 @@ fn next_deck_frame(deck: &mut PlaybackDeck, output_sample_rate: f64) -> StereoFr
         deck.playing = false;
         return StereoFrame::default();
     };
-    let frame_increment = f64::from(track.sample_rate) / output_sample_rate;
+    let smoothing = (1.0 / (PITCH_SMOOTHING_SECONDS * output_sample_rate)).min(1.0);
+    deck.playback_rate += (deck.target_rate - deck.playback_rate) * smoothing;
+    let frame_increment = f64::from(track.sample_rate) / output_sample_rate * deck.playback_rate;
     deck.position_frames += frame_increment;
     if let Some(mut loop_roll) = deck.loop_roll {
         let track_end_frames = track.frames.len() as f64;
