@@ -35,3 +35,7 @@ The Library inspector and dedicated Preparation route use the same catalog selec
 ## Reversibility and review trigger
 
 The analysis table can be rebuilt by algorithm-version invalidation; source tags and corrections remain separate. Revisit this choice if supported formats expand, a real music test set shows unacceptable estimates, a licensed analysis dependency is selected, or beatgrid requirements need a different signal model. Do not call uncertain estimates from Beat Jump or Loop Roll.
+
+## Subsequent implementation note — 2026-12-26
+
+The shared PCM path now also supports separately versioned beatgrid and key-analysis source implementations. Key analysis uses Goertzel pitch bins and major/minor profiles; schema v12 stores its result and manual correction separately. These additions do not change the v1 BPM decision above. Added regression cases are NOT RUN. Runtime and representative-music accuracy remain unverified.

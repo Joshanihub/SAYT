@@ -9,6 +9,8 @@ The controlling execution mandate is [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATI
 
 ## Current delivery state — M1 gate and M4 Bridge implementation
 
+**Current Screen 04 source checkpoint:** This source increment hardens the key estimate with anti-alias filtering and sustained tonal-evidence checks, keeps embedded metadata and saved corrections distinct, and adds regression cases for roots, cancellation and migration preservation. Automated tests are NOT RUN. Desktop runtime, representative-music evaluation, founder acceptance and hardware remain unverified.
+
 - On 2026-12-26, `git fetch origin main` confirmed `origin/main` remains `ba7ff0796eb7d27db6d6845d50f4e0223e75920f`, PR #18's normal merge. Its exact head `8b1dbda09c66ceb24b2c3588f7528f95a01d04e3` passed push CI [#188](https://github.com/Joshanihub/SAYT/actions/runs/50780961227) and PR CI [#189](https://github.com/Joshanihub/SAYT/actions/runs/50780967638) on Windows, macOS, and Ubuntu. Post-merge main CI [#190](https://github.com/Joshanihub/SAYT/actions/runs/50784732919) passed on all three platforms. PR #18 reconciled documentation and did not build a new current-main alpha package.
 - Active worktree `C:\Dev\SAYT-bridge`, branch `codex/sayt-bridge-imports`, contains Bridge implementation commit `8d8617b496abff225e52d670574c1bb915216aa4`, based on PR #18 main. Local export imports, persistent source/local playlist separation, matching, manual corrections, and supported local deck-load actions are implemented. `cargo fmt --all --check`, `cargo test -p sayt-library --locked` (52 passed), all-target Rust check, strict Clippy, and frontend format/lint/typecheck/tests (156)/build passed on their recorded runs. The full post-review Rust workspace test did not complete on C: (`os error 112`, no space); an alternate-target retry was stopped before tests began and no cache was cleaned. No non-C drive is being used. Exact-head remote CI and founder acceptance remain open.
 - Built and independently hash-verified the private portable Windows alpha from clean implementation commit `8d8617b496abff225e52d670574c1bb915216aa4`; package and runtime evidence are in [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md). The packaged app imported one generated rekordbox fixture, matched it to the indexed local WAV, loaded Deck A in a stopped state, kept one playlist and one entry after reimport, and retained the imported playlist across a normal app close/relaunch. Playback was not started. The package is from this branch, not current main, and is not an installer or public release.
@@ -164,9 +166,14 @@ cue/loop suggestions and vocal/stem analysis remain open.
 ### Musical key source implementation
 
 The Preparation inspector now offers versioned tonal estimates and explicit
-manual key corrections. Schema v12 stores them separately. Source-level
-regressions were added and are NOT RUN. Desktop integration, migration
-execution, representative-music accuracy and founder acceptance remain open.
+manual key corrections. Schema v12 stores them separately. The estimator uses
+the shared WAV decoder, an anti-alias filter, sustained tonal windows and
+major/minor profile comparisons; its displayed score is a heuristic, not a
+probability. Source regressions cover all 24 synthetic roots/modes, weak and
+conflicting evidence, cancellation, stale files/versions, correction
+persistence and migration preservation. Tests are NOT RUN. Desktop runtime,
+representative-music accuracy, migration execution and founder acceptance
+remain open.
 
 Remaining implementation increments, in order
 

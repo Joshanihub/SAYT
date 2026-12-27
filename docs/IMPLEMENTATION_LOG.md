@@ -206,6 +206,10 @@ Passed on 2026-11-26: `cargo fmt --all --check`, `cargo check --workspace --all-
 - Added bounded Goertzel pitch-class analysis to the shared PCM decoder.
   Compare major/minor profiles and withhold confidence for weak or conflicting
   evidence. Preparation supports explicit correction and clearing.
+- Hardened window selection with three cascaded low-pass stages, sustained
+  energy checks, a minimum tonal-bin share and partial harmonic attenuation.
+  Added synthetic coverage for all major/minor roots, detuning, noise,
+  percussion and short or flat evidence, plus preservation across v11 to v12.
 - Schema v12 adds separate versioned estimates and manual corrections.
   Source changes invalidate saved estimates without changing annotations.
 - Synthetic and persistence regression cases were added. Tests, builds,

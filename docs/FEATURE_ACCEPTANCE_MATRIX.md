@@ -149,7 +149,7 @@ Screen 04 acceptance gates remain open.
 | State | Evidence |
 | --- | --- |
 | Implemented in source | Shared PCM tonal analysis, versioned estimates, alternatives and separate manual corrections in schema v12. |
-| Automated coverage added | Profile rotations, silence, cancellation, conflicting portions, shared PCM extraction, stale versions and files, correction persistence. NOT RUN. |
+| Automated coverage added | All 12 major and minor roots using PCM fixtures, relative-key alternatives, flat/conflicting evidence, silence, impulses, short input, detuning/noise, cancellation, shared-decoder extraction, stale versions/files, correction persistence/clearing, and v11-to-v12 preparation preservation. NOT RUN. |
 | Automated verification run | NOT RUN for this increment. |
 | Desktop integration | NOT VERIFIED. |
 | Real-music evaluation | NOT VERIFIED. |

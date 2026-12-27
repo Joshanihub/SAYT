@@ -4030,10 +4030,48 @@ mod tests {
         let stale = reopened.key_preparation(&id).unwrap();
         assert!(stale.analysis.unwrap().stale);
         assert_eq!(stale.correction, Some(correction));
+        reopened.connection().unwrap().execute(
+            "UPDATE track_key_analyses SET algorithm_version = ?1 WHERE track_id = ?2",
+            params![key_analysis::VERSION, &id],
+        ).unwrap();
+        assert!(!reopened.key_preparation(&id).unwrap().analysis.unwrap().stale);
         write_pcm_wav(&wav, 2000);
+        let changed_source = reopened.key_preparation(&id).unwrap();
+        assert!(changed_source.analysis.unwrap().stale);
+        assert_eq!(changed_source.correction, Some(correction));
         assert!(reopened.analyze_key(&id, &AtomicBool::new(false), |_| {}).is_err());
         reopened.set_key_correction(&id, None).unwrap();
         assert!(reopened.key_preparation(&id).unwrap().correction.is_none());
+    }
+
+    #[test]
+    fn schema_v11_to_v12_preserves_existing_track_preparation() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_click_wav(&root.join("Tempo.wav"), 120.0, 16);
+        let data = fixture.path().join("app-data");
+        let catalog = LibraryCatalog::open(&data).unwrap();
+        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
+        let id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
+        catalog.set_bpm_correction(&id, Some(123.0)).unwrap();
+        catalog.set_beatgrid_anchor_ms(&id, Some(20)).unwrap();
+        let phrase = catalog.add_phrase_section(&id, PhraseSectionKind::Intro, 0, 2000).unwrap();
+        let cue = catalog.add_preparation_cue_point(&id, "Intro", 1000).unwrap();
+        let region = catalog.add_preparation_loop_region(&id, "Loop", 2000, 4000).unwrap();
+        drop(catalog);
+        let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
+        database.execute_batch(
+            "DROP TABLE track_key_corrections; DROP TABLE track_key_analyses; PRAGMA user_version = 11;"
+        ).unwrap();
+        drop(database);
+        let migrated = LibraryCatalog::open(&data).unwrap();
+        assert_eq!(migrated.playback_bpm(&id).unwrap(), Some(123.0));
+        assert_eq!(migrated.beatgrid_anchor_ms(&id).unwrap(), Some(20));
+        assert_eq!(migrated.phrase_sections(&id).unwrap(), vec![phrase]);
+        assert_eq!(migrated.preparation_cue_points(&id).unwrap(), vec![cue]);
+        assert_eq!(migrated.preparation_loop_regions(&id).unwrap(), vec![region]);
+        assert!(migrated.key_preparation(&id).unwrap().analysis.is_none());
     }
 
     #[test]

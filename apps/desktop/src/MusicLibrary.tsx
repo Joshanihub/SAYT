@@ -3343,6 +3343,7 @@ export function MusicLibrary({
                     onChanged={automaticGridChanged}
                   />
                   <AutomaticKeyControls key={selectedTrack.id} trackId={selectedTrack.id}
+                    metadataKey={selectedTrack.musical_key}
                     available={selectedTrack.load_supported && !selectedTrack.missing} />
                   {selectedAnalysisProgress?.state === "analyzing" &&
                   selectedAnalysisProgress.totalFrames !== null &&

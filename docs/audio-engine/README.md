@@ -208,12 +208,17 @@ sample-accurate sync or quantized transport.
 ## Musical key analysis
 
 The shared local integer PCM WAV pass optionally collects tonal evidence.
-Stereo channels are averaged to mono, then box-averaged to 4 kHz. The first
+Stereo channels are averaged to mono, filtered by three cascaded 1.8 kHz
+one-pole stages, then box-averaged to 4 kHz. The first
 180 seconds are analyzed in non-overlapping 2,048-sample Hann windows.
 Goertzel bins at equal-tempered A440 pitches C3–B5 provide pitch-class
 magnitudes, taking the strongest octave per class. Each active window is
 normalized before accumulation. Cancellation is checked during PCM decoding
 and between frequency bins. The same 512 MiB and 32 million frame limits apply.
+Windows also need energy in all four quarters and a strongest-bin share of at
+least 6% of the Hann-weighted signal energy. Partial attenuation at octave,
+twelfth and double-octave offsets reduces likely harmonics while retaining
+part of each bin's measured strength.
 
 `goertzel-chroma-v1` ranks 24 major/minor Krumhansl–Kessler profiles by
 Pearson correlation. Confidence requires eight active windows, three pitch

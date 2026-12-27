@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { applyTrackActionResultIfSelected } from "./libraryTrackAction";
 
 type MusicalKey = { tonic: number; mode: "major" | "minor" };
 type KeyEstimate = {
@@ -24,7 +25,9 @@ const valueOf = (key: MusicalKey | null) => key ? `${key.tonic}:${key.mode}` : "
 const labelOf = (key: MusicalKey) => `${PITCHES[key.tonic]} ${key.mode}`;
 const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 
-export function AutomaticKeyControls({ trackId, available }: { trackId: string; available: boolean }) {
+export function AutomaticKeyControls({ trackId, available, metadataKey }: {
+  trackId: string; available: boolean; metadataKey: string | null;
+}) {
   const [preparation, setPreparation] = useState<KeyPreparation | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,11 +40,16 @@ export function AutomaticKeyControls({ trackId, available }: { trackId: string; 
 
   const load = useCallback(async () => {
     const request = ++revision.current;
-    const saved = await invoke<KeyPreparation>("library_key_preparation", { trackId });
-    if (alive.current && request === revision.current) {
-      setPreparation(saved);
-      setDraft(valueOf(saved.correction));
-    }
+    await applyTrackActionResultIfSelected(
+      trackId,
+      () => alive.current ? trackId : null,
+      () => invoke<KeyPreparation>("library_key_preparation", { trackId }),
+      (saved) => {
+        if (request !== revision.current) return;
+        setPreparation(saved);
+        setDraft(valueOf(saved.correction));
+      },
+    );
   }, [trackId]);
 
   useEffect(() => {
@@ -102,6 +110,7 @@ export function AutomaticKeyControls({ trackId, available }: { trackId: string; 
     <fieldset className="library-beatgrid-controls" aria-label="Musical key analysis">
       <legend>MUSICAL KEY</legend>
       <p>Estimate pitch classes from the local WAV, then review the key before saving a correction.</p>
+      <p>File metadata key · {metadataKey || "Not tagged"}</p>
       <div className="library-analysis-actions">
         <button type="button" className="library-button secondary compact" disabled={!available || busy || !preparation}
           onClick={() => void analyze()}>Analyze key</button>
