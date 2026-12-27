@@ -200,3 +200,14 @@ Passed on 2026-11-26: `cargo fmt --all --check`, `cargo check --workspace --all-
   changing patterns, cancellation and persistence. Tests, builds, formatters,
   launches and CI were NOT RUN. Desktop integration and real-music accuracy
   remain unverified; founder acceptance remains open.
+
+## M3 Screen 04 — musical key estimation
+
+- Added bounded Goertzel pitch-class analysis to the shared PCM decoder.
+  Compare major/minor profiles and withhold confidence for weak or conflicting
+  evidence. Preparation supports explicit correction and clearing.
+- Schema v12 adds separate versioned estimates and manual corrections.
+  Source changes invalidate saved estimates without changing annotations.
+- Synthetic and persistence regression cases were added. Tests, builds,
+  formatters, launches and CI were NOT RUN. Desktop and real-music evaluation
+  remain unverified.

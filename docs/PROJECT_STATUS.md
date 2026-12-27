@@ -158,20 +158,25 @@ founder acceptance remain unverified.
 
 Earlier Screen 04 descriptions above record historical runtime states.
 The current source includes manual cue/loop annotations and explicit deck
-handoff as well as automatic beatgrid review. Automatic key, phrase,
+handoff as well as automatic beatgrid review. Automatic phrase,
 cue/loop suggestions and vocal/stem analysis remain open.
+
+### Musical key source implementation
+
+The Preparation inspector now offers versioned tonal estimates and explicit
+manual key corrections. Schema v12 stores them separately. Source-level
+regressions were added and are NOT RUN. Desktop integration, migration
+execution, representative-music accuracy and founder acceptance remain open.
 
 Remaining implementation increments, in order
 
-1. Add a versioned key estimate from tonal features, with uncertainty and an
-   explicit user-reviewed key correction.
-2. Derive phrase proposals from changes in the audio and beat grid, retaining
+1. Derive phrase proposals from changes in the audio and beat grid, retaining
    manual sections and requiring review before saving.
-3. Propose cue and loop locations from reviewed timing and phrases. Keep
+2. Propose cue and loop locations from reviewed timing and phrases. Keep
    proposals separate from user-authored markers and live deck state.
-4. Evaluate a supported vocal/stem analysis path with its own input limits and
+3. Evaluate a supported vocal/stem analysis path with its own input limits and
    provenance before exposing results.
-5. Review the existing explicit cue/loop-to-deck handoff against the remaining
+4. Review the existing explicit cue/loop-to-deck handoff against the remaining
    preparation requirements. Extend only missing operations and preserve the
    current stopped-deck behavior.
 

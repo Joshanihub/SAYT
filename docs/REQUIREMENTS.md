@@ -193,6 +193,19 @@ The 0–1 periodicity score and the 60–200 search range are an initial enginee
 - Keep deck behavior unchanged. An explicitly saved BPM correction uses the
   existing deck handoff. A manual downbeat remains a preparation annotation.
   No automatic cue, loop or quantized transport action follows analysis.
-- Keep the remaining Screen 04 work open for key estimation, automatic
+- Keep the remaining Screen 04 work open for automatic
   phrase detection, cue/loop suggestions, vocal/stem analysis and any
   additional manual-to-deck handoff.
+
+## M3 Screen 04 musical key
+
+- Analyze supported local PCM WAV audio through the shared cancellable decoder.
+  Keep the versioned tonal estimate, alternatives and heuristic score separate
+  from source tags and user-authored corrections.
+- Mark insufficient tonal evidence, conflicting portions and close profile
+  matches as uncertain. Never treat a candidate as a saved correction.
+- Permit explicit review, correction and clearing of the correction. Preserve
+  all other preparation and Bridge records during analysis and migration.
+- Recheck file identity and algorithm version on restore. Changed files or
+  versions require reanalysis; cancellation must not persist partial results.
+- Key estimates do not alter playback pitch or deck state.

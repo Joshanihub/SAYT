@@ -18,6 +18,10 @@ mod beatgrid_analysis;
 mod beatgrid_catalog;
 mod bpm_analysis;
 mod bridge;
+mod key_analysis;
+mod key_catalog;
+pub use key_analysis::{KeyAlternative, KeyEstimate, KeyMode, MusicalKey};
+pub use key_catalog::{KeyAnalysisRecord, KeyPreparation};
 pub use beatgrid_analysis::{DownbeatEvidence, GridConfidence, GridEstimate, GridStatus, TempoAlternative};
 pub use beatgrid_catalog::BeatgridAnalysisRecord;
 pub use bridge::{
@@ -42,7 +46,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use walkdir::WalkDir;
 
-const SCHEMA_VERSION: i32 = 11;
+const SCHEMA_VERSION: i32 = 12;
 const SEARCH_PAGE_SIZE: u32 = 100;
 const MAX_PAGE_SIZE: u32 = 200;
 const MAX_SEARCH_CHARS: usize = 256;
@@ -772,6 +776,25 @@ impl LibraryCatalog {
                  PRAGMA user_version = 11;
                  COMMIT;"
             ).map_err(|error| format!("Could not add automatic beatgrid storage: {error}"))?;
+        }
+        if version < 12 {
+            connection.execute_batch(
+                "BEGIN IMMEDIATE;
+                 CREATE TABLE track_key_analyses (
+                   track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                   source_sha256 TEXT NOT NULL, algorithm_version TEXT NOT NULL,
+                   estimate_json TEXT NOT NULL, analyzed_at INTEGER NOT NULL,
+                   PRIMARY KEY(track_id, source_sha256, algorithm_version)
+                 );
+                 CREATE TABLE track_key_corrections (
+                   track_id TEXT PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+                   tonic INTEGER NOT NULL CHECK(tonic BETWEEN 0 AND 11),
+                   mode TEXT NOT NULL CHECK(mode IN ('major', 'minor')),
+                   modified_at INTEGER NOT NULL
+                 );
+                 PRAGMA user_version = 12;
+                 COMMIT;"
+            ).map_err(|error| format!("Could not add key preparation storage: {error}"))?;
         }
         Ok(())
     }
@@ -3881,7 +3904,7 @@ mod tests {
         catalog.set_bpm_correction(&id, Some(123.0)).unwrap();
         catalog.set_beatgrid_anchor_ms(&id, Some(20)).unwrap();
         catalog.connection().unwrap().execute_batch(
-            "DROP TABLE automatic_beatgrids; PRAGMA user_version = 10;"
+            "DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses; DROP TABLE automatic_beatgrids; PRAGMA user_version = 10;"
         ).unwrap();
         drop(catalog);
         let migrated = LibraryCatalog::open(&data).unwrap();
@@ -3977,6 +4000,40 @@ mod tests {
         reopened.clear_beatgrid_analysis(&id).unwrap();
         assert!(reopened.beatgrid_analysis(&id).unwrap().is_none());
         assert_eq!(reopened.beatgrid_anchor_ms(&id).unwrap(), Some(20));
+    }
+
+    #[test]
+    fn key_analysis_and_correction_remain_separate_on_reopen() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        let wav = root.join("Tempo.wav");
+        write_click_wav(&wav, 120.0, 16);
+        let data = fixture.path().join("app-data");
+        let catalog = LibraryCatalog::open(&data).unwrap();
+        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
+        let id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
+        let correction = MusicalKey { tonic: 9, mode: KeyMode::Minor };
+        catalog.set_key_correction(&id, Some(correction)).unwrap();
+        assert!(catalog.set_key_correction(&id, Some(MusicalKey { tonic: 12, mode: KeyMode::Major })).is_err());
+        assert!(catalog.analyze_key(&id, &AtomicBool::new(true), |_| {}).unwrap().is_none());
+        assert!(catalog.key_preparation(&id).unwrap().analysis.is_none());
+        let estimate = catalog.analyze_key(&id, &AtomicBool::new(false), |_| {}).unwrap().unwrap();
+        drop(catalog);
+        let reopened = LibraryCatalog::open(&data).unwrap();
+        let saved = reopened.key_preparation(&id).unwrap();
+        assert_eq!(saved.correction, Some(correction));
+        assert_eq!(saved.analysis.unwrap().estimate, Some(estimate));
+        reopened.connection().unwrap().execute(
+            "UPDATE track_key_analyses SET algorithm_version = 'older' WHERE track_id = ?1", [&id],
+        ).unwrap();
+        let stale = reopened.key_preparation(&id).unwrap();
+        assert!(stale.analysis.unwrap().stale);
+        assert_eq!(stale.correction, Some(correction));
+        write_pcm_wav(&wav, 2000);
+        assert!(reopened.analyze_key(&id, &AtomicBool::new(false), |_| {}).is_err());
+        reopened.set_key_correction(&id, None).unwrap();
+        assert!(reopened.key_preparation(&id).unwrap().correction.is_none());
     }
 
     #[test]
@@ -4460,7 +4517,8 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS automatic_beatgrids;
+                "DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
+                 DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;
                  DROP TABLE IF EXISTS bridge_source_relations;
                  DROP TABLE IF EXISTS bridge_source_collections;
@@ -4528,7 +4586,8 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS automatic_beatgrids;
+                "DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
+                 DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;
                  DROP TABLE IF EXISTS bridge_source_relations;
                  DROP TABLE IF EXISTS bridge_source_collections;
@@ -4597,7 +4656,8 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS automatic_beatgrids;
+                "DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
+                 DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;
                  DROP TABLE IF EXISTS bridge_source_relations;
                  DROP TABLE IF EXISTS bridge_source_collections;
@@ -4660,7 +4720,8 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS automatic_beatgrids;
+                "DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
+                 DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;
                  DROP TABLE IF EXISTS bridge_source_relations;
                  DROP TABLE IF EXISTS bridge_source_collections;
@@ -4746,7 +4807,8 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS automatic_beatgrids;
+                "DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
+                 DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;
                  DROP TABLE IF EXISTS bridge_source_relations;
                  DROP TABLE IF EXISTS bridge_source_collections;
@@ -4806,7 +4868,8 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS automatic_beatgrids;
+                "DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
+                 DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;
                  DROP TABLE IF EXISTS bridge_source_relations;
                  DROP TABLE IF EXISTS bridge_source_collections;

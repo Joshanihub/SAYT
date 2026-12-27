@@ -22,6 +22,7 @@ import {
 import { validateLibraryWaveform } from "./libraryWaveform";
 import { LibraryWaveformPreview } from "./LibraryWaveformPreview";
 import { AutomaticBeatgridControls } from "./AutomaticBeatgridControls";
+import { AutomaticKeyControls } from "./AutomaticKeyControls";
 import { isCurrentBeatgridTrack, type CandidateGrid } from "./libraryCandidateBeatgrid";
 import {
   createLibraryCatalogQueryState,
@@ -383,7 +384,7 @@ export function LibraryBrowseView({
             type="button"
             title={
               id === "unanalyzed"
-                ? "No BPM or key tags are present. Tempo analysis is available for supported WAV files; key detection is not implemented."
+                ? "No BPM or key tags are present. Analyze supported WAV files in Preparation."
                 : undefined
             }
             aria-pressed={
@@ -2673,7 +2674,7 @@ export function MusicLibrary({
                   key={value}
                   title={
                     value === "unanalyzed"
-                      ? "No BPM or key tags are present. Analyze a supported WAV for tempo; key detection is not implemented."
+                      ? "No BPM or key tags are present. Analyze a supported WAV in Preparation."
                       : undefined
                   }
                   type="button"
@@ -3341,6 +3342,8 @@ export function MusicLibrary({
                     onPreview={updateAutomaticPreview}
                     onChanged={automaticGridChanged}
                   />
+                  <AutomaticKeyControls key={selectedTrack.id} trackId={selectedTrack.id}
+                    available={selectedTrack.load_supported && !selectedTrack.missing} />
                   {selectedAnalysisProgress?.state === "analyzing" &&
                   selectedAnalysisProgress.totalFrames !== null &&
                   selectedAnalysisProgress.totalFrames > 0 ? (

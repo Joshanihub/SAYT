@@ -143,3 +143,14 @@ The score is a heuristic, not a probability. The analysis assumes a constant
 metrical score is heuristic. It cannot establish variable tempo, meter
 changes or bar one from phase alone. Existing hardware and
 Screen 04 acceptance gates remain open.
+
+## M3 Screen 04 musical key
+
+| State | Evidence |
+| --- | --- |
+| Implemented in source | Shared PCM tonal analysis, versioned estimates, alternatives and separate manual corrections in schema v12. |
+| Automated coverage added | Profile rotations, silence, cancellation, conflicting portions, shared PCM extraction, stale versions and files, correction persistence. NOT RUN. |
+| Automated verification run | NOT RUN for this increment. |
+| Desktop integration | NOT VERIFIED. |
+| Real-music evaluation | NOT VERIFIED. |
+| Founder acceptance | OPEN. |

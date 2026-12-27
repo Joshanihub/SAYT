@@ -204,3 +204,31 @@ a candidate. Cancellation rolls back an uncommitted result. Manual corrections
 and anchors are separate. Applying tempo uses the existing manual BPM deck
 handoff. The anchor remains a preparation annotation and does not provide
 sample-accurate sync or quantized transport.
+
+## Musical key analysis
+
+The shared local integer PCM WAV pass optionally collects tonal evidence.
+Stereo channels are averaged to mono, then box-averaged to 4 kHz. The first
+180 seconds are analyzed in non-overlapping 2,048-sample Hann windows.
+Goertzel bins at equal-tempered A440 pitches C3–B5 provide pitch-class
+magnitudes, taking the strongest octave per class. Each active window is
+normalized before accumulation. Cancellation is checked during PCM decoding
+and between frequency bins. The same 512 MiB and 32 million frame limits apply.
+
+`goertzel-chroma-v1` ranks 24 major/minor Krumhansl–Kessler profiles by
+Pearson correlation. Confidence requires eight active windows, three pitch
+classes each contributing at least 6% of accumulated chroma, correlation at
+least 0.65, a 0.08 lead over the runner-up, and agreement between the two
+halves of the active windows. The displayed heuristic score multiplies
+positive correlation by the margin divided by 0.20, capped at one. It is zero
+when evidence or half agreement is insufficient. It is not a probability.
+
+The estimate can be wrong for detuned, modulating, atonal, percussion-heavy
+or harmonically sparse music. Harmonics, stereo cancellation and the limited
+frequency range can bias the result. Only major and minor are supported.
+The analyzed opening may not represent the whole track. Representative music
+evaluation remains outstanding.
+
+Schema v12 stores versioned estimates and user corrections in separate
+tables. Restoring an estimate checks source identity and algorithm version.
+Corrections require explicit saving and do not alter tags or playback pitch.

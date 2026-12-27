@@ -36,6 +36,7 @@ pub(crate) struct AudioAnalysisResult {
     pub tempo: TempoEstimate,
     pub waveform_peaks: Vec<f32>,
     pub beatgrid: Option<crate::beatgrid_analysis::GridEstimate>,
+    pub key: Option<crate::key_analysis::KeyEstimate>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -75,8 +76,18 @@ pub(crate) fn analyze_wav(
 pub(crate) fn analyze_wav_with_grid(
     path: &Path,
     cancellation: &AtomicBool,
+    progress: impl FnMut(u64, Option<u64>),
+    include_grid: bool,
+) -> Result<AnalysisAttempt, String> {
+    analyze_wav_with_features(path, cancellation, progress, include_grid, false)
+}
+
+pub(crate) fn analyze_wav_with_features(
+    path: &Path,
+    cancellation: &AtomicBool,
     mut progress: impl FnMut(u64, Option<u64>),
     include_grid: bool,
+    include_key: bool,
 ) -> Result<AnalysisAttempt, String> {
     let metadata = fs::metadata(path)
         .map_err(|error| format!("Could not inspect the track for BPM analysis: {error}"))?;
@@ -132,6 +143,8 @@ pub(crate) fn analyze_wav_with_grid(
     let mut window_low = 0.0_f64;
     let mut window_high = 0.0_f64;
     let mut bands = Vec::new();
+    let mut key_collector = include_key.then(|| crate::key_analysis::KeyCollector::new(spec.sample_rate));
+    let mut frame_mono = 0.0_f64;
     let mut window_frames = 0_u64;
     let mut processed_frames = 0_u64;
     let mut waveform_peaks = vec![0.0_f32; WAVEFORM_PEAK_COUNT];
@@ -147,6 +160,7 @@ pub(crate) fn analyze_wav_with_grid(
         let sample =
             sample.map_err(|error| format!("Invalid PCM data during BPM analysis: {error}"))?;
         let normalized = f64::from(sample) / scale;
+        if include_key { frame_mono += normalized; }
         if include_grid {
             let channel = usize::from(frame_samples);
             low_pass[channel] += low_pass_alpha * (normalized - low_pass[channel]);
@@ -162,6 +176,12 @@ pub(crate) fn analyze_wav_with_grid(
         }
 
         frame_samples = 0;
+        if let Some(collector) = key_collector.as_mut() {
+            if !collector.push(frame_mono / f64::from(spec.channels), cancellation) {
+                return Ok(AnalysisAttempt::Cancelled);
+            }
+            frame_mono = 0.0;
+        }
         let frame_index = processed_frames;
         processed_frames += 1;
         if processed_frames > MAX_AUDIO_FRAMES {
@@ -239,6 +259,7 @@ pub(crate) fn analyze_wav_with_grid(
         tempo: estimate,
         waveform_peaks,
         beatgrid,
+        key: key_collector.map(crate::key_analysis::KeyCollector::finish),
     }))
 }
 
@@ -429,6 +450,35 @@ mod tests {
         let grid = analysis.beatgrid.unwrap();
         assert!(grid.phase_ms.is_some());
         assert!(grid.downbeat_ms.is_none());
+    }
+
+    #[test]
+    fn shared_pcm_decoder_collects_tonal_evidence_only_when_requested() {
+        let fixture = WavFixture::new();
+        const SAMPLE_RATE: u32 = 16_000;
+        let mut writer = WavWriter::create(fixture.path(), WavSpec {
+            channels: 1, sample_rate: SAMPLE_RATE, bits_per_sample: 16,
+            sample_format: SampleFormat::Int,
+        }).unwrap();
+        let frequencies = [261.6256, 329.6276, 391.9954, 523.2511];
+        for frame in 0..SAMPLE_RATE * 16 {
+            let note = (frame / SAMPLE_RATE) as usize % frequencies.len();
+            let time = f64::from(frame % SAMPLE_RATE) / f64::from(SAMPLE_RATE);
+            let sample = (0.3 * f64::from(i16::MAX)
+                * (std::f64::consts::TAU * frequencies[note] * time).sin()) as i16;
+            writer.write_sample(sample).unwrap();
+        }
+        writer.finalize().unwrap();
+        let AnalysisAttempt::Complete(plain) = analyze_wav(fixture.path(), &AtomicBool::new(false), |_, _| {}).unwrap()
+            else { panic!("analysis cancelled"); };
+        assert!(plain.key.is_none());
+        let AnalysisAttempt::Complete(analysis) = analyze_wav_with_features(
+            fixture.path(), &AtomicBool::new(false), |_, _| {}, false, true,
+        ).unwrap() else { panic!("analysis cancelled"); };
+        let key = analysis.key.unwrap();
+        assert!(key.analyzed_windows >= 8);
+        assert!(key.candidate.is_some());
+        assert!(key.score.is_finite());
     }
 
     #[test]
