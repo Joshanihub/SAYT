@@ -6,6 +6,7 @@ import {
   PHRASE_SECTION_LABELS,
   type PhraseSection,
 } from "./libraryPhraseSections";
+import type { PhraseProposal } from "./libraryPhraseProposals";
 import {
   formatPreparationTime,
   type PreparationCuePoint,
@@ -24,6 +25,7 @@ export type LibraryWaveformPreviewProps = {
   } | null;
   candidateGrid?: CandidateGrid | null;
   phraseSections?: PhraseSection[];
+  phraseProposals?: readonly PhraseProposal[];
   preparationCuePoints?: PreparationCuePoint[];
   preparationLoopRegions?: PreparationLoopRegion[];
 };
@@ -36,6 +38,7 @@ export function LibraryWaveformPreview({
   beatgrid,
   candidateGrid = null,
   phraseSections = [],
+  phraseProposals = [],
   preparationCuePoints = [],
   preparationLoopRegions = [],
 }: LibraryWaveformPreviewProps) {
@@ -65,6 +68,11 @@ export function LibraryWaveformPreview({
           .join(", ")}`
       : "",
   ].join("");
+  const phraseProposalLabel = phraseProposals.length
+    ? `; automatic phrase proposals, not saved: ${phraseProposals.map((proposal) =>
+        `${proposal.kind ? PHRASE_SECTION_LABELS[proposal.kind] : "unclassified"} ${formatPhraseTime(proposal.startMs)} to ${formatPhraseTime(proposal.endMs)} (${proposal.status})`,
+      ).join(", ")}`
+    : "";
   return (
     <div className="library-track-waveform-state">
       {loading ? (
@@ -73,6 +81,7 @@ export function LibraryWaveformPreview({
         beatgrid ||
         candidateGrid ||
         phraseSections.length > 0 ||
+        phraseProposals.length > 0 ||
         preparationCuePoints.length > 0 ||
         preparationLoopRegions.length > 0 ? (
         <div
@@ -84,7 +93,7 @@ export function LibraryWaveformPreview({
               : `Saved waveform for ${trackTitle}`
           }${candidateGrid ? (candidateGrid.downbeatMs === null
             ? "; automatic beat phase candidate, bar one unresolved"
-            : "; automatic beat phase and estimated bar-one candidate, not saved") : ""}${phraseMapLabel}${preparationMarkerLabel}`}
+            : "; automatic beat phase and estimated bar-one candidate, not saved") : ""}${phraseMapLabel}${phraseProposalLabel}${preparationMarkerLabel}`}
         >
           {peaks === null ? (
             <span
@@ -126,6 +135,15 @@ export function LibraryWaveformPreview({
                     style={{ left: `${left}%`, width: `${right - left}%` }}
                   />
                 );
+              })
+            : null}
+          {durationSeconds !== null && Number.isFinite(durationSeconds) && durationSeconds > 0
+            ? phraseProposals.filter((proposal) => proposal.status !== "accepted").map((proposal) => {
+                const left = Math.min(100, Math.max(0, (proposal.startMs / (durationSeconds * MILLISECONDS_PER_SECOND)) * 100));
+                const right = Math.min(100, Math.max(0, (proposal.endMs / (durationSeconds * MILLISECONDS_PER_SECOND)) * 100));
+                if (right <= left) return null;
+                return <span className="library-track-phrase-proposal-region" key={`phrase-proposal-${proposal.id}`}
+                  data-status={proposal.status} aria-hidden="true" style={{ left: `${left}%`, width: `${right - left}%` }} />;
               })
             : null}
           {durationSeconds !== null &&

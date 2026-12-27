@@ -20,8 +20,12 @@ mod bpm_analysis;
 mod bridge;
 mod key_analysis;
 mod key_catalog;
+mod phrase_analysis;
+mod phrase_catalog;
 pub use key_analysis::{KeyAlternative, KeyEstimate, KeyMode, MusicalKey};
 pub use key_catalog::{KeyAnalysisRecord, KeyPreparation};
+pub use phrase_analysis::{PhraseAlignment, PhraseBoundaryEvidence, PhraseConfidence};
+pub use phrase_catalog::{PhraseAnalysisRecord, PhrasePreparation, PhraseProposal, PhraseProposalStatus};
 pub use beatgrid_analysis::{DownbeatEvidence, GridConfidence, GridEstimate, GridStatus, TempoAlternative};
 pub use beatgrid_catalog::BeatgridAnalysisRecord;
 pub use bridge::{
@@ -46,12 +50,14 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use walkdir::WalkDir;
 
-const SCHEMA_VERSION: i32 = 12;
+const SCHEMA_VERSION: i32 = 13;
 const SEARCH_PAGE_SIZE: u32 = 100;
 const MAX_PAGE_SIZE: u32 = 200;
 const MAX_SEARCH_CHARS: usize = 256;
 const MAX_COLLECTION_NAME_CHARS: usize = 64;
 const MAX_PHRASE_SECTIONS_PER_TRACK: u32 = 64;
+const MAX_PHRASE_ANALYSIS_HISTORY_PER_TRACK: u32 = 8;
+const MAX_AUTOMATIC_PHRASE_PROPOSALS: usize = 25;
 const MAX_PREPARATION_CUE_POINTS_PER_TRACK: u32 = 8;
 const MAX_PREPARATION_LOOP_REGIONS_PER_TRACK: u32 = 8;
 const MAX_PREPARATION_MARKER_NAME_CHARS: usize = 32;
@@ -162,7 +168,7 @@ pub enum PhraseSectionKind {
 }
 
 impl PhraseSectionKind {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Intro => "intro",
             Self::Groove => "groove",
@@ -175,7 +181,7 @@ impl PhraseSectionKind {
         }
     }
 
-    fn parse(value: &str) -> Result<Self, String> {
+    pub(crate) fn parse(value: &str) -> Result<Self, String> {
         match value {
             "intro" => Ok(Self::Intro),
             "groove" => Ok(Self::Groove),
@@ -795,6 +801,47 @@ impl LibraryCatalog {
                  PRAGMA user_version = 12;
                  COMMIT;"
             ).map_err(|error| format!("Could not add key preparation storage: {error}"))?;
+        }
+        if version < 13 {
+            connection.execute_batch(
+                "BEGIN IMMEDIATE;
+                 CREATE TABLE track_phrase_analyses (
+                   id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                   source_sha256 TEXT NOT NULL,
+                   algorithm_version TEXT NOT NULL,
+                   coverage_ms INTEGER NOT NULL CHECK(coverage_ms >= 0),
+                   analyzed_at INTEGER NOT NULL
+                 );
+                 CREATE INDEX track_phrase_analyses_latest
+                   ON track_phrase_analyses(track_id, id DESC);
+                 CREATE TABLE automatic_phrase_proposals (
+                   id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   analysis_id INTEGER NOT NULL REFERENCES track_phrase_analyses(id) ON DELETE CASCADE,
+                   suggested_start_ms INTEGER NOT NULL CHECK(suggested_start_ms >= 0),
+                   suggested_end_ms INTEGER NOT NULL CHECK(suggested_end_ms > suggested_start_ms),
+                   suggested_kind TEXT CHECK(suggested_kind IS NULL OR suggested_kind IN (
+                     'intro', 'groove', 'build', 'drop', 'break', 'climax', 'extension', 'outro'
+                   )),
+                   start_ms INTEGER NOT NULL CHECK(start_ms >= 0),
+                   end_ms INTEGER NOT NULL CHECK(end_ms > start_ms),
+                   kind TEXT CHECK(kind IS NULL OR kind IN (
+                     'intro', 'groove', 'build', 'drop', 'break', 'climax', 'extension', 'outro'
+                   )),
+                   heuristic_score REAL NOT NULL CHECK(heuristic_score BETWEEN 0 AND 1),
+                   confidence TEXT NOT NULL CHECK(confidence IN ('low', 'moderate', 'strong')),
+                   evidence_json TEXT NOT NULL,
+                   explanation TEXT NOT NULL,
+                   review_status TEXT NOT NULL CHECK(review_status IN ('proposed', 'conflict', 'accepted', 'rejected')),
+                   review_message TEXT,
+                   accepted_section_id INTEGER REFERENCES track_phrase_sections(id) ON DELETE SET NULL,
+                   modified_at INTEGER NOT NULL
+                 );
+                 CREATE INDEX automatic_phrase_proposals_analysis
+                   ON automatic_phrase_proposals(analysis_id, start_ms, id);
+                 PRAGMA user_version = 13;
+                 COMMIT;"
+            ).map_err(|error| format!("Could not add automatic phrase proposal storage: {error}"))?;
         }
         Ok(())
     }
@@ -1417,79 +1464,11 @@ impl LibraryCatalog {
         start_ms: u64,
         end_ms: u64,
     ) -> Result<PhraseSection, String> {
-        if start_ms >= end_ms {
-            return Err("Phrase section end time must be after its start time.".to_string());
-        }
-        let start_ms = i64::try_from(start_ms)
-            .map_err(|_| "Phrase section start time is too large.".to_string())?;
-        let end_ms = i64::try_from(end_ms)
-            .map_err(|_| "Phrase section end time is too large.".to_string())?;
         let mut connection = self.connection()?;
-        let duration_seconds = connection
-            .query_row(
-                "SELECT duration_seconds FROM tracks WHERE id = ?1",
-                [track_id],
-                |row| row.get::<_, Option<f64>>(0),
-            )
-            .optional()
-            .map_err(|error| format!("Could not find the track for phrase editing: {error}"))?
-            .ok_or_else(|| {
-                "That track is no longer in the library. Refresh and retry.".to_string()
-            })?
-            .filter(|duration| duration.is_finite() && *duration > 0.0)
-            .ok_or_else(|| {
-                "This track has no known duration. Rescan its folder before adding a phrase section."
-                    .to_string()
-            })?;
-        if end_ms as f64 / MILLISECONDS_PER_SECOND > duration_seconds {
-            return Err("Phrase sections must end at or before the end of the track.".to_string());
-        }
-
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|error| format!("Could not begin the phrase-section save: {error}"))?;
-        let section_count = transaction
-            .query_row(
-                "SELECT COUNT(*) FROM track_phrase_sections WHERE track_id = ?1",
-                [track_id],
-                |row| row.get::<_, u32>(0),
-            )
-            .map_err(|error| format!("Could not check the phrase-section limit: {error}"))?;
-        if section_count >= MAX_PHRASE_SECTIONS_PER_TRACK {
-            return Err(format!(
-                "A track can contain at most {MAX_PHRASE_SECTIONS_PER_TRACK} manual phrase sections. Remove one before adding another."
-            ));
-        }
-        let overlaps_existing = transaction
-            .query_row(
-                "SELECT EXISTS(
-                    SELECT 1 FROM track_phrase_sections
-                    WHERE track_id = ?1 AND start_ms < ?3 AND end_ms > ?2
-                 )",
-                params![track_id, start_ms, end_ms],
-                |row| row.get::<_, bool>(0),
-            )
-            .map_err(|error| format!("Could not check phrase-section overlap: {error}"))?;
-        if overlaps_existing {
-            return Err(
-                "Phrase sections cannot overlap. Adjust the start or end time and retry."
-                    .to_string(),
-            );
-        }
-
-        transaction
-            .execute(
-                "INSERT INTO track_phrase_sections(track_id, kind, start_ms, end_ms)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![track_id, kind.as_str(), start_ms, end_ms],
-            )
-            .map_err(|error| format!("Could not save the manual phrase section: {error}"))?;
-        let section = PhraseSection {
-            id: transaction.last_insert_rowid(),
-            kind,
-            start_ms: start_ms as u64,
-            end_ms: end_ms as u64,
-        };
+        let section = phrase_catalog::insert_manual_phrase(&transaction, track_id, kind, start_ms, end_ms)?;
         transaction
             .commit()
             .map_err(|error| format!("Could not finish saving the phrase section: {error}"))?;
@@ -3904,7 +3883,8 @@ mod tests {
         catalog.set_bpm_correction(&id, Some(123.0)).unwrap();
         catalog.set_beatgrid_anchor_ms(&id, Some(20)).unwrap();
         catalog.connection().unwrap().execute_batch(
-            "DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses; DROP TABLE automatic_beatgrids; PRAGMA user_version = 10;"
+            "DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
+             DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses; DROP TABLE automatic_beatgrids; PRAGMA user_version = 10;"
         ).unwrap();
         drop(catalog);
         let migrated = LibraryCatalog::open(&data).unwrap();
@@ -4045,6 +4025,161 @@ mod tests {
     }
 
     #[test]
+    fn phrase_proposals_persist_review_and_acceptance_without_merging_manual_annotations() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_click_wav(&root.join("Repeating groove.wav"), 120.0, 40);
+        let data = fixture.path().join("app-data");
+        let catalog = LibraryCatalog::open(&data).unwrap();
+        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
+        let track_id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
+        let manual = catalog.add_phrase_section(&track_id, PhraseSectionKind::Intro, 0, 5_000).unwrap();
+        let mut terminal_state = String::new();
+        let generated = catalog.analyze_phrases(&track_id, &AtomicBool::new(false), |progress| {
+            terminal_state = progress.state;
+        }).unwrap().unwrap();
+        assert_eq!(terminal_state, "complete");
+        assert_eq!(generated.algorithm_version, phrase_analysis::VERSION);
+        assert_eq!(generated.coverage_ms, 40_000);
+        assert!(!generated.proposals.is_empty());
+
+        let proposal = &generated.proposals[0];
+        assert_eq!(proposal.status, PhraseProposalStatus::Conflict);
+        let conflict = catalog.edit_phrase_proposal(
+            &track_id, proposal.id, 1_000, 4_000, Some(PhraseSectionKind::Drop),
+        ).unwrap();
+        assert_eq!(conflict.status, PhraseProposalStatus::Conflict);
+        assert!(catalog.accept_phrase_proposal(&track_id, proposal.id).unwrap_err().contains("overlaps"));
+        let edited = catalog.edit_phrase_proposal(
+            &track_id, proposal.id, 5_000, 25_000, Some(PhraseSectionKind::Drop),
+        ).unwrap();
+        assert_eq!(edited.status, PhraseProposalStatus::Proposed);
+        let accepted = catalog.accept_phrase_proposal(&track_id, proposal.id).unwrap();
+        assert_eq!(accepted.kind, PhraseSectionKind::Drop);
+        assert_eq!(catalog.accept_phrase_proposal(&track_id, proposal.id).unwrap().id, accepted.id);
+        assert_eq!(catalog.phrase_sections(&track_id).unwrap(), vec![manual.clone(), accepted.clone()]);
+
+        let edge_evidence = PhraseBoundaryEvidence {
+            heuristic_score: 0.2, energy_change: 0.1, spectral_change: 0.1,
+            transient_change: 0.1, flux_change: 0.1, alignment: PhraseAlignment::TrackEdge,
+        };
+        let evidence_json = serde_json::to_string(&(edge_evidence.clone(), edge_evidence)).unwrap();
+        let connection = catalog.connection().unwrap();
+        connection.execute(
+            "INSERT INTO automatic_phrase_proposals(
+               analysis_id, suggested_start_ms, suggested_end_ms, suggested_kind,
+               start_ms, end_ms, kind, heuristic_score, confidence, evidence_json,
+               explanation, review_status, modified_at
+             ) VALUES (?1, 30_000, 35_000, NULL, 30_000, 35_000, NULL, 0.2, 'low', ?2,
+                       'Synthetic rejection fixture', 'proposed', ?3)",
+            params![generated.id, evidence_json, unix_time_millis()],
+        ).unwrap();
+        let rejected_id = connection.last_insert_rowid();
+        drop(connection);
+        assert_eq!(catalog.reject_phrase_proposal(&track_id, rejected_id).unwrap().status, PhraseProposalStatus::Rejected);
+
+        drop(catalog);
+        let reopened = LibraryCatalog::open(&data).unwrap();
+        let restored = reopened.phrase_preparation(&track_id).unwrap().analysis.unwrap();
+        assert!(!restored.stale);
+        let restored_accepted = restored.proposals.iter().find(|entry| entry.accepted_section_id == Some(accepted.id)).unwrap();
+        assert_eq!(restored_accepted.status, PhraseProposalStatus::Accepted);
+        assert_eq!(restored_accepted.start_ms, accepted.start_ms);
+        assert_eq!(restored_accepted.kind, Some(accepted.kind));
+        assert_eq!(restored.proposals.iter().find(|entry| entry.id == rejected_id).unwrap().status, PhraseProposalStatus::Rejected);
+
+        let refreshed = reopened.analyze_phrases(&track_id, &AtomicBool::new(false), |_| {}).unwrap().unwrap();
+        assert_eq!(refreshed.proposals[0].status, PhraseProposalStatus::Accepted);
+        assert_eq!(refreshed.proposals[0].accepted_section_id, Some(accepted.id));
+        assert_eq!(reopened.phrase_sections(&track_id).unwrap(), vec![manual, accepted]);
+        reopened.connection().unwrap().execute(
+            "UPDATE track_phrase_analyses SET algorithm_version = 'older-phrase-analyzer' WHERE track_id = ?1",
+            [&track_id],
+        ).unwrap();
+        assert!(reopened.phrase_preparation(&track_id).unwrap().analysis.unwrap().stale);
+        assert!(reopened.edit_phrase_proposal(
+            &track_id, refreshed.proposals[0].id, 5_000, 25_000, Some(PhraseSectionKind::Drop),
+        ).unwrap_err().contains("stale"));
+    }
+
+    #[test]
+    fn cancelled_or_changed_phrase_analysis_does_not_persist_partial_proposals() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        let wav = root.join("Phrase source.wav");
+        write_click_wav(&wav, 120.0, 40);
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
+        let track_id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
+        let mut cancelled_state = String::new();
+        assert!(catalog.analyze_phrases(&track_id, &AtomicBool::new(true), |progress| {
+            cancelled_state = progress.state;
+        }).unwrap().is_none());
+        assert_eq!(cancelled_state, "cancelled");
+        assert!(catalog.phrase_preparation(&track_id).unwrap().analysis.is_none());
+
+        write_pcm_wav(&wav, 2_000);
+        assert!(catalog.analyze_phrases(&track_id, &AtomicBool::new(false), |_| {}).unwrap_err().contains("file changed since import"));
+        assert!(catalog.phrase_preparation(&track_id).unwrap().analysis.is_none());
+    }
+
+    #[test]
+    fn schema_v12_to_v13_preserves_existing_track_and_bridge_data() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_click_wav(&root.join("Preparation.wav"), 120.0, 40);
+        let data = fixture.path().join("app-data");
+        let catalog = LibraryCatalog::open(&data).unwrap();
+        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
+        let track_id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
+        catalog.set_bpm_correction(&track_id, Some(123.0)).unwrap();
+        catalog.set_beatgrid_anchor_ms(&track_id, Some(20)).unwrap();
+        let manual = catalog.add_phrase_section(&track_id, PhraseSectionKind::Intro, 0, 2_000).unwrap();
+        let cue = catalog.add_preparation_cue_point(&track_id, "Intro", 1_000).unwrap();
+        let loop_region = catalog.add_preparation_loop_region(&track_id, "Loop", 2_000, 4_000).unwrap();
+        let grid = catalog.analyze_beatgrid(&track_id, &AtomicBool::new(false), |_| {}).unwrap().unwrap();
+        let key = catalog.analyze_key(&track_id, &AtomicBool::new(false), |_| {}).unwrap().unwrap();
+        let local_collection = catalog.create_collection("Preserved crate", "crate").unwrap();
+        catalog.add_track_to_collection(&local_collection.id, &track_id).unwrap();
+
+        let export = fixture.path().join("rekordbox.xml");
+        fs::write(&export, r#"<DJ_PLAYLISTS><COLLECTION><TRACK TrackID="1" Name="Source" Artist="Artist" TotalTime="40"/></COLLECTION><PLAYLISTS><NODE Type="0" Name="ROOT"><NODE Type="1" Name="Preserved set"><TRACK Key="1"/></NODE></NODE></PLAYLISTS></DJ_PLAYLISTS>"#).unwrap();
+        catalog.import_rekordbox(&export).unwrap();
+        let bridge_before = catalog.bridge_playlists().unwrap();
+        assert_eq!(bridge_before.len(), 1);
+        drop(catalog);
+
+        let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
+        database.execute_batch(
+            "DROP TABLE automatic_phrase_proposals;
+             DROP TABLE track_phrase_analyses;
+             PRAGMA user_version = 12;",
+        ).unwrap();
+        drop(database);
+
+        let migrated = LibraryCatalog::open(&data).unwrap();
+        let schema_version: i64 = migrated.connection().unwrap()
+            .query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        assert_eq!(schema_version, i64::from(SCHEMA_VERSION));
+        assert_eq!(migrated.playback_bpm(&track_id).unwrap(), Some(123.0));
+        assert_eq!(migrated.beatgrid_anchor_ms(&track_id).unwrap(), Some(20));
+        assert_eq!(migrated.beatgrid_analysis(&track_id).unwrap().unwrap().estimate, grid.estimate);
+        assert_eq!(migrated.key_preparation(&track_id).unwrap().analysis.unwrap().estimate, Some(key));
+        assert_eq!(migrated.phrase_sections(&track_id).unwrap(), vec![manual]);
+        assert_eq!(migrated.preparation_cue_points(&track_id).unwrap(), vec![cue]);
+        assert_eq!(migrated.preparation_loop_regions(&track_id).unwrap(), vec![loop_region]);
+        assert_eq!(migrated.list_collections().unwrap().iter().find(|entry| entry.id == local_collection.id).unwrap().item_count, 1);
+        let bridge_after = migrated.bridge_playlists().unwrap();
+        assert_eq!(bridge_after.len(), bridge_before.len());
+        assert_eq!(bridge_after[0].id, bridge_before[0].id);
+        assert_eq!(bridge_after[0].name, bridge_before[0].name);
+        assert_eq!(bridge_after[0].item_count, bridge_before[0].item_count);
+    }
+
+    #[test]
     fn schema_v11_to_v12_preserves_existing_track_preparation() {
         let fixture = FixtureDirectory::new();
         let root = fixture.path().join("music");
@@ -4062,7 +4197,8 @@ mod tests {
         drop(catalog);
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database.execute_batch(
-            "DROP TABLE track_key_corrections; DROP TABLE track_key_analyses; PRAGMA user_version = 11;"
+            "DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
+             DROP TABLE track_key_corrections; DROP TABLE track_key_analyses; PRAGMA user_version = 11;"
         ).unwrap();
         drop(database);
         let migrated = LibraryCatalog::open(&data).unwrap();
@@ -4555,7 +4691,8 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
+                "DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
+                 DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
                  DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;
                  DROP TABLE IF EXISTS bridge_source_relations;
@@ -4624,7 +4761,8 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
+                "DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
+                 DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
                  DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;
                  DROP TABLE IF EXISTS bridge_source_relations;
@@ -4694,7 +4832,8 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
+                "DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
+                 DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
                  DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;
                  DROP TABLE IF EXISTS bridge_source_relations;
@@ -4758,7 +4897,8 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
+                "DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
+                 DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
                  DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;
                  DROP TABLE IF EXISTS bridge_source_relations;
@@ -4845,7 +4985,8 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
+                "DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
+                 DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
                  DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;
                  DROP TABLE IF EXISTS bridge_source_relations;
@@ -4906,7 +5047,8 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
+                "DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
+                 DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
                  DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;
                  DROP TABLE IF EXISTS bridge_source_relations;

@@ -82,6 +82,40 @@ describe("LibraryWaveformPreview", () => {
     expect(markup).toContain("left:25%;width:75%");
   });
 
+  it("renders automatic phrase proposals with a distinct review-only overlay", () => {
+    const markup = renderToStaticMarkup(
+      <LibraryWaveformPreview
+        trackTitle="Glass Lines"
+        loading={false}
+        peaks={[0.4, 0.8]}
+        durationSeconds={10}
+        beatgrid={null}
+        phraseProposals={[{
+          id: 19,
+          suggestedStartMs: 2_000,
+          suggestedEndMs: 7_000,
+          suggestedKind: "build",
+          startMs: 2_000,
+          endMs: 7_000,
+          kind: "build",
+          heuristicScore: 0.4,
+          confidence: "moderate",
+          startEvidence: { heuristicScore: 0.4, energyChange: 0.3, spectralChange: 0.5, transientChange: 0.2, fluxChange: 0.1, alignment: "elapsed_time" },
+          endEvidence: { heuristicScore: 0.4, energyChange: 0.3, spectralChange: 0.5, transientChange: 0.2, fluxChange: 0.1, alignment: "track_edge" },
+          explanation: "A possible build.",
+          status: "conflict",
+          reviewMessage: "Overlaps manual section.",
+          acceptedSectionId: null,
+        }]}
+      />,
+    );
+
+    expect(markup).toContain("automatic phrase proposals, not saved: Build 0:02.000 to 0:07.000 (conflict)");
+    expect(markup).toContain('class="library-track-phrase-proposal-region"');
+    expect(markup).toContain('data-status="conflict"');
+    expect(markup).toContain("left:20%;width:50%");
+  });
+
   it("renders user-authored preparation cues and loop regions over a known duration", () => {
     const markup = renderToStaticMarkup(
       <LibraryWaveformPreview

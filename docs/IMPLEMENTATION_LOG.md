@@ -215,3 +215,24 @@ Passed on 2026-11-26: `cargo fmt --all --check`, `cargo check --workspace --all-
 - Synthetic and persistence regression cases were added. Tests, builds,
   formatters, launches and CI were NOT RUN. Desktop and real-music evaluation
   remain unverified.
+
+## 2026-12-26 — M3 Screen 04 automatic phrase proposals
+
+- Added `multiscale-structure-v1` to the shared PCM decode. It summarizes
+  quarter-second RMS, normalized three-band energy, attack and flux features;
+  compares 2/8/24-second contexts; caps structural features and proposals;
+  and uses explicit beat-phase versus bar-one alignment states.
+- Added additive schema v13 analysis/proposal persistence with source and
+  version staleness, cancellation rollback, a bounded eight-run history,
+  review-state carry-forward for matching same-source/version boundaries,
+  edit/reject operations, overlap conflicts, and idempotent explicit
+  acceptance into the existing manual phrase table.
+- Connected the worker and status/event flow to the existing Preparation
+  inspector and waveform. Automatic proposals use a distinct hatched overlay;
+  accepting one updates the existing manual section list without replacing
+  other annotations.
+- Added source tests for repeated activity, section changes, ambiguity,
+  alignment, bounded feature collection, cancellation, changed identity,
+  review/reopen/reanalysis, and v12-to-v13 preservation. Tests, builds,
+  formatters, app launches and CI were NOT RUN. Real-music detection quality,
+  runtime, accessibility and founder acceptance remain unverified.

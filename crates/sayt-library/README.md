@@ -1,6 +1,6 @@
 # SAYT local music catalog
 
-`sayt-library` indexes local audio selected by the desktop user. It stores a SQLite catalog under app-local data and keeps source audio in place. It does not contact providers or modify music files. Preparation features include BPM and versioned musical-key estimates from supported integer PCM WAV files outside the audio callback, separate manual key corrections, a manual beatgrid anchor, automatic beat-phase and conservative downbeat candidates, user-authored phrase sections, and named cue points/loop regions. Key estimates and manual corrections remain separate from file metadata. Cue and loop annotations are keyed to catalog track identity and do not bind to active deck hot cues or loops. Representative-music accuracy and runtime acceptance for automatic estimates remain unverified. Automatic phrase structure and suggested cue/loop positions are not available.
+`sayt-library` indexes local audio selected by the desktop user. It stores a SQLite catalog under app-local data and keeps source audio in place. It does not contact providers or modify music files. Preparation features include BPM, versioned musical-key estimates, automatic beat-phase and conservative downbeat candidates, user-authored phrase sections, and named cue points/loop regions. The shared validated integer PCM WAV decoder supports local analysis outside the audio callback. Key estimates and manual corrections remain separate from file metadata. Cue and loop annotations are keyed to catalog track identity and do not bind to active deck hot cues or loops. Automatic phrase proposals are stored separately from manual sections and require explicit user review before acceptance. Representative-music accuracy and runtime acceptance for automatic estimates remain unverified.
 
 The desktop calls `scan_roots` only with paths returned by Tauri's native folder picker. Recursive traversal does not follow symbolic links. Track identity is SHA-256 of file contents; identical files can have multiple saved locations, while different contents never collapse because their names match. A cancelled or partial scan does not mark unseen files missing. Missing state is reconciled only after a complete scan or an explicit filesystem check.
 
@@ -11,6 +11,31 @@ The catalog uses schema versioning, SQLite transactions, corruption quarantine, 
 Local BPM analysis is limited to the same validated PCM WAV format, 512 MiB file limit, and 32,000,000-frame limit as the current deck decoder. It computes a 100 Hz RMS onset envelope and bounded normalized autocorrelation over 60–200 BPM. The 0–1 score is a periodicity heuristic, not a calibrated probability; weak, silent, and plausible half/double-tempo results are marked uncertain. The same PCM pass produces 160 normalized waveform peak bins, stored as 160 quantized bytes with catalog content identity and encoding version. Unsupported or malformed saved waveform records return an actionable error. Results are cached by content identity and algorithm version. Manual corrections are stored separately from the file's BPM tag and the analysis result, and use the current 30–300 BPM deck-control range. Cancellation does not save a partial result. A stale or changed source file must be rescanned before analysis.
 
 When a library track is loaded into a deck, SAYT applies a user correction first, then a confident local estimate, then a usable file BPM tag. Uncertain candidates are never passed to Beat Jump or Loop Roll. Deck-local manual edits continue to clear when the track changes. Manual phrase sections use one of eight fixed structural labels with millisecond boundaries, are limited to 64 non-overlapping sections within the catalog duration per track, and are stored separately from audio metadata and BPM results. Manual preparation allows up to eight named cue points and eight named loop regions per track, with millisecond boundaries checked against known duration. If duration is unavailable, existing annotations remain readable but new edits are rejected.
+
+Automatic phrase analysis (`multiscale-structure-v1`) reuses the PCM decode
+and aggregates four quarter-second observations per second: RMS, normalized
+low/mid/high energy, positive RMS change, and spectral flux. It compares
+before/after feature means over 2, 8, and 24 second contexts; keeps candidates
+with a weighted heuristic score of at least 0.24; spaces internal boundaries
+by at least six seconds; and caps one run at 25 proposals. The feature vector
+and intermediate score arrays are bounded by the decoder's maximum duration.
+Intro/Outro, Break, Build, Drop, and Groove labels use relative energy and
+repetition rules. Other or ambiguous passages remain unclassified. Scores and
+low/moderate/strong tiers are heuristics, not probabilities or a commercial
+music accuracy claim. Beat-phase alignment does not imply bar one; only a
+manual anchor or estimated downbeat can support four-beat alignment.
+
+Schema v13 stores track analysis identity/version/coverage and separate
+proposal records with boundary evidence and review state. Changed content or
+algorithm version makes a run stale. Cancellation rolls back the run. Up to
+eight analysis runs and 25 proposals per run are retained. Same-source,
+same-version reanalysis carries forward matching edits, rejection and linked
+acceptance only when the original candidate boundaries and label still match.
+An explicit acceptance inserts through the manual phrase validation path;
+manual sections are never overwritten, and overlaps are reported as a
+conflict. Source regression tests are present but have not been executed.
+Desktop runtime, representative real-music quality and founder acceptance
+remain unverified.
 
 Run the library regression suite from the repository root with `cargo test -p sayt-library`. It uses temporary directories and actual generated audio files for scanner tests; the 10,000-row search test isolates paging behavior and is not a scan-throughput benchmark or a user-library demonstration.
 

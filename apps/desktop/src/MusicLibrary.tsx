@@ -23,6 +23,7 @@ import { validateLibraryWaveform } from "./libraryWaveform";
 import { LibraryWaveformPreview } from "./LibraryWaveformPreview";
 import { AutomaticBeatgridControls } from "./AutomaticBeatgridControls";
 import { AutomaticKeyControls } from "./AutomaticKeyControls";
+import { AutomaticPhraseControls } from "./AutomaticPhraseControls";
 import { isCurrentBeatgridTrack, type CandidateGrid } from "./libraryCandidateBeatgrid";
 import {
   createLibraryCatalogQueryState,
@@ -48,6 +49,7 @@ import {
   type PhraseSection,
   type PhraseSectionKind,
 } from "./libraryPhraseSections";
+import type { PhraseAnalysis } from "./libraryPhraseProposals";
 import {
   formatPreparationMarkerCount,
   formatPreparationTime,
@@ -921,6 +923,10 @@ export function MusicLibrary({
     sections: PhraseSection[];
     loading: boolean;
   } | null>(null);
+  const [automaticPhraseState, setAutomaticPhraseState] = useState<{
+    trackId: string;
+    analysis: PhraseAnalysis | null;
+  } | null>(null);
   const [phraseKind, setPhraseKind] = useState<PhraseSectionKind>("intro");
   const [phraseStartDraft, setPhraseStartDraft] = useState("");
   const [phraseEndDraft, setPhraseEndDraft] = useState("");
@@ -948,6 +954,7 @@ export function MusicLibrary({
     "Select a track to prepare manual cue points and loop regions.",
   );
   const selectedTrackIdRef = useRef<string | null>(null);
+  const phraseSectionLoadRevision = useRef(0);
   const scanCompletionHandled = useRef(false);
   const bpmCompletionHandled = useRef(false);
 
@@ -982,6 +989,40 @@ export function MusicLibrary({
       setBeatgridMessage("Manual downbeat saved from your reviewed position.");
     }
     setRefreshNumber((value) => value + 1);
+  }, []);
+  const automaticPhrasesChanged = useCallback((trackId: string, analysis: PhraseAnalysis | null) => {
+    if (selectedTrackIdRef.current !== trackId) return;
+    setAutomaticPhraseState({ trackId, analysis });
+  }, []);
+  const automaticPhraseAccepted = useCallback((trackId: string, section: PhraseSection) => {
+    if (selectedTrackIdRef.current !== trackId) return;
+    const accepted = validatePhraseSections([section])[0];
+    const request = ++phraseSectionLoadRevision.current;
+    setPhraseSectionsState((current) => {
+      const existing = current?.trackId === trackId ? current.sections : [];
+      return {
+        trackId,
+        loading: true,
+        sections: validatePhraseSections([...existing.filter((entry) => entry.id !== accepted.id), accepted]),
+      };
+    });
+    setPhraseMessage(`${PHRASE_SECTION_LABELS[accepted.kind]} section accepted; refreshing the saved manual map.`);
+    setStatusMessage("Automatic phrase proposal accepted into the manual map");
+    void invoke<unknown>("library_phrase_sections", { trackId })
+      .then((payload) => {
+        if (selectedTrackIdRef.current !== trackId || request !== phraseSectionLoadRevision.current) return;
+        const sections = validatePhraseSections(payload);
+        setPhraseSectionsState({ trackId, sections, loading: false });
+        setPhraseMessage(`${sections.length} manual phrase section${sections.length === 1 ? "" : "s"} saved for this track.`);
+      })
+      .catch((cause: unknown) => {
+        if (selectedTrackIdRef.current !== trackId || request !== phraseSectionLoadRevision.current) return;
+        setPhraseSectionsState((current) => current?.trackId === trackId
+          ? { ...current, loading: false }
+          : current);
+        setError(errorMessage(cause));
+        setPhraseMessage("The proposal was accepted, but the saved manual map could not be refreshed. Retry loading the track.");
+      });
   }, []);
   const selectTrack = (trackId: string | null) => {
     selectedTrackIdRef.current = trackId;
@@ -1051,6 +1092,13 @@ export function MusicLibrary({
   const phraseSectionsLoading =
     selectedPhraseSectionsState === null || selectedPhraseSectionsState.loading;
   const phraseSections = selectedPhraseSectionsState?.sections ?? [];
+  const selectedAutomaticPhraseAnalysis =
+    selectedTrack && automaticPhraseState?.trackId === selectedTrack.id
+      ? automaticPhraseState.analysis
+      : null;
+  const phraseProposalOverlays = selectedAutomaticPhraseAnalysis && !selectedAutomaticPhraseAnalysis.stale
+    ? selectedAutomaticPhraseAnalysis.proposals.filter((proposal) => proposal.status !== "accepted")
+    : [];
   const phraseStartMs = phraseTimeToMilliseconds(
     phraseStartDraft,
     selectedTrack?.duration_seconds ?? null,
@@ -1486,6 +1534,7 @@ export function MusicLibrary({
 
   useEffect(() => {
     if (!selectedTrack) {
+      phraseSectionLoadRevision.current++;
       setPhraseSectionsState(null);
       setPhraseStartDraft("");
       setPhraseEndDraft("");
@@ -1494,6 +1543,7 @@ export function MusicLibrary({
     }
 
     let active = true;
+    const request = ++phraseSectionLoadRevision.current;
     setPhraseSectionsState({
       trackId: selectedTrack.id,
       sections: [],
@@ -1506,12 +1556,12 @@ export function MusicLibrary({
       trackId: selectedTrack.id,
     })
       .then((payload) => {
-        if (!active) return;
+        if (!active || request !== phraseSectionLoadRevision.current) return;
         const sections = validatePhraseSections(payload);
-        setPhraseSectionsState({
-          trackId: selectedTrack.id,
-          sections,
-          loading: false,
+        setPhraseSectionsState((current) => {
+          const concurrent = current?.trackId === selectedTrack.id ? current.sections : [];
+          const merged = [...sections, ...concurrent.filter((section) => !sections.some((saved) => saved.id === section.id))];
+          return { trackId: selectedTrack.id, sections: validatePhraseSections(merged), loading: false };
         });
         setPhraseMessage(
           sections.length === 0
@@ -1520,12 +1570,12 @@ export function MusicLibrary({
         );
       })
       .catch((cause: unknown) => {
-        if (!active) return;
-        setPhraseSectionsState({
+        if (!active || request !== phraseSectionLoadRevision.current) return;
+        setPhraseSectionsState((current) => ({
           trackId: selectedTrack.id,
-          sections: [],
+          sections: current?.trackId === selectedTrack.id ? current.sections : [],
           loading: false,
-        });
+        }));
         setError(errorMessage(cause));
         setPhraseMessage(
           "Phrase sections could not be loaded. Refresh and retry.",
@@ -3318,6 +3368,7 @@ export function MusicLibrary({
                     beatgrid={beatgridPreview}
                     candidateGrid={automaticGrid?.trackId === selectedTrack.id ? automaticGrid.grid : null}
                     phraseSections={phraseSections}
+                    phraseProposals={phraseProposalOverlays}
                     preparationCuePoints={preparationCuePoints}
                     preparationLoopRegions={preparationLoopRegions}
                     loading={
@@ -3568,6 +3619,15 @@ export function MusicLibrary({
                       manual grid preview, not a claim of beat detection.
                     </p>
                   </fieldset>
+                  <AutomaticPhraseControls
+                    key={`phrases-${selectedTrack.id}`}
+                    trackId={selectedTrack.id}
+                    durationSeconds={selectedTrack.duration_seconds}
+                    available={selectedTrack.load_supported && !selectedTrack.missing}
+                    manualSections={phraseSections}
+                    onProposals={automaticPhrasesChanged}
+                    onAccepted={automaticPhraseAccepted}
+                  />
                   <section
                     className="library-phrase-map"
                     aria-label="Manual phrase map"
@@ -3704,8 +3764,8 @@ export function MusicLibrary({
                       </p>
                     ) : null}
                     <small>
-                      Time ranges and section names are entered by you. SAYT
-                      does not infer phrase structure from BPM or waveform data.
+                      Manual map sections remain user-authored and separate from
+                      automatic proposals until you explicitly accept one.
                     </small>
                   </section>
                   <section

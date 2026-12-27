@@ -24,6 +24,8 @@ const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_AUDIO_FRAMES: u64 = 32_000_000;
 const PROGRESS_FRAME_INTERVAL: u64 = 48_000;
 const GRID_LOW_PASS_HZ: f64 = 150.0;
+const PHRASE_LOW_PASS_HZ: f64 = 180.0;
+const PHRASE_MID_PASS_HZ: f64 = 2_000.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum AnalysisAttempt {
@@ -37,6 +39,8 @@ pub(crate) struct AudioAnalysisResult {
     pub waveform_peaks: Vec<f32>,
     pub beatgrid: Option<crate::beatgrid_analysis::GridEstimate>,
     pub key: Option<crate::key_analysis::KeyEstimate>,
+    pub phrase_frames: Option<Vec<crate::phrase_analysis::PhraseFrame>>,
+    pub coverage_ms: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -79,7 +83,7 @@ pub(crate) fn analyze_wav_with_grid(
     progress: impl FnMut(u64, Option<u64>),
     include_grid: bool,
 ) -> Result<AnalysisAttempt, String> {
-    analyze_wav_with_features(path, cancellation, progress, include_grid, false)
+    analyze_wav_with_features(path, cancellation, progress, include_grid, false, false)
 }
 
 pub(crate) fn analyze_wav_with_features(
@@ -88,6 +92,7 @@ pub(crate) fn analyze_wav_with_features(
     mut progress: impl FnMut(u64, Option<u64>),
     include_grid: bool,
     include_key: bool,
+    include_phrases: bool,
 ) -> Result<AnalysisAttempt, String> {
     let metadata = fs::metadata(path)
         .map_err(|error| format!("Could not inspect the track for BPM analysis: {error}"))?;
@@ -144,6 +149,13 @@ pub(crate) fn analyze_wav_with_features(
     let mut window_high = 0.0_f64;
     let mut bands = Vec::new();
     let mut key_collector = include_key.then(|| crate::key_analysis::KeyCollector::new(spec.sample_rate));
+    let phrase_low_alpha = 1.0 - (-std::f64::consts::TAU * PHRASE_LOW_PASS_HZ / f64::from(spec.sample_rate)).exp();
+    let phrase_mid_alpha = 1.0 - (-std::f64::consts::TAU * PHRASE_MID_PASS_HZ / f64::from(spec.sample_rate)).exp();
+    let mut phrase_low_pass = [0.0_f64; 2];
+    let mut phrase_mid_pass = [0.0_f64; 2];
+    let mut phrase_frame_bands = [0.0_f64; 3];
+    let mut phrase_window_bands = [0.0_f64; 3];
+    let mut phrase_collector = include_phrases.then(crate::phrase_analysis::PhraseFeatureCollector::new);
     let mut frame_mono = 0.0_f64;
     let mut window_frames = 0_u64;
     let mut processed_frames = 0_u64;
@@ -167,6 +179,16 @@ pub(crate) fn analyze_wav_with_features(
             let residual = normalized - low_pass[channel];
             frame_low += low_pass[channel] * low_pass[channel];
             frame_high += residual * residual;
+        }
+        if include_phrases {
+            let channel = usize::from(frame_samples);
+            phrase_low_pass[channel] += phrase_low_alpha * (normalized - phrase_low_pass[channel]);
+            phrase_mid_pass[channel] += phrase_mid_alpha * (normalized - phrase_mid_pass[channel]);
+            let mid = phrase_mid_pass[channel] - phrase_low_pass[channel];
+            let high = normalized - phrase_mid_pass[channel];
+            phrase_frame_bands[0] += phrase_low_pass[channel] * phrase_low_pass[channel];
+            phrase_frame_bands[1] += mid * mid;
+            phrase_frame_bands[2] += high * high;
         }
         frame_energy += normalized * normalized;
         frame_peak = frame_peak.max(normalized.abs() as f32);
@@ -202,10 +224,17 @@ pub(crate) fn analyze_wav_with_features(
             frame_low = 0.0;
             frame_high = 0.0;
         }
+        if include_phrases {
+            for band in 0..3 {
+                phrase_window_bands[band] += phrase_frame_bands[band] / f64::from(spec.channels);
+            }
+            phrase_frame_bands = [0.0; 3];
+        }
         window_frames += 1;
 
         if processed_frames >= next_window_end {
-            envelope.push((window_energy / window_frames as f64).sqrt() as f32);
+            let rms = (window_energy / window_frames as f64).sqrt();
+            envelope.push(rms as f32);
             if include_grid {
                 bands.push(crate::beatgrid_analysis::BandEnergy {
                     low: (window_low / window_frames as f64) as f32,
@@ -213,6 +242,13 @@ pub(crate) fn analyze_wav_with_features(
                 });
                 window_low = 0.0;
                 window_high = 0.0;
+            }
+            if let Some(collector) = phrase_collector.as_mut() {
+                collector.push(rms,
+                    phrase_window_bands[0] / window_frames as f64,
+                    phrase_window_bands[1] / window_frames as f64,
+                    phrase_window_bands[2] / window_frames as f64);
+                phrase_window_bands = [0.0; 3];
             }
             window_energy = 0.0;
             window_frames = 0;
@@ -231,12 +267,19 @@ pub(crate) fn analyze_wav_with_features(
         return Err("Stereo WAV data ended with an incomplete PCM frame".to_string());
     }
     if window_frames > 0 {
-        envelope.push((window_energy / window_frames as f64).sqrt() as f32);
+        let rms = (window_energy / window_frames as f64).sqrt();
+        envelope.push(rms as f32);
         if include_grid {
             bands.push(crate::beatgrid_analysis::BandEnergy {
                 low: (window_low / window_frames as f64) as f32,
                 high: (window_high / window_frames as f64) as f32,
             });
+        }
+        if let Some(collector) = phrase_collector.as_mut() {
+            collector.push(rms,
+                phrase_window_bands[0] / window_frames as f64,
+                phrase_window_bands[1] / window_frames as f64,
+                phrase_window_bands[2] / window_frames as f64);
         }
     }
     if cancellation.load(Ordering::Acquire) {
@@ -260,6 +303,8 @@ pub(crate) fn analyze_wav_with_features(
         waveform_peaks,
         beatgrid,
         key: key_collector.map(crate::key_analysis::KeyCollector::finish),
+        phrase_frames: phrase_collector.map(crate::phrase_analysis::PhraseFeatureCollector::finish),
+        coverage_ms: (processed_frames.saturating_mul(1_000) / u64::from(spec.sample_rate)),
     }))
 }
 
@@ -473,7 +518,7 @@ mod tests {
             else { panic!("analysis cancelled"); };
         assert!(plain.key.is_none());
         let AnalysisAttempt::Complete(analysis) = analyze_wav_with_features(
-            fixture.path(), &AtomicBool::new(false), |_, _| {}, false, true,
+            fixture.path(), &AtomicBool::new(false), |_, _| {}, false, true, false,
         ).unwrap() else { panic!("analysis cancelled"); };
         let key = analysis.key.unwrap();
         assert!(key.analyzed_windows >= 8);

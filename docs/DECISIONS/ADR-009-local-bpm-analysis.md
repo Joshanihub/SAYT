@@ -3,7 +3,7 @@
 **Status:** PROPOSED implementation decision<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-20<br>
-**Version:** 1.5
+**Version:** 1.6
 
 ## Decision
 
@@ -30,7 +30,7 @@ SQLite schema version 2 adds `bpm_analysis` and `bpm_corrections`; version 3 add
 
 Automated fixtures cover a known 60 BPM pulse, an ambiguous 120 BPM pulse, silence, short audio, unsupported float PCM, malformed input, cancellation during decode and autocorrelation, stereo frame-counted progress, waveform bounds/silence/persistence, changed source identity, v1→v4, v2→v4 and v3→v4 migrations, caching, correction bounds, persistence, deck-tempo precedence, Tap BPM interval/window/error boundaries, and manual beatgrid anchor bounds/persistence/clear. Frontend tests also cover the Preparation route, responsive layout wiring, tempo preset rounding and bounds, Tap BPM control wiring, and bounded manual 4/4 marker rendering. These establish behavior on generated fixtures and source-rendered UI only. They do not establish BPM accuracy on commercial music, personal collections, perceived beat timing, runtime appearance, human alignment quality, key detection, or physical audio output.
 
-The Library inspector and dedicated Preparation route use the same catalog selection and analysis state. Preparation widens the real waveform and BPM controls and adds half/double presets plus manual Tap BPM; all stage a correction and persistence still requires the existing Save correction action. A separate per-catalog-track manual 4/4 downbeat anchor can be set/reset and previewed on the existing waveform, as specified in ADR-010. Manual named cue points and loop regions now persist in the local catalog, display over the waveform, and support scoped removal; they are not deck hot cues or active playback loops. This remains a partial Screen 04 composition. Automatic beatgrid/key/phrase/stem analysis, automatic cue/loop suggestions, application of preparation markers to deck controls, and runtime verification of this marker UI remain open work.
+The Library inspector and dedicated Preparation route use the same catalog selection and analysis state. Preparation widens the real waveform and BPM controls and adds half/double presets plus manual Tap BPM; all stage a correction and persistence still requires the existing Save correction action. A separate per-catalog-track manual 4/4 downbeat anchor can be set/reset and previewed on the existing waveform, as specified in ADR-010. Manual named cue points and loop regions persist in the local catalog, display over the waveform, and support scoped removal; they are not deck hot cues or active playback loops. Automatic beatgrid and key analysis have source implementations, and automatic phrase proposals are recorded below. Automatic cue/loop suggestions, vocal/stem analysis, application of preparation markers to deck controls, and runtime verification remain open work.
 
 ## Reversibility and review trigger
 
@@ -39,3 +39,13 @@ The analysis table can be rebuilt by algorithm-version invalidation; source tags
 ## Subsequent implementation note — 2026-12-26
 
 The shared PCM path now also supports separately versioned beatgrid and key-analysis source implementations. Key analysis uses Goertzel pitch bins and major/minor profiles; schema v12 stores its result and manual correction separately. These additions do not change the v1 BPM decision above. Added regression cases are NOT RUN. Runtime and representative-music accuracy remain unverified.
+
+## Subsequent implementation note — 2026-12-26 — automatic phrase proposals
+
+The shared decoder now also emits bounded quarter-second structural features
+for `multiscale-structure-v1`. Schema v13 stores source/version-bound
+analysis and separate review proposals. The Preparation UI supports explicit
+edit, reject, and acceptance into the existing manual phrase table; beat phase
+is not represented as bar one. Source regression cases are written but NOT
+RUN. Runtime, representative-music accuracy, migration execution, and owner
+acceptance remain unverified.

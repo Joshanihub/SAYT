@@ -7,9 +7,30 @@
 
 The controlling execution mandate is [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md`](SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md) (SHA-256 `9ecc53cb9009bb2cba656c7ead95e57635f7b88b01ff3c971d7fa5dc314d1f8b`). Product scope, architecture and design intent remain grounded in the aligned [Master Implementation Guide](SAYT_CODEX_MASTER_IMPLEMENTATION_GUIDE.md) v2.1.4 and [Mochy-Inspired UI/UX Design Direction](SAYT_MOCHY_INSPIRED_UI_UX_DESIGN_DIRECTION.md) v1.0.3.
 
-## Current delivery state — M1 gate and M4 Bridge implementation
+## M3 Screen 04 automatic phrase detection — current implementation status
 
-**Current Screen 04 source checkpoint:** This source increment hardens the key estimate with anti-alias filtering and sustained tonal-evidence checks, keeps embedded metadata and saved corrections distinct, and adds regression cases for roots, cancellation and migration preservation. Automated tests are NOT RUN. Desktop runtime, representative-music evaluation, founder acceptance and hardware remain unverified.
+The automatic phrase proposal slice is implemented in source on the canonical
+`main` checkout. The recorded starting HEAD was
+`bd4458f9b6851f6f2b54966f11be339da5516364`. It adds bounded
+`multiscale-structure-v1` analysis through the shared PCM decoder, additive
+schema v13 proposal/review persistence, the Preparation review controls and
+distinct waveform overlays. Proposal acceptance is explicit and uses the
+existing manual-section validation path; manual annotations stay separate.
+Same-source/same-version reanalysis retains a matching review decision and
+edited interval. Source-level regression cases were added. Static source
+review and `git diff --check` completed without errors. Tests, builds,
+formatters, application launches, packaging, physical checks and CI were NOT
+RUN. Runtime behavior, representative-music accuracy and founder acceptance
+are unverified. This slice is delivered directly on `main`; the exact commit
+and remote-head result are recorded in the delivery report.
+
+## Historical delivery state — M1 gate and M4 Bridge implementation
+
+The dated bullets below retain evidence and state from earlier project
+checkpoints. They are historical and do not describe the current main head;
+the phrase-analysis status above is the current source status for this task.
+
+**Historical Screen 04 source checkpoint:** This earlier source increment hardened the key estimate with anti-alias filtering and sustained tonal-evidence checks, kept embedded metadata and saved corrections distinct, and added regression cases for roots, cancellation and migration preservation. Its automated tests were NOT RUN. Desktop runtime, representative-music evaluation, founder acceptance and hardware remain unverified.
 
 - On 2026-12-26, `git fetch origin main` confirmed `origin/main` remains `ba7ff0796eb7d27db6d6845d50f4e0223e75920f`, PR #18's normal merge. Its exact head `8b1dbda09c66ceb24b2c3588f7528f95a01d04e3` passed push CI [#188](https://github.com/Joshanihub/SAYT/actions/runs/50780961227) and PR CI [#189](https://github.com/Joshanihub/SAYT/actions/runs/50780967638) on Windows, macOS, and Ubuntu. Post-merge main CI [#190](https://github.com/Joshanihub/SAYT/actions/runs/50784732919) passed on all three platforms. PR #18 reconciled documentation and did not build a new current-main alpha package.
 - Active worktree `C:\Dev\SAYT-bridge`, branch `codex/sayt-bridge-imports`, contains Bridge implementation commit `8d8617b496abff225e52d670574c1bb915216aa4`, based on PR #18 main. Local export imports, persistent source/local playlist separation, matching, manual corrections, and supported local deck-load actions are implemented. `cargo fmt --all --check`, `cargo test -p sayt-library --locked` (52 passed), all-target Rust check, strict Clippy, and frontend format/lint/typecheck/tests (156)/build passed on their recorded runs. The full post-review Rust workspace test did not complete on C: (`os error 112`, no space); an alternate-target retry was stopped before tests began and no cache was cleaned. No non-C drive is being used. Exact-head remote CI and founder acceptance remain open.
@@ -159,9 +180,12 @@ Desktop integration, migration execution, representative music accuracy and
 founder acceptance remain unverified.
 
 Earlier Screen 04 descriptions above record historical runtime states.
-The current source includes manual cue/loop annotations and explicit deck
-handoff as well as automatic beatgrid review. Automatic phrase,
-cue/loop suggestions and vocal/stem analysis remain open.
+Current source also contains automatic beatgrid and key estimates, plus the
+review-only automatic phrase proposal slice described at the top of this
+document. Tests for these newest source changes are NOT RUN; packaged runtime,
+representative-music accuracy, accessibility and founder acceptance remain
+unverified. Cue/loop suggestions, vocal/stem analysis and further preparation
+marker-to-deck handoff remain open.
 
 ### Musical key source implementation
 
@@ -177,13 +201,11 @@ remain open.
 
 Remaining implementation increments, in order
 
-1. Derive phrase proposals from changes in the audio and beat grid, retaining
-   manual sections and requiring review before saving.
-2. Propose cue and loop locations from reviewed timing and phrases. Keep
+1. Propose cue and loop locations from reviewed timing and phrases. Keep
    proposals separate from user-authored markers and live deck state.
-3. Evaluate a supported vocal/stem analysis path with its own input limits and
+2. Evaluate a supported vocal/stem analysis path with its own input limits and
    provenance before exposing results.
-4. Review the existing explicit cue/loop-to-deck handoff against the remaining
+3. Review the existing explicit cue/loop-to-deck handoff against the remaining
    preparation requirements. Extend only missing operations and preserve the
    current stopped-deck behavior.
 

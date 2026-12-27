@@ -63,7 +63,7 @@ impl LibraryCatalog {
         if before != expected { return Err("The file changed. Re-scan its folder before analyzing.".into()); }
         let attempt = bpm_analysis::analyze_wav_with_features(&path, cancellation, |frames, total| {
             report(analysis_progress(track_id, "analyzing", frames, total, None, None, "Analyzing tonal evidence"));
-        }, false, true)?;
+        }, false, true, false)?;
         let bpm_analysis::AnalysisAttempt::Complete(analysis) = attempt else { return Ok(None); };
         let Some(after) = hash_file_cancellable(&path, cancellation)? else { return Ok(None); };
         if after != expected { return Err("The file changed during analysis. Re-scan its folder.".into()); }

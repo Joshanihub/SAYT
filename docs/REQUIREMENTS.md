@@ -3,7 +3,7 @@
 **Status:** PROPOSED acceptance contract<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-26<br>
-**Version:** 0.1.21
+**Version:** 0.1.22
 
 ## Functional requirements
 
@@ -126,7 +126,7 @@ This M4 slice imports user-selected local exports into a durable source snapshot
 **Date:** 2026-12-20<br>
 **Version:** 0.8
 
-The first real Track Preparation capability is available both in the selected-track inspector in the local library and through the dedicated Preparation workspace. The workspace reuses the native catalog's track list, selected-track identity, BPM state, corrections, and saved waveform; it does not accept arbitrary paths or create a second analysis store. Its wider responsive layout emphasizes the selected track, catalog-backed metadata, and the actual saved 160-peak preview. Half/double presets and manual Tap BPM stage a correction in the existing input and require an explicit Save correction action before persistence. Tap BPM is operator-timed input, not audio analysis. A manual 4/4 grid anchor can be set per catalog track and previewed over the saved waveform; it uses the available effective BPM (saved correction, confident analysis, or in-range file tag) and does not claim automatic downbeat detection or quantized deck playback. A manual phrase-section editor stores bounded, non-overlapping, timestamped user annotations by catalog track identity and overlays those saved ranges on the waveform. A manual cue/loop editor stores bounded, timestamped user annotations by catalog track identity and overlays saved positions/ranges on the waveform; these markers are not deck hot cues or active loops. Manual annotations do not represent automatic phrase analysis or inferred musical structure. This remains a partial Screen 04 implementation. The later M3 automatic beatgrid and musical-key source implementations are described below. Key estimates and user corrections remain separate from file metadata. Automated tests were added but not run; runtime, representative-music accuracy and founder acceptance remain open. Automatic key-analysis verification, phrase detection, vocal/stem analysis, cue/loop suggestions, further deck application of preparation markers, and precision beat-jump controls remain open.
+The first real Track Preparation capability is available both in the selected-track inspector in the local library and through the dedicated Preparation workspace. The workspace reuses the native catalog's track list, selected-track identity, BPM state, corrections, and saved waveform; it does not accept arbitrary paths or create a second analysis store. Its wider responsive layout emphasizes the selected track, catalog-backed metadata, and the actual saved 160-peak preview. Half/double presets and manual Tap BPM stage a correction in the existing input and require an explicit Save correction action before persistence. Tap BPM is operator-timed input, not audio analysis. A manual 4/4 grid anchor can be set per catalog track and previewed over the saved waveform; it uses the available effective BPM (saved correction, confident analysis, or in-range file tag) and does not claim automatic downbeat detection or quantized deck playback. A manual phrase-section editor stores bounded, non-overlapping, timestamped user annotations by catalog track identity and overlays those saved ranges on the waveform. The manual cue/loop editor stores bounded, timestamped user annotations by catalog track identity; these markers are not deck hot cues or active loops. Automatic phrase analysis is now implemented in source as separate reviewable proposals, as specified below. M3 automatic beatgrid, musical-key, and phrase source implementations remain unverified in the desktop app; representative-music accuracy and founder acceptance remain open. Key estimates and user corrections remain separate from file metadata. Automated tests were added but not run. Vocal/stem analysis, cue/loop suggestions, further deck application of preparation markers, and precision beat-jump controls remain open.
 
 1. Analysis is started for a selected catalog track ID; the UI cannot submit an arbitrary filesystem path. The native catalog resolves and canonicalizes the file under its registered root. Missing, unsupported, unreadable, or changed files fail with an actionable message and do not receive a result.
 2. The current analyzer accepts only the existing decoder's 16/24/32-bit integer PCM WAV, mono/stereo, 8,000–192,000 Hz, up to 512 MiB and 32,000,000 frames. It reads and analyzes on a bounded cancellable worker outside the CPAL callback. Only one BPM analysis runs at a time. The file identity is checked before and after processing; cancellation persists no partial result.
@@ -138,7 +138,7 @@ The first real Track Preparation capability is available both in the selected-tr
 8. BPM `/2` and `×2` presets use the valid correction draft when present, otherwise the effective BPM. They stage a one-decimal correction only when the input and result are within 30–300 BPM; they never save automatically. Missing, uncertain-only, non-finite, or out-of-range tempo values disable the applicable preset.
 9. Manual **Tap BPM** uses monotonic UI tap timestamps, waits for at least three taps, and averages at most the four most recent intervals. Each interval must be 200–2,000 ms; an out-of-range interval restarts the sequence. A valid 30–300 BPM result is rounded to one decimal and staged in the correction draft only. Track selection clears the tap sequence, and persistence still requires **Save correction**. **Clear** discards an unsaved BPM draft, clears tap history and feedback, and removes any saved BPM correction without resetting the separate manual beatgrid anchor. This is a manual timing aid, not analysis of the selected audio.
 10. Manual **4/4 beatgrid** editing requires a saved effective BPM and known track duration. The user enters the first downbeat in seconds at millisecond precision; **−1 ms** and **+1 ms** adjust the draft within the track, **Set downbeat** explicitly saves it, and **Reset grid** removes it. The offset is stored separately by catalog content identity; edits preview with dashed markers over the existing 160-bin waveform and become solid only after save. Save and reset completion feedback remains scoped to the initiating selected track. Marker generation is bounded to 256 displayed bars. It is a manual alignment aid; it does not infer beats, alter BPM correction, quantize deck transport, or claim sample-accurate timing.
-11. The **manual phrase map** accepts only the section labels Intro, Groove, Build, Drop, Break, Climax, Extension, and Outro. Each user-authored section has millisecond start/end boundaries, must have a positive range within the known track duration, may not overlap another saved section for that track, and is limited to 64 sections. Add and remove operations persist immediately in the schema-v5 local catalog, remain isolated by catalog track identity, and show saved sections in timeline order as colored waveform regions and accessible section cards. If selection changes while an add/remove command is pending, the command remains bound to its original catalog track ID and its completion must not replace the newly selected track's sections, drafts, or status. The editor does not generate labels or boundaries, infer bar counts, or run automatic phrase analysis.
+11. The **manual phrase map** accepts only the section labels Intro, Groove, Build, Drop, Break, Climax, Extension, and Outro. Each user-authored section has millisecond start/end boundaries, must have a positive range within the known track duration, may not overlap another saved section for that track, and is limited to 64 sections. Add and remove operations persist immediately in the schema-v5 local catalog, remain isolated by catalog track identity, and show saved sections in timeline order as colored waveform regions and accessible section cards. If selection changes while an add/remove command is pending, the command remains bound to its original catalog track ID and its completion must not replace the newly selected track's sections, drafts, or status. The manual editor does not infer bar counts or generate sections; automatic proposals are separate review-only records as specified in **M3 Screen 04 automatic phrase proposals** below.
 12. **Manual cue points and loop regions** accept a user-entered name and millisecond-precision position or start/end range within the known track duration. A track can store at most eight cue points and eight loop regions; duplicate cue positions and duplicate loop ranges are rejected. Add/remove persists immediately in schema v6 and is scoped to catalog track identity. Saved cues and ranges render over the waveform and remain readable when duration metadata is unavailable; editing is disabled until a valid duration is known. Load failures expose a retry and disable edits until saved state is read successfully. Selection changes during a write keep it bound to the initiating catalog track, and late completion cannot replace the newly selected track's markers or feedback. These user-authored annotations are not inferred, are not connected to deck hot cues or loops, and do not change playback.
 
 | Scenario                                                     | Automated evidence                                                                                                            | Live desktop evidence                                                                                                                           |
@@ -193,9 +193,8 @@ The 0–1 periodicity score and the 60–200 search range are an initial enginee
 - Keep deck behavior unchanged. An explicitly saved BPM correction uses the
   existing deck handoff. A manual downbeat remains a preparation annotation.
   No automatic cue, loop or quantized transport action follows analysis.
-- Keep the remaining Screen 04 work open for automatic
-  phrase detection, cue/loop suggestions, vocal/stem analysis and any
-  additional manual-to-deck handoff.
+- Keep the remaining Screen 04 work open for cue/loop suggestions,
+  vocal/stem analysis and any additional manual-to-deck handoff.
 
 ## M3 Screen 04 musical key
 
@@ -212,3 +211,52 @@ The 0–1 periodicity score and the 60–200 search range are an initial enginee
 - Display the embedded file key, automatic estimate and manual correction
   separately. Reanalysis cannot replace a correction. The schema-v12 change
   is additive and preserves existing preparation and Bridge records.
+
+## M3 Screen 04 automatic phrase proposals
+
+- Analyze a selected, current catalog PCM WAV through the shared bounded
+  decoder. The shared pass retains four compact structural frames per second
+  from RMS and low/mid/high energy, positive RMS change, and spectral flux;
+  analysis does not retain decoded audio. Apply the 512 MiB and 32,000,000
+  frame limits, cancellation, and source-content checks before and after the
+  decode. No audio is uploaded.
+- Algorithm `multiscale-structure-v1` compares feature summaries on both
+  sides of candidate boundaries at 2, 8, and 24 second scales. Normalize
+  energy, spectral-balance, transient and flux changes, combine them with
+  weights 0.35/0.35/0.20/0.10, smooth neighboring candidates, require a 0.24
+  local score, keep boundaries at least 6 seconds apart, and cap the result at
+  24 internal boundaries and 25 proposals. A segment must be at least 6
+  seconds. Repeated activity can support a whole-track Groove proposal when
+  no transition is selected.
+- Interpret Intro/Outro from relative edge energy, Break from reduced energy
+  between stronger passages, Build from a rise across a section, Drop from an
+  energy arrival, and Groove from repeated transient/flux activity. Otherwise
+  leave a structural interval unclassified. These are conservative rules,
+  not a trained semantic model. Scores and confidence tiers are heuristics,
+  not probabilities or demonstrated commercial-music accuracy.
+- Use a manual 4/4 anchor plus effective BPM first, then a current estimated
+  downbeat, then beat phase. Four-beat snapping is only used with manual or
+  estimated bar one; phase-only alignment is explicitly labelled as beat
+  phase, and boundaries outside the 20%-of-beat / 500 ms tolerance remain at
+  elapsed-time positions. Track edges are not claimed as detected bars.
+- Schema v13 adds separate track-analysis and automatic-proposal tables.
+  Store source digest, algorithm version, analysis time, analyzed duration,
+  boundary evidence, heuristic confidence and review state. Keep up to eight
+  analysis records per track and 25 proposals per run. A changed source or
+  version is stale. Cancellation or failure saves no partial analysis.
+  Reanalysis of the same digest/version carries an edit, rejection or
+  acceptance forward only when the detected boundary pair and original label
+  still match; accepted rows retain their existing manual-section link.
+- The Preparation inspector presents dashed/hatch automatic intervals apart
+  from saved manual regions. Users can edit times and labels, reject, or
+  explicitly accept a valid labelled proposal. Acceptance reuses the manual
+  section transaction and its 64-item, duration and non-overlap checks.
+  Overlaps become conflicts and never alter manual annotations. Manual
+  sections remain separately authored and persisted.
+- Source-level regression cases cover multiscale edge changes, gradual build,
+  reduced-energy break, repeated activity, silence/ambiguous material, beat
+  phase/downbeat/anchor distinctions, bounded features, cancellation, source
+  identity, review persistence, explicit acceptance, and v12-to-v13
+  preservation. Tests, builds, formatters, launches and CI for this slice are
+  NOT RUN. Desktop behavior, owner-selected real music, runtime accuracy and
+  founder acceptance remain unverified.

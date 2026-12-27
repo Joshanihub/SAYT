@@ -237,3 +237,53 @@ evaluation remains outstanding.
 Schema v12 stores versioned estimates and user corrections in separate
 tables. Restoring an estimate checks source identity and algorithm version.
 Corrections require explicit saving and do not alter tags or playback pitch.
+
+## Automatic phrase proposals
+
+`multiscale-structure-v1` runs outside the audio callback in the catalog
+analysis worker and reuses the validated local PCM WAV decoder. One shared
+pass retains 100 Hz RMS for BPM, waveform, beatgrid, key and phrase features
+as requested by the caller. Phrase analysis aggregates the RMS and three
+one-pole frequency bands, positive RMS change and spectral flux into four
+quarter-second summaries per second. Decoded samples are not retained for
+phrase analysis. At the 32,000,000-frame limit, structural feature storage is
+fixed at 16,001 entries; prefix, boundary-score and proposal arrays are also
+bounded by that track limit. Decode and structural scoring check the shared
+cancellation flag; the file digest is checked before and after decoding.
+
+For each quarter-second candidate, compare means on each side over 2, 8 and
+24 second contexts where available. The weighted score uses energy change
+(0.35), normalized low/mid/high distribution change (0.35), attack change
+(0.20) and spectral-flux change (0.10). A short score smoothing, 0.24 local
+maximum threshold and six-second minimum spacing suppress many transients.
+Up to 24 internal boundaries create at most 25 sections, each at least six
+seconds long. If no boundary qualifies, repeated transient/flux activity can
+propose one whole-track Groove section. Intro/Outro, Break, Build and Drop
+rules use relative RMS changes. Other transitions remain unclassified. These
+scores and confidence tiers are heuristics, never probabilities or
+representative-music accuracy claims.
+
+Boundary alignment prefers a saved manual 4/4 anchor and effective BPM, then
+the current estimated downbeat, then estimated beat phase. Four-beat snapping
+is limited to the first two cases. Phase alone is labelled as beat phase and
+does not imply bar one. An alignment farther than 20% of a beat or 500 ms is
+not applied; track edges are identified as edges. Unaligned boundaries retain
+elapsed-time positions.
+
+Schema v13 stores analysis identity, source digest, algorithm version,
+coverage and timestamp separately from proposal rows. Each proposal stores
+original and editable ranges/labels, boundary evidence, a summary and review
+state. The catalog retains eight analysis runs per track and at most 25
+proposals in one run. Changed source or version is stale. Cancellation before
+transaction commit saves no partial run. Same-source/same-version reanalysis
+carries a review decision or edited range only when the detected original
+boundaries and label still match. Acceptance runs the existing manual section
+duration, overlap and 64-section checks inside one transaction, then stores
+the manual section link. It does not rewrite other manual sections.
+
+Source-level tests cover feature bounds, multiscale section changes, repeated
+activity, silence/ambiguous material, alignment status, cancellation,
+source identity, review reopen/reanalysis, manual conflict and schema-v12
+preservation. They have not been executed for this source change. Desktop
+runtime, real-music classification accuracy and founder acceptance remain
+unverified.
