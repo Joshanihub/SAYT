@@ -6,6 +6,11 @@ import { DjCatalogBrowser } from "./DjCatalogBrowser";
 import { TapTempo } from "./TapTempo";
 import { useDeckJog, type JogMode } from "./useDeckJog";
 import {
+  readAudioOutputDevicePreference,
+  resolveAudioOutputDevicePreference,
+  saveAudioOutputDevicePreference,
+} from "./audioOutputPreference";
+import {
   AppearanceSettings,
   useAppearance,
   type AppearanceState,
@@ -2634,8 +2639,11 @@ export function App() {
     };
 
     const initialize = async () => {
+      let outputDevices: DeviceInfo[] = [];
+      let deviceEnumerationSucceeded = false;
       try {
-        const outputDevices = await invoke<DeviceInfo[]>("list_devices");
+        outputDevices = await invoke<DeviceInfo[]>("list_devices");
+        deviceEnumerationSucceeded = true;
         if (active) {
           setDevices(outputDevices);
           setDeviceListStatus("loaded");
@@ -2644,6 +2652,56 @@ export function App() {
         if (active) {
           setError(getErrorMessage(cause));
           setDeviceListStatus("error");
+        }
+      }
+      if (!active) return;
+      let savedDeviceId: string | null = null;
+      try {
+        savedDeviceId = readAudioOutputDevicePreference(window.localStorage);
+      } catch {
+        savedDeviceId = null;
+      }
+      const outputPreference = resolveAudioOutputDevicePreference(
+        savedDeviceId,
+        outputDevices,
+        deviceEnumerationSucceeded,
+      );
+      try {
+        const snapshot = await invoke<MixerSnapshot>("select_device", {
+          deviceId: outputPreference.deviceId,
+        });
+        if (active) {
+          setMixer(snapshot);
+          setEngineConnected(true);
+          if (outputPreference.savedDeviceUnavailable) {
+            setError(
+              "The saved output device is unavailable. System default is selected.",
+            );
+          }
+        }
+      } catch (cause) {
+        if (!active) return;
+        if (outputPreference.deviceId !== "default") {
+          try {
+            const snapshot = await invoke<MixerSnapshot>("select_device", {
+              deviceId: "default",
+            });
+            if (active) {
+              setMixer(snapshot);
+              setEngineConnected(true);
+              setError(
+                "The saved output device could not be opened. System default is selected.",
+              );
+            }
+          } catch (fallbackCause) {
+            if (active) {
+              setOutputErrorMessage(
+                `The saved output device and system default could not be opened. ${getErrorMessage(fallbackCause)}`,
+              );
+            }
+          }
+        } else if (active) {
+          setOutputErrorMessage(getErrorMessage(cause));
         }
       }
       if (active) void pollSnapshot();
@@ -2697,7 +2755,26 @@ export function App() {
     void ready.then(() => invoke<MixerSnapshot>(command, args))
       .then((snapshot) => {
         setMixer(snapshot);
-        if (isOutputCommand) setOutputErrorMessage("");
+        if (isOutputCommand) {
+          setOutputErrorMessage("");
+          const deviceId = args.deviceId;
+          if (typeof deviceId === "string") {
+            let saved = false;
+            try {
+              saved = saveAudioOutputDevicePreference(
+                window.localStorage,
+                deviceId,
+              );
+            } catch {
+              saved = false;
+            }
+            if (!saved) {
+              setError(
+                "Output is selected, but its preference could not be saved for the next launch.",
+              );
+            }
+          }
+        }
       })
       .catch((cause) => {
         const message = getErrorMessage(cause);

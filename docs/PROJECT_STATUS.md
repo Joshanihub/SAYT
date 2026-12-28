@@ -346,3 +346,16 @@ verification, and physical output remain deferred. M1 remains the active
 release milestone and its physical evidence/owner acceptance are still open.
 The exact-current-state verification record is
 [`SAYT_PHASE_4_REVIEW.md`](evidence/SAYT_PHASE_4_REVIEW.md).
+
+### M1 — persistent output selection
+
+The Audio Settings output choice now uses versioned local storage and is
+restored only when its stable device ID is present in the current enumeration.
+An unavailable saved device falls back to the system default with a visible
+message; a failed storage write leaves the active output usable and reports
+that the preference was not saved. Focused tests cover storage failure,
+restoration, and default fallback. The full M1 scope and release gates are
+mapped in [`M1_ACCEPTANCE_CHECKLIST.md`](M1_ACCEPTANCE_CHECKLIST.md). Native
+restart persistence and physical device selection remain deferred. M1 remains
+IN PROGRESS. The command results and known formatting baseline are recorded in
+[`M1_OUTPUT_PREFERENCE.md`](evidence/M1_OUTPUT_PREFERENCE.md).

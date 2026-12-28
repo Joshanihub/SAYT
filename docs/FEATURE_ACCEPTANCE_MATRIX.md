@@ -64,6 +64,10 @@ The active branch is `codex/sayt-bridge-imports` at implementation commit `8d861
 
 M1 is still **IN PROGRESS**. Do not start M2 until the owner reviews and accepts the M1 hardware checklist in [`REQUIREMENTS.md`](REQUIREMENTS.md). This gate is separate from green CI and package integrity.
 
+The current narrow base-release scope, implementation map, automated evidence,
+and deferred native checks are recorded in
+[`M1_ACCEPTANCE_CHECKLIST.md`](M1_ACCEPTANCE_CHECKLIST.md).
+
 ## M1 exit criteria
 
 ### Historical snapshot — 2026-12-12
