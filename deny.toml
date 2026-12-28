@@ -27,6 +27,9 @@ allow = [
   "Zlib",
   "Unicode-3.0",
 ]
+exceptions = [
+  { crate = "webpki-root-certs@=1.0.11", allow = ["CDLA-Permissive-2.0"] },
+]
 
 [sources]
 unknown-registry = "deny"

@@ -74,6 +74,17 @@ Relevant upstream license records:
 - [aws-lc-rs 1.20.0](https://crates.io/crates/aws-lc-rs/1.20.0)
 - [aws-lc-sys 0.48.0](https://crates.io/crates/aws-lc-sys/0.48.0)
 
+The lockfile also resolves `webpki-root-certs 1.0.11` through
+`rustls-platform-verifier`; crates.io reports `CDLA-Permissive-2.0` for that
+exact version (retrieved 2026-12-28). `deny.toml` records a crate-and-version
+scoped exception so this license is not added to the global allowlist. The
+exception records the observed package license for CI; it is not a legal
+compatibility determination or distribution approval. Keep this package in
+the distribution SBOM and license review.
+
+- [webpki-root-certs 1.0.11](https://crates.io/crates/webpki-root-certs/1.0.11)
+- [CDLA-Permissive-2.0](https://spdx.org/licenses/CDLA-Permissive-2.0.html)
+
 ## Exact pnpm transitive overrides
 
 | Package       | Exact override | License       | Lockfile integrity                                                                                | Resolution scope                                                            |

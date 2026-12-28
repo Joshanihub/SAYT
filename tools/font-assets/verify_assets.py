@@ -16,6 +16,8 @@ ICON_COMPONENT_PATH = (
     REPOSITORY_ROOT / "apps" / "desktop" / "src" / "MaterialIcon.tsx"
 )
 ICON_MANIFEST_PATH = Path(__file__).with_name("material-symbols-m1-ligatures.txt")
+# These two icons are rendered as inline SVGs in MaterialIcon.tsx.
+INLINE_SVG_M1_ICON_NAMES = {"home", "cable"}
 
 
 def validate_font_roles(styles: str) -> None:
@@ -31,6 +33,30 @@ def validate_font_roles(styles: str) -> None:
             raise ValueError(f"Font role {token} must include {family}.")
         if token in declaration.group(1):
             raise ValueError(f"Font role {token} cannot fall back to itself.")
+
+
+def validate_m1_icon_subset(component: str, icon_names: set[str]) -> set[str]:
+    """Return M1 font icons and reject any missing from the bundled subset."""
+    names_block = re.search(
+        r"M1_MATERIAL_ICON_NAMES\s*=\s*\[(.*?)\]\s+as const",
+        component,
+        flags=re.DOTALL,
+    )
+    if names_block is None:
+        raise ValueError("Could not read the M1 icon name list from its component.")
+    m1_names = set(re.findall(r'"([a-z0-9_]+)"', names_block.group(1)))
+    if not m1_names:
+        raise ValueError("The M1 icon name list is empty.")
+
+    font_icon_names = m1_names - INLINE_SVG_M1_ICON_NAMES
+    missing = sorted(font_icon_names - icon_names)
+    if missing:
+        raise ValueError(
+            "M1 Material Symbols are absent from the bundled subset: "
+            + ", ".join(missing)
+            + "."
+        )
+    return font_icon_names
 
 
 def read_verified_file(relative_path: str, expected_bytes: int, expected_sha256: str) -> bytes:
@@ -75,16 +101,7 @@ def main() -> None:
         if name.strip()
     }
     component = ICON_COMPONENT_PATH.read_text(encoding="utf-8-sig")
-    names_block = re.search(
-        r"M1_MATERIAL_ICON_NAMES\s*=\s*\[(.*?)\]\s+as const",
-        component,
-        flags=re.DOTALL,
-    )
-    if names_block is None:
-        raise ValueError("Could not read the M1 icon name list from its component.")
-    m1_names = set(re.findall(r'"([a-z0-9_]+)"', names_block.group(1)))
-    if not m1_names or not m1_names.issubset(icon_names):
-        raise ValueError("An M1 MaterialIcon is absent from the bundled subset list.")
+    m1_font_icon_names = validate_m1_icon_subset(component, icon_names)
 
     required_notice_names = {
         "Inter-OFL.txt",
@@ -98,7 +115,7 @@ def main() -> None:
 
     print(
         f"Verified {len(assets)} local WOFF2 assets, {len(notices)} license notices, "
-        f"and {len(m1_names)} M1 icon names."
+        f"and {len(m1_font_icon_names)} M1 font icon names."
     )
 
 
