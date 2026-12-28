@@ -1,0 +1,18 @@
+{
+  "deviceType": "DESKTOP",
+  "height": "2092",
+  "htmlCode": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/2589023843371695464:download",
+    "mimeType": "text/html",
+    "name": "projects/2696436982312098664/files/2589023843371695464"
+  },
+  "name": "projects/2696436982312098664/screens/65ff384da0c7400eb9c0afdcd763dcd2",
+  "screenType": "DESIGN",
+  "screenshot": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/15038046087327419383:download",
+    "mimeType": "image/jpeg",
+    "name": "projects/2696436982312098664/files/15038046087327419383"
+  },
+  "title": "SAYT Studio — Arrangement DAW Workspace",
+  "width": "2560"
+}

@@ -1,0 +1,18 @@
+{
+  "deviceType": "DESKTOP",
+  "height": "2048",
+  "htmlCode": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/16267055171689639468:download",
+    "mimeType": "text/html",
+    "name": "projects/2696436982312098664/files/16267055171689639468"
+  },
+  "name": "projects/2696436982312098664/screens/ca6a9be5cc3045b58215b83f699b1a5b",
+  "screenType": "DESIGN",
+  "screenshot": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/screenshot_0006611e973015230968a094692b654d:download",
+    "mimeType": "image/png",
+    "name": "projects/2696436982312098664/screens/ca6a9be5cc3045b58215b83f699b1a5b/fileEntries/screenshot"
+  },
+  "title": "SAYT — Track Preparation & Analysis",
+  "width": "2560"
+}

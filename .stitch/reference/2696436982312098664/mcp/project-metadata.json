@@ -1,0 +1,314 @@
+{
+  "createTime": "2026-11-25T18:26:58.011444Z",
+  "dataBoundary": "CONSUMER_3P",
+  "designTheme": {
+    "bodyFont": "INTER",
+    "bodyFontFamily": "Inter",
+    "colorMode": "DARK",
+    "colorVariant": "FIDELITY",
+    "customColor": "#c7f36b",
+    "designMd": "---\nname: SAYT Audio Performance Engine\ncolors:\n  surface: '#111318'\n  surface-dim: '#111318'\n  surface-bright: '#37393f'\n  surface-container-lowest: '#0c0e13'\n  surface-container-low: '#1a1b21'\n  surface-container: '#1e2025'\n  surface-container-high: '#282a2f'\n  surface-container-highest: '#33353a'\n  on-surface: '#e2e2e9'\n  on-surface-variant: '#c4c9b3'\n  inverse-surface: '#e2e2e9'\n  inverse-on-surface: '#2e3036'\n  outline: '#8e937f'\n  outline-variant: '#444938'\n  surface-tint: '#abd551'\n  primary: '#ffffff'\n  on-primary: '#253600'\n  primary-container: '#c6f26a'\n  on-primary-container: '#506e00'\n  inverse-primary: '#4b6700'\n  secondary: '#7bd0ff'\n  on-secondary: '#00354a'\n  secondary-container: '#00a6e0'\n  on-secondary-container: '#00374d'\n  tertiary: '#ffffff'\n  on-tertiary: '#67001b'\n  tertiary-container: '#ffdadb'\n  on-tertiary-container: '#c51640'\n  error: '#ffb4ab'\n  on-error: '#690005'\n  error-container: '#93000a'\n  on-error-container: '#ffdad6'\n  primary-fixed: '#c6f26a'\n  primary-fixed-dim: '#abd551'\n  on-primary-fixed: '#141f00'\n  on-primary-fixed-variant: '#374e00'\n  secondary-fixed: '#c4e7ff'\n  secondary-fixed-dim: '#7bd0ff'\n  on-secondary-fixed: '#001e2c'\n  on-secondary-fixed-variant: '#004c69'\n  tertiary-fixed: '#ffdadb'\n  tertiary-fixed-dim: '#ffb2b7'\n  on-tertiary-fixed: '#40000d'\n  on-tertiary-fixed-variant: '#92002a'\n  background: '#111318'\n  on-background: '#e2e2e9'\n  surface-variant: '#33353a'\ntypography:\n  headline-xl:\n    fontFamily: Space Grotesk\n    fontSize: 28px\n    fontWeight: '700'\n    lineHeight: 34px\n    letterSpacing: -0.02em\n  headline-lg:\n    fontFamily: Space Grotesk\n    fontSize: 22px\n    fontWeight: '600'\n    lineHeight: 28px\n    letterSpacing: -0.01em\n  headline-md:\n    fontFamily: Space Grotesk\n    fontSize: 16px\n    fontWeight: '600'\n    lineHeight: 22px\n  body-lg:\n    fontFamily: Inter\n    fontSize: 14px\n    fontWeight: '400'\n    lineHeight: 20px\n  body-md:\n    fontFamily: Inter\n    fontSize: 12px\n    fontWeight: '400'\n    lineHeight: 16px\n  body-sm:\n    fontFamily: Inter\n    fontSize: 11px\n    fontWeight: '400'\n    lineHeight: 14px\n  label-telemetry-lg:\n    fontFamily: JetBrains Mono\n    fontSize: 20px\n    fontWeight: '700'\n    lineHeight: 24px\n    letterSpacing: -0.03em\n  label-telemetry-md:\n    fontFamily: JetBrains Mono\n    fontSize: 13px\n    fontWeight: '600'\n    lineHeight: 16px\n    letterSpacing: -0.01em\n  label-telemetry-sm:\n    fontFamily: JetBrains Mono\n    fontSize: 10px\n    fontWeight: '500'\n    lineHeight: 12px\n    letterSpacing: 0.02em\n  label-hardware:\n    fontFamily: Space Grotesk\n    fontSize: 9px\n    fontWeight: '700'\n    lineHeight: 10px\n    letterSpacing: 0.08em\nrounded:\n  sm: 0.125rem\n  DEFAULT: 0.25rem\n  md: 0.375rem\n  lg: 0.5rem\n  xl: 0.75rem\n  full: 9999px\nspacing:\n  gutter: 0.5rem\n  gutter-compact: 0.25rem\n  margin: 0.75rem\n  margin-mobile: 0.5rem\n  space-xs: 0.25rem\n  space-sm: 0.5rem\n  space-md: 0.75rem\n  space-lg: 1rem\n  space-xl: 1.5rem\n---\n\n## Brand & Style\nThe design system powers an open-source, studio-grade electronic music production, live performance, and DJ interface. It bridges the tangible tactile precision of flagship physical hardware (tactile encoders, multi-state silicone pads, aluminum pitch faders) with high-frame-rate digital ergonomics (smooth 60fps vector multi-band waveforms, telemetry heads-up displays, instantaneous reactive state indicators).\n\n### Aesthetic Directives\n- **Precision Dark-Mode Dominance**: The primary visual state is engineered for low-light club environments and high-intensity performance stages. Low visual fatigue, high luminescent contrast on focal elements, zero extraneous visual noise.\n- **Hardware Skeuomorphism meets Clean Computational Tech**: Tactile toggles, segmented LED peak meters, rotary dials, and razor-sharp structural grooves combined with modern border-radius discipline, crisp hairline dividers, and fluid micro-states.\n- **High Data Density & Instantaneous Visual Parsing**: Essential performance telemetry (BPM to two decimals, camelot/musical key, transient phase alignment, millisecond quantize buffers) must be parsable in peripheral vision under intense lighting shifts.\n\n## Colors\nThe palette balances an ultra-deep technical canvas with laser-focused optical signals. Contrast meets rigorous WCAG AA standards while ensuring vibrant phosphor glows on key audio actions.\n\n### Functional Palette Mapping\n- **Canvas Base (`#08090B`)**: Deepest substrate layer used for window framing, global workspace margins, and outer gutters.\n- **Primary Surface (`#111318`)**: Base rack container, deck body, and library tree.\n- **Secondary Surface (`#191D23`)**: Channel strips, sampler slots, waveform background tracks, and inspector panels.\n- **Elevated Surface (`#242830`)**: Popovers, active deck bays, rotary knob caps, hover states, and transport button housings.\n- **Primary Signal Lime (`#C7F36B`)**: Transport Master (Play/Pause), Deck A identity, active sync locks, beatgrid anchors, loop active triggers.\n- **Electric Cyan (`#38BDF8`)**: Deck B identity, secondary audio streams, mid/high band waveform rendering, modulation matrix routing.\n- **Hot Coral / Warning Amber (`#F43F5E` / `#FB923C`)**: Hot cues 1-4, clip clipping / master limiter engagement, track over-gain, solo/mute safety states.\n- **Typographic Hierarchy**:\n  - Primary Text: `#F5F6F2` (100% white-lime tint for extreme clarity).\n  - Secondary Text: `#A7ADB5` (BPM labels, channel metadata, track artist).\n  - Muted/Inactive: `#747C86` (Unassigned slots, inactive beat markers, unselected tabs).\n\n## Typography\nTypographic rules follow strict functional roles to separate music identification, interactive control, and timecode telemetry:\n\n1. **Display & Hardware Titles (`Space Grotesk`)**: Geometric, wide stance, engineered for track titles, plugin headers, and deck indicators.\n2. **Body & Navigation (`Inter`)**: High legibility in compact table rows, file trees, sample names, and audio engine preferences.\n3. **Data & Telemetry (`JetBrains Mono`)**: Always active with tabular figures (`tnum`, `zero`) for dynamic countervalues: BPM counters, remaining millisecond timecode, dBFS meters, and musical pitch semitone shifts. Prevents visual jitter during realtime playback.\n\n## Layout & Spacing\nDesigned for extreme density and rapid physical-mouse/trackpad targeting. The baseline grid operates on strict 4px increments.\n\n### Master Layout Structure (Desktop-First: 1440x900 Baseline)\n- **Top Global Transport Bar**: Fixed 48px height. Hosts master audio clock, CPU performance meters, master limiter out, master recording indicators, and audio settings.\n- **Waveform HUD Canvas**: Dynamic 180px–240px vertical split view. Features stacked multi-layer spectral frequencies (Low/Mid/High) with phase alignment grids.\n- **Performance Bay**: 2 or 4 deck configurations arranged symmetrically or stacked horizontally. Deck A anchors to the left, Deck B to the right, mixer console aligned centrally.\n- **Lower Workspace (Crate & Browser / FX Matrix)**: Docked collapsible bottom tier (300px default height) with high-density tabular view, fast search bar, and sample preview scrubber.\n- **Responsive Adaptations**:\n  - Below 1280px width, channel mixer strips collapse rotary EQ columns into horizontal micro-sliders.\n  - Below 1024px, the crate browser auto-minimizes to an overlay drawer to preserve 100% vertical resolution for deck waveforms.\n\n## Elevation & Depth\nElevation in this system is communicated via recessed chassis grooves, inner-bevel shadows, hairline glass separators, and luminous active states rather than floaty ambient drop shadows.\n\n### Depth Hierarchy\n1. **Level 0 (Recessed Slots & Fader Tracks)**:\n   - Background: `#08090B`\n   - Border: Inset 1px `rgba(0, 0, 0, 0.6)`\n   - Inner Shadow: `inset 0 1px 3px rgba(0, 0, 0, 0.7)`\n2. **Level 1 (Surface Canvas & Channel Strips)**:\n   - Background: `#111318`\n   - Border: 1px solid `rgba(255, 255, 255, 0.06)`\n3. **Level 2 (Active Decks, Modules, Hardware Panels)**:\n   - Background: `#191D23`\n   - Border: 1px solid `rgba(255, 255, 255, 0.1)`\n   - Highlight: Top edge hairline `1px solid rgba(255, 255, 255, 0.05)`\n4. **Level 3 (Tactile Caps, Floating Tooltips, Modals, Menus)**:\n   - Background: `#242830` with `backdrop-filter: blur(16px)`\n   - Border: 1px solid `rgba(255, 255, 255, 0.16)`\n   - Shadow: `0 8px 24px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.4)`\n5. **Interactive Glows**: Active Cue, Sync, and Loop buttons radiate a directional 6px to 10px luminescence using their respective accent colors at 30% alpha (e.g., `0 0 12px rgba(199, 243, 107, 0.35)`).\n\n## Shapes\nTo mirror industrial CNC-machined DJ gear and specialized audio workstations, shapes adhere strictly to compact, low-radius curvature.\n\n- **Standard Containers & Modules**: `0.25rem` (4px). Provides structure without wasting canvas real estate.\n- **Interactive Buttons & Fader Caps**: `0.25rem` (4px) with subtle 1px chamfers on inner active indicators.\n- **Performance Pads**: `0.25rem` (4px) corners with a 1px perimeter inset channel.\n- **Rotary Knobs**: 100% circular geometry with high-contrast indicator ticks, surrounded by 270° SVG indicator arcs.\n- **Telemetry Tags & Key Badges**: `0.125rem` (2px) micro-radii to optimize interior text clearance.\n\n## Components\n\n### 1. Transport & Silicone Performance Pads\n- **Play/Pause Button**: 44x36px minimum tap target. Rest state: `#191D23` with `#F5F6F2` play icon. Active state: `#C7F36B` base with `#08090B` icon and intense `#C7F36B` edge glow.\n- **Cue Button**: Amber `#FB923C` reactive glow on hold; returns to muted outline when idle.\n- **Hot Cue Grid**: 8-pad bank (4x2 or 8x1). Each pad features unassigned state (`#191D23` with `#747C86` index label), assigned state (dim accent tint), and active hit state (100% luminance color flash with 50ms decay).\n\n### 2. Rotary Encoders & Knobs\n- **Construction**: Concentric outer track with central circular dial (`#242830`).\n- **Indicator**: Radial sweep stroke (2.5px width) rendered in `#C7F36B` (EQ Low/Mid/High) or `#38BDF8` (Filter/FX Send).\n- **Center Detent**: Explicit 1px tick mark at 12 o'clock for EQ zero position (`0.0 dB`).\n- **Micro-Value Readout**: Displays inline tooltip or sub-label in `JetBrains Mono` only on hover/scrub.\n\n### 3. Faders (Channel Volume & Crossfader)\n- **Track**: 6px inset groove, filled with dark track chassis `#08090B`.\n- **Thumb/Cap**: High-profile 20x12px pill-chamfer cap (`#242830`) featuring a central white 1px tactile indicator line.\n- **Crossfader Curve Control**: Smooth tension slider with switchable cut/smooth/sharp algorithmic curves.\n\n### 4. Audio Waveform Scrubber & Beatgrid\n- **Overview Strip**: 32px height, full-track cached amplitude profile showing frequency-based coloring (Red = Low/Bass, Green = Mid/Vocals, Blue/Cyan = High/Hi-hats).\n- **Scrolling Waveform**: Dynamic 60fps WebGL/Canvas layer. Solid beat markers at 1-beat intervals, accentuated lines with bar count on beat 1. Playhead anchored at center with high-contrast `#F5F6F2` needle.\n\n### 5. Input Fields & Search Bars\n- **Chassis**: `#111318` background, 1px border `#242830`.\n- **Focus**: Transitions to 1px border `#C7F36B` with zero ambient ring blowout.\n- **Right Action**: Integrated clear button and shortcut chip (e.g., `⌘F` in `JetBrains Mono`).\n\n### 6. Crate / Track Library Tables\n- **Row Density**: Compact 28px height. Alternating rows with subtle `rgba(255, 255, 255, 0.015)` zebra stripes.\n- **Columns**: Title, Artist, BPM (`tnum`), Key (color-coded harmonic Camelot wheel tags), Time, Rating, Bitrate.\n- **Loaded State**: Highlighted row border in `#C7F36B` for Deck A, `#38BDF8` for Deck B.",
+    "font": "SPACE_GROTESK",
+    "headlineFont": "SPACE_GROTESK",
+    "headlineFontFamily": "Space Grotesk",
+    "labelFont": "JETBRAINS_MONO",
+    "labelFontFamily": "JetBrains Mono",
+    "namedColors": {
+      "background": "#111318",
+      "error": "#ffb4ab",
+      "error_container": "#93000a",
+      "inverse_on_surface": "#2e3036",
+      "inverse_primary": "#4b6700",
+      "inverse_surface": "#e2e2e9",
+      "on_background": "#e2e2e9",
+      "on_error": "#690005",
+      "on_error_container": "#ffdad6",
+      "on_primary": "#253600",
+      "on_primary_container": "#506e00",
+      "on_primary_fixed": "#141f00",
+      "on_primary_fixed_variant": "#374e00",
+      "on_secondary": "#00354a",
+      "on_secondary_container": "#00374d",
+      "on_secondary_fixed": "#001e2c",
+      "on_secondary_fixed_variant": "#004c69",
+      "on_surface": "#e2e2e9",
+      "on_surface_variant": "#c4c9b3",
+      "on_tertiary": "#67001b",
+      "on_tertiary_container": "#c51640",
+      "on_tertiary_fixed": "#40000d",
+      "on_tertiary_fixed_variant": "#92002a",
+      "outline": "#8e937f",
+      "outline_variant": "#444938",
+      "primary": "#ffffff",
+      "primary_container": "#c6f26a",
+      "primary_fixed": "#c6f26a",
+      "primary_fixed_dim": "#abd551",
+      "secondary": "#7bd0ff",
+      "secondary_container": "#00a6e0",
+      "secondary_fixed": "#c4e7ff",
+      "secondary_fixed_dim": "#7bd0ff",
+      "surface": "#111318",
+      "surface_bright": "#37393f",
+      "surface_container": "#1e2025",
+      "surface_container_high": "#282a2f",
+      "surface_container_highest": "#33353a",
+      "surface_container_low": "#1a1b21",
+      "surface_container_lowest": "#0c0e13",
+      "surface_dim": "#111318",
+      "surface_tint": "#abd551",
+      "surface_variant": "#33353a",
+      "tertiary": "#ffffff",
+      "tertiary_container": "#ffdadb",
+      "tertiary_fixed": "#ffdadb",
+      "tertiary_fixed_dim": "#ffb2b7"
+    },
+    "overrideNeutralColor": "#111318",
+    "overridePrimaryColor": "#c7f36b",
+    "overrideSecondaryColor": "#38bdf8",
+    "overrideTertiaryColor": "#f43f5e",
+    "roundness": "ROUND_FOUR",
+    "spacing": {
+      "gutter": "0.5rem",
+      "gutter-compact": "0.25rem",
+      "margin": "0.75rem",
+      "margin-mobile": "0.5rem",
+      "space-lg": "1rem",
+      "space-md": "0.75rem",
+      "space-sm": "0.5rem",
+      "space-xl": "1.5rem",
+      "space-xs": "0.25rem"
+    },
+    "spacingScale": 2,
+    "typography": {
+      "body-lg": {
+        "fontFamily": "Inter",
+        "fontSize": "14px",
+        "fontWeight": "400",
+        "lineHeight": "20px"
+      },
+      "body-md": {
+        "fontFamily": "Inter",
+        "fontSize": "12px",
+        "fontWeight": "400",
+        "lineHeight": "16px"
+      },
+      "body-sm": {
+        "fontFamily": "Inter",
+        "fontSize": "11px",
+        "fontWeight": "400",
+        "lineHeight": "14px"
+      },
+      "headline-lg": {
+        "fontFamily": "Space Grotesk",
+        "fontSize": "22px",
+        "fontWeight": "600",
+        "letterSpacing": "-0.01em",
+        "lineHeight": "28px"
+      },
+      "headline-md": {
+        "fontFamily": "Space Grotesk",
+        "fontSize": "16px",
+        "fontWeight": "600",
+        "lineHeight": "22px"
+      },
+      "headline-xl": {
+        "fontFamily": "Space Grotesk",
+        "fontSize": "28px",
+        "fontWeight": "700",
+        "letterSpacing": "-0.02em",
+        "lineHeight": "34px"
+      },
+      "label-hardware": {
+        "fontFamily": "Space Grotesk",
+        "fontSize": "9px",
+        "fontWeight": "700",
+        "letterSpacing": "0.08em",
+        "lineHeight": "10px"
+      },
+      "label-telemetry-lg": {
+        "fontFamily": "JetBrains Mono",
+        "fontSize": "20px",
+        "fontWeight": "700",
+        "letterSpacing": "-0.03em",
+        "lineHeight": "24px"
+      },
+      "label-telemetry-md": {
+        "fontFamily": "JetBrains Mono",
+        "fontSize": "13px",
+        "fontWeight": "600",
+        "letterSpacing": "-0.01em",
+        "lineHeight": "16px"
+      },
+      "label-telemetry-sm": {
+        "fontFamily": "JetBrains Mono",
+        "fontSize": "10px",
+        "fontWeight": "500",
+        "letterSpacing": "0.02em",
+        "lineHeight": "12px"
+      }
+    }
+  },
+  "deviceType": "MOBILE",
+  "metadata": {
+    "userRole": "OWNER"
+  },
+  "name": "projects/2696436982312098664",
+  "origin": "WEB",
+  "projectType": "TEXT_TO_UI_PRO",
+  "screenInstances": [
+    {
+      "height": 1100,
+      "id": "2869aab137e5401f81fcd7cbb819ab39",
+      "label": "SAYT DJ — Live Performance Workspace",
+      "sourceScreen": "projects/2696436982312098664/screens/2869aab137e5401f81fcd7cbb819ab39",
+      "width": 1280,
+      "x": 2368
+    },
+    {
+      "height": 1024,
+      "id": "3be38bdf12684f09bf81b3f24b341e85",
+      "label": "SAYT Studio — Piano Roll & MIDI Editor",
+      "sourceScreen": "projects/2696436982312098664/screens/3be38bdf12684f09bf81b3f24b341e85",
+      "width": 1280,
+      "y": 4454
+    },
+    {
+      "height": 1024,
+      "id": "56621d7d38864597ba73fcee29e9ae29",
+      "label": "SAYT — Performance Effects Rack",
+      "sourceScreen": "projects/2696436982312098664/screens/56621d7d38864597ba73fcee29e9ae29",
+      "width": 1280,
+      "x": 2688,
+      "y": 2775
+    },
+    {
+      "height": 1024,
+      "id": "62fc56f70b7e4f95b6ddd0bd70bf8bf7",
+      "label": "SAYT — Sampler & Remix Performance",
+      "sourceScreen": "projects/2696436982312098664/screens/62fc56f70b7e4f95b6ddd0bd70bf8bf7",
+      "width": 1280,
+      "x": 1344,
+      "y": 2775
+    },
+    {
+      "height": 1640,
+      "id": "65ff384da0c7400eb9c0afdcd763dcd2",
+      "label": "SAYT Studio — Arrangement DAW Workspace",
+      "sourceScreen": "projects/2696436982312098664/screens/65ff384da0c7400eb9c0afdcd763dcd2",
+      "width": 1280,
+      "x": 4032,
+      "y": 2775
+    },
+    {
+      "height": 1024,
+      "id": "68e8641b059b45fe8daa6d68e6966919",
+      "label": "SAYT Studio — Professional Mixing Console",
+      "sourceScreen": "projects/2696436982312098664/screens/68e8641b059b45fe8daa6d68e6966919",
+      "width": 1280,
+      "x": 5376,
+      "y": 2775
+    },
+    {
+      "height": 600,
+      "id": "775394f299064783af58776333b56f58",
+      "label": "SAYT Interactive Prototype Specification",
+      "sourceScreen": "projects/2696436982312098664/screens/775394f299064783af58776333b56f58",
+      "width": 600,
+      "y": 7878
+    },
+    {
+      "height": 1024,
+      "id": "881c34d82e824eb985b4e1be93c81698",
+      "label": "SAYT Studio — Clip Launcher",
+      "sourceScreen": "projects/2696436982312098664/screens/881c34d82e824eb985b4e1be93c81698",
+      "width": 1280,
+      "x": 1344,
+      "y": 4454
+    },
+    {
+      "height": 1024,
+      "id": "938775682cc341f4891e479b0a523735",
+      "label": "SAYT DJ — Live Performance Workspace",
+      "sourceScreen": "projects/2696436982312098664/screens/938775682cc341f4891e479b0a523735",
+      "width": 1280,
+      "x": 1024
+    },
+    {
+      "height": 540,
+      "id": "assets_88dbb85fd93e45bba01cb51771cd665e",
+      "sourceAsset": "assets/88dbb85fd93e45bba01cb51771cd665e",
+      "type": "DESIGN_SYSTEM_INSTANCE",
+      "width": 960
+    },
+    {
+      "height": 1239,
+      "id": "b309c2b48d524c90a82c0bb629030aa7",
+      "label": "SAYT — Audio & Device Settings",
+      "sourceScreen": "projects/2696436982312098664/screens/b309c2b48d524c90a82c0bb629030aa7",
+      "width": 1280,
+      "x": 2688,
+      "y": 1280
+    },
+    {
+      "height": 1423,
+      "id": "c748d504d9b24ae6af88643341a47adc",
+      "label": "SAYT — Appearance & Customisation",
+      "sourceScreen": "projects/2696436982312098664/screens/c748d504d9b24ae6af88643341a47adc",
+      "width": 1280,
+      "y": 2775
+    },
+    {
+      "height": 1024,
+      "id": "ca6a9be5cc3045b58215b83f699b1a5b",
+      "label": "SAYT — Track Preparation & Analysis",
+      "sourceScreen": "projects/2696436982312098664/screens/ca6a9be5cc3045b58215b83f699b1a5b",
+      "width": 1280,
+      "x": 1344,
+      "y": 1280
+    },
+    {
+      "height": 1024,
+      "id": "d396566b617a4adda288b7c103ae3dab",
+      "label": "SAYT — Playlist & Collection Bridge",
+      "sourceScreen": "projects/2696436982312098664/screens/d396566b617a4adda288b7c103ae3dab",
+      "width": 1280,
+      "y": 1280
+    },
+    {
+      "height": 283,
+      "id": "d73cdd3c-82f3-4aea-90d0-b4153b53d65f",
+      "label": "image.png",
+      "sourceScreen": "projects/2696436982312098664/screens/7463512031204004230",
+      "type": "SCREEN_INSTANCE",
+      "width": 512,
+      "y": 8734
+    },
+    {
+      "height": 1024,
+      "id": "e1a5ada2c490426781a27caf39fc791f",
+      "label": "SAYT — Music Library Manager",
+      "sourceScreen": "projects/2696436982312098664/screens/e1a5ada2c490426781a27caf39fc791f",
+      "width": 1280,
+      "x": 3712
+    },
+    {
+      "height": 3168,
+      "id": "fa7152f9822143c89dc564284be87220",
+      "label": "SAYT Studio — Step Sequencer",
+      "sourceScreen": "projects/2696436982312098664/screens/fa7152f9822143c89dc564284be87220",
+      "width": 1280,
+      "x": 2688,
+      "y": 4454
+    }
+  ],
+  "sharingSettings": {
+    "accessType": "RESTRICTED"
+  },
+  "thumbnailScreenshot": {
+    "downloadUrl": "https://lh3.googleusercontent.com/aida/ALJJyrBGK-YpMz4Yu9amAGBluT0gQ-CT1tkSTJh6MlVqNpZ8VqBLNwOhqMPls5ZRmTOJPDKRZmVOWENzHvoxu2o0b73A5XzX8f_QtcbPd2BXSPVwa46NwX5_EEMLN9W7N96aCWCxqeXvNoPc8Ck-pXTlFXp43nIU46pKzSLd5zCYTUL3eafXWJ6Bfow-gz5i3GJaxVqyA69GSI6nWwSykGK-11SCU8giIVwXU3t3k-J2HCpu",
+    "name": "projects/2696436982312098664/screens/e1a5ada2c490426781a27caf39fc791f/fileEntries/screenshot"
+  },
+  "title": "SAYT DJ & Audio Studio",
+  "updateTime": "2026-12-28T09:49:45.194770Z",
+  "visibility": "PRIVATE"
+}

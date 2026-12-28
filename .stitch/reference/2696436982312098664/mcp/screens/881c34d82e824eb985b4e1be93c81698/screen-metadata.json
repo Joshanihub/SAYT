@@ -1,0 +1,18 @@
+{
+  "deviceType": "DESKTOP",
+  "height": "2048",
+  "htmlCode": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/16149445838590402371:download",
+    "mimeType": "text/html",
+    "name": "projects/2696436982312098664/files/16149445838590402371"
+  },
+  "name": "projects/2696436982312098664/screens/881c34d82e824eb985b4e1be93c81698",
+  "screenType": "DESIGN",
+  "screenshot": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/8414583249748011781:download",
+    "mimeType": "image/jpeg",
+    "name": "projects/2696436982312098664/files/8414583249748011781"
+  },
+  "title": "SAYT Studio — Clip Launcher",
+  "width": "2560"
+}

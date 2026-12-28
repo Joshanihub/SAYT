@@ -1,0 +1,38 @@
+{
+  "listEntry": {
+    "deviceType": "DESKTOP",
+    "height": "2116",
+    "htmlCode": {
+      "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/6741211674045853413:download",
+      "mimeType": "text/html",
+      "name": "projects/2696436982312098664/files/6741211674045853413"
+    },
+    "name": "projects/2696436982312098664/screens/2869aab137e5401f81fcd7cbb819ab39",
+    "screenType": "DESIGN",
+    "screenshot": {
+      "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/7508070116495802406:download",
+      "mimeType": "image/jpeg",
+      "name": "projects/2696436982312098664/files/7508070116495802406"
+    },
+    "title": "SAYT DJ — Live Performance Workspace",
+    "width": "2560"
+  },
+  "screen": {
+    "deviceType": "DESKTOP",
+    "height": "2116",
+    "htmlCode": {
+      "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/6741211674045853413:download",
+      "mimeType": "text/html",
+      "name": "projects/2696436982312098664/files/6741211674045853413"
+    },
+    "name": "projects/2696436982312098664/screens/2869aab137e5401f81fcd7cbb819ab39",
+    "screenType": "DESIGN",
+    "screenshot": {
+      "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/7508070116495802406:download",
+      "mimeType": "image/jpeg",
+      "name": "projects/2696436982312098664/files/7508070116495802406"
+    },
+    "title": "SAYT DJ — Live Performance Workspace",
+    "width": "2560"
+  }
+}

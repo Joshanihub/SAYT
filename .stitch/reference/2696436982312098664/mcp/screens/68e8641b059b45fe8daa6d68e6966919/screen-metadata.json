@@ -1,0 +1,18 @@
+{
+  "deviceType": "DESKTOP",
+  "height": "2048",
+  "htmlCode": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/8388835862318716738:download",
+    "mimeType": "text/html",
+    "name": "projects/2696436982312098664/files/8388835862318716738"
+  },
+  "name": "projects/2696436982312098664/screens/68e8641b059b45fe8daa6d68e6966919",
+  "screenType": "DESIGN",
+  "screenshot": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/17025359089794343112:download",
+    "mimeType": "image/jpeg",
+    "name": "projects/2696436982312098664/files/17025359089794343112"
+  },
+  "title": "SAYT Studio — Professional Mixing Console",
+  "width": "2560"
+}

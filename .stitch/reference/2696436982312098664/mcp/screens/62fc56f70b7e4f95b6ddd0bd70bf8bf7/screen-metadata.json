@@ -1,0 +1,18 @@
+{
+  "deviceType": "DESKTOP",
+  "height": "2048",
+  "htmlCode": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/10288965021513310033:download",
+    "mimeType": "text/html",
+    "name": "projects/2696436982312098664/files/10288965021513310033"
+  },
+  "name": "projects/2696436982312098664/screens/62fc56f70b7e4f95b6ddd0bd70bf8bf7",
+  "screenType": "DESIGN",
+  "screenshot": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/17049577906882594986:download",
+    "mimeType": "image/jpeg",
+    "name": "projects/2696436982312098664/files/17049577906882594986"
+  },
+  "title": "SAYT — Sampler & Remix Performance",
+  "width": "2560"
+}

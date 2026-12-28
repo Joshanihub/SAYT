@@ -1,0 +1,18 @@
+{
+  "deviceType": "DESKTOP",
+  "height": "2048",
+  "htmlCode": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/1966079020503310692:download",
+    "mimeType": "text/html",
+    "name": "projects/2696436982312098664/files/1966079020503310692"
+  },
+  "name": "projects/2696436982312098664/screens/d396566b617a4adda288b7c103ae3dab",
+  "screenType": "DESIGN",
+  "screenshot": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/7472518347829247739:download",
+    "mimeType": "image/jpeg",
+    "name": "projects/2696436982312098664/files/7472518347829247739"
+  },
+  "title": "SAYT — Playlist & Collection Bridge",
+  "width": "2560"
+}

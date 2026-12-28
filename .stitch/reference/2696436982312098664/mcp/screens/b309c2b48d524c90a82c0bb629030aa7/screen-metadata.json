@@ -1,0 +1,18 @@
+{
+  "deviceType": "DESKTOP",
+  "height": "2478",
+  "htmlCode": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/2057289195021090370:download",
+    "mimeType": "text/html",
+    "name": "projects/2696436982312098664/files/2057289195021090370"
+  },
+  "name": "projects/2696436982312098664/screens/b309c2b48d524c90a82c0bb629030aa7",
+  "screenType": "DESIGN",
+  "screenshot": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/5709306227757745962:download",
+    "mimeType": "image/jpeg",
+    "name": "projects/2696436982312098664/files/5709306227757745962"
+  },
+  "title": "SAYT — Audio & Device Settings",
+  "width": "2560"
+}

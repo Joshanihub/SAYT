@@ -1,0 +1,18 @@
+{
+  "deviceType": "DESKTOP",
+  "height": "2048",
+  "htmlCode": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/6669362751000725275:download",
+    "mimeType": "text/html",
+    "name": "projects/2696436982312098664/files/6669362751000725275"
+  },
+  "name": "projects/2696436982312098664/screens/56621d7d38864597ba73fcee29e9ae29",
+  "screenType": "DESIGN",
+  "screenshot": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/1740352632619339943:download",
+    "mimeType": "image/jpeg",
+    "name": "projects/2696436982312098664/files/1740352632619339943"
+  },
+  "title": "SAYT — Performance Effects Rack",
+  "width": "2560"
+}

@@ -1,0 +1,283 @@
+{
+  "screens": [
+    {
+      "deviceType": "DESKTOP",
+      "height": "2048",
+      "htmlCode": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/6866190823716267744:download",
+        "mimeType": "text/html",
+        "name": "projects/2696436982312098664/files/6866190823716267744"
+      },
+      "name": "projects/2696436982312098664/screens/938775682cc341f4891e479b0a523735",
+      "screenType": "DESIGN",
+      "screenshot": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/screenshot_0006611e067b0f770356cb517c14c08b:download",
+        "mimeType": "image/png",
+        "name": "projects/2696436982312098664/screens/938775682cc341f4891e479b0a523735/fileEntries/screenshot"
+      },
+      "title": "SAYT DJ — Live Performance Workspace",
+      "width": "2560"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "2048",
+      "htmlCode": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/3518214334579207847:download",
+        "mimeType": "text/html",
+        "name": "projects/2696436982312098664/files/3518214334579207847"
+      },
+      "name": "projects/2696436982312098664/screens/e1a5ada2c490426781a27caf39fc791f",
+      "screenType": "DESIGN",
+      "screenshot": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/screenshot_0006611e0241308505f1036ad62212c5:download",
+        "mimeType": "image/png",
+        "name": "projects/2696436982312098664/screens/e1a5ada2c490426781a27caf39fc791f/fileEntries/screenshot"
+      },
+      "title": "SAYT — Music Library Manager",
+      "width": "2560"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "2048",
+      "htmlCode": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/1966079020503310692:download",
+        "mimeType": "text/html",
+        "name": "projects/2696436982312098664/files/1966079020503310692"
+      },
+      "name": "projects/2696436982312098664/screens/d396566b617a4adda288b7c103ae3dab",
+      "screenType": "DESIGN",
+      "screenshot": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/7472518347829247739:download",
+        "mimeType": "image/jpeg",
+        "name": "projects/2696436982312098664/files/7472518347829247739"
+      },
+      "title": "SAYT — Playlist & Collection Bridge",
+      "width": "2560"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "2048",
+      "htmlCode": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/16267055171689639468:download",
+        "mimeType": "text/html",
+        "name": "projects/2696436982312098664/files/16267055171689639468"
+      },
+      "name": "projects/2696436982312098664/screens/ca6a9be5cc3045b58215b83f699b1a5b",
+      "screenType": "DESIGN",
+      "screenshot": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/screenshot_0006611e973015230968a094692b654d:download",
+        "mimeType": "image/png",
+        "name": "projects/2696436982312098664/screens/ca6a9be5cc3045b58215b83f699b1a5b/fileEntries/screenshot"
+      },
+      "title": "SAYT — Track Preparation & Analysis",
+      "width": "2560"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "2478",
+      "htmlCode": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/2057289195021090370:download",
+        "mimeType": "text/html",
+        "name": "projects/2696436982312098664/files/2057289195021090370"
+      },
+      "name": "projects/2696436982312098664/screens/b309c2b48d524c90a82c0bb629030aa7",
+      "screenType": "DESIGN",
+      "screenshot": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/5709306227757745962:download",
+        "mimeType": "image/jpeg",
+        "name": "projects/2696436982312098664/files/5709306227757745962"
+      },
+      "title": "SAYT — Audio & Device Settings",
+      "width": "2560"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "2894",
+      "htmlCode": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/15587570554305321811:download",
+        "mimeType": "text/html",
+        "name": "projects/2696436982312098664/files/15587570554305321811"
+      },
+      "name": "projects/2696436982312098664/screens/c748d504d9b24ae6af88643341a47adc",
+      "screenType": "DESIGN",
+      "screenshot": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/1016848886837822101:download",
+        "mimeType": "image/jpeg",
+        "name": "projects/2696436982312098664/files/1016848886837822101"
+      },
+      "title": "SAYT — Appearance & Customisation",
+      "width": "2560"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "2048",
+      "htmlCode": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/10288965021513310033:download",
+        "mimeType": "text/html",
+        "name": "projects/2696436982312098664/files/10288965021513310033"
+      },
+      "name": "projects/2696436982312098664/screens/62fc56f70b7e4f95b6ddd0bd70bf8bf7",
+      "screenType": "DESIGN",
+      "screenshot": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/17049577906882594986:download",
+        "mimeType": "image/jpeg",
+        "name": "projects/2696436982312098664/files/17049577906882594986"
+      },
+      "title": "SAYT — Sampler & Remix Performance",
+      "width": "2560"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "2048",
+      "htmlCode": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/6669362751000725275:download",
+        "mimeType": "text/html",
+        "name": "projects/2696436982312098664/files/6669362751000725275"
+      },
+      "name": "projects/2696436982312098664/screens/56621d7d38864597ba73fcee29e9ae29",
+      "screenType": "DESIGN",
+      "screenshot": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/1740352632619339943:download",
+        "mimeType": "image/jpeg",
+        "name": "projects/2696436982312098664/files/1740352632619339943"
+      },
+      "title": "SAYT — Performance Effects Rack",
+      "width": "2560"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "2092",
+      "htmlCode": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/2589023843371695464:download",
+        "mimeType": "text/html",
+        "name": "projects/2696436982312098664/files/2589023843371695464"
+      },
+      "name": "projects/2696436982312098664/screens/65ff384da0c7400eb9c0afdcd763dcd2",
+      "screenType": "DESIGN",
+      "screenshot": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/15038046087327419383:download",
+        "mimeType": "image/jpeg",
+        "name": "projects/2696436982312098664/files/15038046087327419383"
+      },
+      "title": "SAYT Studio — Arrangement DAW Workspace",
+      "width": "2560"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "2048",
+      "htmlCode": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/8388835862318716738:download",
+        "mimeType": "text/html",
+        "name": "projects/2696436982312098664/files/8388835862318716738"
+      },
+      "name": "projects/2696436982312098664/screens/68e8641b059b45fe8daa6d68e6966919",
+      "screenType": "DESIGN",
+      "screenshot": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/17025359089794343112:download",
+        "mimeType": "image/jpeg",
+        "name": "projects/2696436982312098664/files/17025359089794343112"
+      },
+      "title": "SAYT Studio — Professional Mixing Console",
+      "width": "2560"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "2048",
+      "htmlCode": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/16582436727194384218:download",
+        "mimeType": "text/html",
+        "name": "projects/2696436982312098664/files/16582436727194384218"
+      },
+      "name": "projects/2696436982312098664/screens/3be38bdf12684f09bf81b3f24b341e85",
+      "screenType": "DESIGN",
+      "screenshot": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/600047910436979099:download",
+        "mimeType": "image/jpeg",
+        "name": "projects/2696436982312098664/files/600047910436979099"
+      },
+      "title": "SAYT Studio — Piano Roll & MIDI Editor",
+      "width": "2560"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "2048",
+      "htmlCode": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/16149445838590402371:download",
+        "mimeType": "text/html",
+        "name": "projects/2696436982312098664/files/16149445838590402371"
+      },
+      "name": "projects/2696436982312098664/screens/881c34d82e824eb985b4e1be93c81698",
+      "screenType": "DESIGN",
+      "screenshot": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/8414583249748011781:download",
+        "mimeType": "image/jpeg",
+        "name": "projects/2696436982312098664/files/8414583249748011781"
+      },
+      "title": "SAYT Studio — Clip Launcher",
+      "width": "2560"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "6336",
+      "htmlCode": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/82260325055681696:download",
+        "mimeType": "text/html",
+        "name": "projects/2696436982312098664/files/82260325055681696"
+      },
+      "name": "projects/2696436982312098664/screens/fa7152f9822143c89dc564284be87220",
+      "screenType": "DESIGN",
+      "screenshot": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/1755761092300020684:download",
+        "mimeType": "image/jpeg",
+        "name": "projects/2696436982312098664/files/1755761092300020684"
+      },
+      "title": "SAYT Studio — Step Sequencer",
+      "width": "2560"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "0",
+      "htmlCode": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/775394f299064783af58776333b56f58:download",
+        "mimeType": "text/markdown",
+        "name": "projects/2696436982312098664/screens/775394f299064783af58776333b56f58/fileEntries/html"
+      },
+      "name": "projects/2696436982312098664/screens/775394f299064783af58776333b56f58",
+      "screenType": "DOCUMENT",
+      "screenshot": {},
+      "title": "SAYT Interactive Prototype Specification",
+      "width": "0"
+    },
+    {
+      "height": "458",
+      "htmlCode": {},
+      "name": "projects/2696436982312098664/screens/7463512031204004230",
+      "screenType": "IMAGE",
+      "screenshot": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/7463512031204006475:download",
+        "mimeType": "image/png",
+        "name": "projects/2696436982312098664/files/7463512031204006475"
+      },
+      "title": "image.png",
+      "width": "830"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "2116",
+      "htmlCode": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/6741211674045853413:download",
+        "mimeType": "text/html",
+        "name": "projects/2696436982312098664/files/6741211674045853413"
+      },
+      "name": "projects/2696436982312098664/screens/2869aab137e5401f81fcd7cbb819ab39",
+      "screenType": "DESIGN",
+      "screenshot": {
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/7508070116495802406:download",
+        "mimeType": "image/jpeg",
+        "name": "projects/2696436982312098664/files/7508070116495802406"
+      },
+      "title": "SAYT DJ — Live Performance Workspace",
+      "width": "2560"
+    }
+  ]
+}

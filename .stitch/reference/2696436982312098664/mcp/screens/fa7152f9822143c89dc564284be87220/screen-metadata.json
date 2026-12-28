@@ -1,0 +1,18 @@
+{
+  "deviceType": "DESKTOP",
+  "height": "6336",
+  "htmlCode": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/82260325055681696:download",
+    "mimeType": "text/html",
+    "name": "projects/2696436982312098664/files/82260325055681696"
+  },
+  "name": "projects/2696436982312098664/screens/fa7152f9822143c89dc564284be87220",
+  "screenType": "DESIGN",
+  "screenshot": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/1755761092300020684:download",
+    "mimeType": "image/jpeg",
+    "name": "projects/2696436982312098664/files/1755761092300020684"
+  },
+  "title": "SAYT Studio — Step Sequencer",
+  "width": "2560"
+}

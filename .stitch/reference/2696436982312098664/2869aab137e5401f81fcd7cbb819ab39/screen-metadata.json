@@ -1,0 +1,330 @@
+{
+  "success": true,
+  "data": {
+    "screenshot": {
+      "name": "projects/2696436982312098664/files/7508070116495802406",
+      "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/7508070116495802406:download",
+      "mimeType": "image/jpeg"
+    },
+    "htmlCode": {
+      "name": "projects/2696436982312098664/files/6741211674045853413",
+      "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/6741211674045853413:download",
+      "mimeType": "text/html"
+    },
+    "id": "2869aab137e5401f81fcd7cbb819ab39",
+    "generatedBy": "HatterAgent",
+    "width": "2560",
+    "height": "2116",
+    "title": "SAYT DJ — Live Performance Workspace",
+    "prompt": "Update the SAYT DJ — Live Performance Workspace ({{DATA:SCREEN:SCREEN_26}}) to match the layout structure of the VirtualDJ reference ({{DATA:IMAGE:IMAGE_2}}) while strictly preserving SAYT's dark hardware design system (#08090B canvas, #111318 primary, #191D23 secondary, #242830 elevated, #C7F36B Signal Lime for Deck A, #38BDF8 Ice Cyan for Deck B):\n\n1. Dedicated Full-Width Stacked Waveform Component at the Top:\n   - Place a full-width parallel waveform display bar directly below the top navigation header and above the Deck A / Mixer / Deck B row.\n   - Stack Deck A's waveform (Signal Lime #C7F36B) on top and Deck B's waveform (Ice Cyan #38BDF8) directly below it, with a crisp vertical center playhead line, beatgrid ticks, and cue markers.\n\n2. Large Circular Jog Wheels with Rotation Animations:\n   - Add large, prominent circular vinyl/jog wheels to both Deck A (left) and Deck B (right), positioned next to the pitch fader and above the transport/hot-cue controls, just like in {{DATA:IMAGE:IMAGE_2}}.\n   - Style Deck A's jog wheel with a Signal Lime (#C7F36B) outer progress/platter ring and rotating radial needle/marker line.\n   - Style Deck B's jog wheel with an Ice Cyan (#38BDF8) outer progress/platter ring and rotating radial needle/marker line.\n   - Add smooth CSS `@keyframes` rotation animations (`spin` / continuous platter rotation) to the jog wheel discs and needle indicators, with `prefers-reduced-motion` support.\n\n3. Preserve all existing SAYT DJ controls:\n   - Keep the 3-band EQ knobs, Color Filter, Gain, Key Lock, Pitch fader, Hot Cue/Loop/Beatjump/Roll pads, Sync, Cue, Play buttons, central 2-channel Mixer with VU meters and Crossfader, and the bottom Crates & Track Browser table intact.",
+    "name": "projects/2696436982312098664/screens/2869aab137e5401f81fcd7cbb819ab39",
+    "theme": {
+      "colorMode": "DARK",
+      "font": "SPACE_GROTESK",
+      "roundness": "ROUND_FOUR",
+      "customColor": "#c7f36b",
+      "headlineFont": "SPACE_GROTESK",
+      "bodyFont": "INTER",
+      "labelFont": "JETBRAINS_MONO",
+      "namedColors": {
+        "inverse_surface": "#e2e2e9",
+        "on_primary": "#253600",
+        "error": "#ffb4ab",
+        "surface_container_highest": "#33353a",
+        "outline": "#8e937f",
+        "surface_container": "#1e2025",
+        "surface_bright": "#37393f",
+        "secondary": "#7bd0ff",
+        "background": "#111318",
+        "inverse_primary": "#4b6700",
+        "primary_fixed": "#c6f26a",
+        "surface_variant": "#33353a",
+        "inverse_on_surface": "#2e3036",
+        "on_tertiary_fixed": "#40000d",
+        "on_tertiary_container": "#c51640",
+        "on_secondary_fixed": "#001e2c",
+        "surface_tint": "#abd551",
+        "on_background": "#e2e2e9",
+        "on_surface_variant": "#c4c9b3",
+        "on_surface": "#e2e2e9",
+        "on_primary_fixed_variant": "#374e00",
+        "error_container": "#93000a",
+        "tertiary_container": "#ffdadb",
+        "primary_container": "#c6f26a",
+        "on_error_container": "#ffdad6",
+        "secondary_fixed_dim": "#7bd0ff",
+        "on_error": "#690005",
+        "tertiary_fixed": "#ffdadb",
+        "on_primary_container": "#506e00",
+        "on_secondary_fixed_variant": "#004c69",
+        "on_tertiary": "#67001b",
+        "on_primary_fixed": "#141f00",
+        "surface_container_low": "#1a1b21",
+        "surface_dim": "#111318",
+        "tertiary": "#ffffff",
+        "primary_fixed_dim": "#abd551",
+        "on_secondary": "#00354a",
+        "on_tertiary_fixed_variant": "#92002a",
+        "secondary_fixed": "#c4e7ff",
+        "tertiary_fixed_dim": "#ffb2b7",
+        "surface": "#111318",
+        "outline_variant": "#444938",
+        "on_secondary_container": "#00374d",
+        "surface_container_lowest": "#0c0e13",
+        "primary": "#ffffff",
+        "secondary_container": "#00a6e0",
+        "surface_container_high": "#282a2f"
+      },
+      "colorVariant": "FIDELITY",
+      "overridePrimaryColor": "#c7f36b",
+      "overrideSecondaryColor": "#38bdf8",
+      "overrideTertiaryColor": "#f43f5e",
+      "overrideNeutralColor": "#111318",
+      "spacingScale": 2,
+      "typography": {
+        "headline-md": {
+          "fontFamily": "Space Grotesk",
+          "fontSize": "16px",
+          "fontWeight": "600",
+          "lineHeight": "22px"
+        },
+        "headline-lg": {
+          "fontFamily": "Space Grotesk",
+          "fontSize": "22px",
+          "fontWeight": "600",
+          "lineHeight": "28px",
+          "letterSpacing": "-0.01em"
+        },
+        "headline-xl": {
+          "fontFamily": "Space Grotesk",
+          "fontSize": "28px",
+          "fontWeight": "700",
+          "lineHeight": "34px",
+          "letterSpacing": "-0.02em"
+        },
+        "body-md": {
+          "fontFamily": "Inter",
+          "fontSize": "12px",
+          "fontWeight": "400",
+          "lineHeight": "16px"
+        },
+        "body-sm": {
+          "fontFamily": "Inter",
+          "fontSize": "11px",
+          "fontWeight": "400",
+          "lineHeight": "14px"
+        },
+        "label-telemetry-lg": {
+          "fontFamily": "JetBrains Mono",
+          "fontSize": "20px",
+          "fontWeight": "700",
+          "lineHeight": "24px",
+          "letterSpacing": "-0.03em"
+        },
+        "label-hardware": {
+          "fontFamily": "Space Grotesk",
+          "fontSize": "9px",
+          "fontWeight": "700",
+          "lineHeight": "10px",
+          "letterSpacing": "0.08em"
+        },
+        "label-telemetry-sm": {
+          "fontFamily": "JetBrains Mono",
+          "fontSize": "10px",
+          "fontWeight": "500",
+          "lineHeight": "12px",
+          "letterSpacing": "0.02em"
+        },
+        "body-lg": {
+          "fontFamily": "Inter",
+          "fontSize": "14px",
+          "fontWeight": "400",
+          "lineHeight": "20px"
+        },
+        "label-telemetry-md": {
+          "fontFamily": "JetBrains Mono",
+          "fontSize": "13px",
+          "fontWeight": "600",
+          "lineHeight": "16px",
+          "letterSpacing": "-0.01em"
+        }
+      },
+      "spacing": {
+        "space-sm": "0.5rem",
+        "gutter-compact": "0.25rem",
+        "space-xs": "0.25rem",
+        "space-lg": "1rem",
+        "margin": "0.75rem",
+        "space-xl": "1.5rem",
+        "gutter": "0.5rem",
+        "space-md": "0.75rem",
+        "margin-mobile": "0.5rem"
+      },
+      "headlineFontFamily": "Space Grotesk",
+      "bodyFontFamily": "Inter",
+      "labelFontFamily": "JetBrains Mono"
+    },
+    "deviceType": "DESKTOP",
+    "screenType": "DESIGN",
+    "screenMetadata": {
+      "agentType": "PRO_AGENT",
+      "status": "COMPLETE",
+      "displayMode": "HTML"
+    },
+    "designSystem": {
+      "name": "assets/88dbb85fd93e45bba01cb51771cd665e",
+      "designSystem": {
+        "displayName": "SAYT Audio Performance Engine",
+        "styleGuidelines": "## Brand & Style\nThe design system powers an open-source, studio-grade electronic music production, live performance, and DJ interface. It bridges the tangible tactile precision of flagship physical hardware (tactile encoders, multi-state silicone pads, aluminum pitch faders) with high-frame-rate digital ergonomics (smooth 60fps vector multi-band waveforms, telemetry heads-up displays, instantaneous reactive state indicators).\n\n### Aesthetic Directives\n- **Precision Dark-Mode Dominance**: The primary visual state is engineered for low-light club environments and high-intensity performance stages. Low visual fatigue, high luminescent contrast on focal elements, zero extraneous visual noise.\n- **Hardware Skeuomorphism meets Clean Computational Tech**: Tactile toggles, segmented LED peak meters, rotary dials, and razor-sharp structural grooves combined with modern border-radius discipline, crisp hairline dividers, and fluid micro-states.\n- **High Data Density & Instantaneous Visual Parsing**: Essential performance telemetry (BPM to two decimals, camelot/musical key, transient phase alignment, millisecond quantize buffers) must be parsable in peripheral vision under intense lighting shifts.\n\n## Layout & Spacing\nDesigned for extreme density and rapid physical-mouse/trackpad targeting. The baseline grid operates on strict 4px increments.\n\n### Master Layout Structure (Desktop-First: 1440x900 Baseline)\n- **Top Global Transport Bar**: Fixed 48px height. Hosts master audio clock, CPU performance meters, master limiter out, master recording indicators, and audio settings.\n- **Waveform HUD Canvas**: Dynamic 180px–240px vertical split view. Features stacked multi-layer spectral frequencies (Low/Mid/High) with phase alignment grids.\n- **Performance Bay**: 2 or 4 deck configurations arranged symmetrically or stacked horizontally. Deck A anchors to the left, Deck B to the right, mixer console aligned centrally.\n- **Lower Workspace (Crate & Browser / FX Matrix)**: Docked collapsible bottom tier (300px default height) with high-density tabular view, fast search bar, and sample preview scrubber.\n- **Responsive Adaptations**:\n  - Below 1280px width, channel mixer strips collapse rotary EQ columns into horizontal micro-sliders.\n  - Below 1024px, the crate browser auto-minimizes to an overlay drawer to preserve 100% vertical resolution for deck waveforms.\n\n## Elevation & Depth\nElevation in this system is communicated via recessed chassis grooves, inner-bevel shadows, hairline glass separators, and luminous active states rather than floaty ambient drop shadows.\n\n### Depth Hierarchy\n1. **Level 0 (Recessed Slots & Fader Tracks)**:\n   - Background: `#08090B`\n   - Border: Inset 1px `rgba(0, 0, 0, 0.6)`\n   - Inner Shadow: `inset 0 1px 3px rgba(0, 0, 0, 0.7)`\n2. **Level 1 (Surface Canvas & Channel Strips)**:\n   - Background: `#111318`\n   - Border: 1px solid `rgba(255, 255, 255, 0.06)`\n3. **Level 2 (Active Decks, Modules, Hardware Panels)**:\n   - Background: `#191D23`\n   - Border: 1px solid `rgba(255, 255, 255, 0.1)`\n   - Highlight: Top edge hairline `1px solid rgba(255, 255, 255, 0.05)`\n4. **Level 3 (Tactile Caps, Floating Tooltips, Modals, Menus)**:\n   - Background: `#242830` with `backdrop-filter: blur(16px)`\n   - Border: 1px solid `rgba(255, 255, 255, 0.16)`\n   - Shadow: `0 8px 24px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.4)`\n5. **Interactive Glows**: Active Cue, Sync, and Loop buttons radiate a directional 6px to 10px luminescence using their respective accent colors at 30% alpha (e.g., `0 0 12px rgba(199, 243, 107, 0.35)`).\n\n## Components\n\n### 1. Transport & Silicone Performance Pads\n- **Play/Pause Button**: 44x36px minimum tap target. Rest state: `#191D23` with `#F5F6F2` play icon. Active state: `#C7F36B` base with `#08090B` icon and intense `#C7F36B` edge glow.\n- **Cue Button**: Amber `#FB923C` reactive glow on hold; returns to muted outline when idle.\n- **Hot Cue Grid**: 8-pad bank (4x2 or 8x1). Each pad features unassigned state (`#191D23` with `#747C86` index label), assigned state (dim accent tint), and active hit state (100% luminance color flash with 50ms decay).\n\n### 2. Rotary Encoders & Knobs\n- **Construction**: Concentric outer track with central circular dial (`#242830`).\n- **Indicator**: Radial sweep stroke (2.5px width) rendered in `#C7F36B` (EQ Low/Mid/High) or `#38BDF8` (Filter/FX Send).\n- **Center Detent**: Explicit 1px tick mark at 12 o'clock for EQ zero position (`0.0 dB`).\n- **Micro-Value Readout**: Displays inline tooltip or sub-label in `JetBrains Mono` only on hover/scrub.\n\n### 3. Faders (Channel Volume & Crossfader)\n- **Track**: 6px inset groove, filled with dark track chassis `#08090B`.\n- **Thumb/Cap**: High-profile 20x12px pill-chamfer cap (`#242830`) featuring a central white 1px tactile indicator line.\n- **Crossfader Curve Control**: Smooth tension slider with switchable cut/smooth/sharp algorithmic curves.\n\n### 4. Audio Waveform Scrubber & Beatgrid\n- **Overview Strip**: 32px height, full-track cached amplitude profile showing frequency-based coloring (Red = Low/Bass, Green = Mid/Vocals, Blue/Cyan = High/Hi-hats).\n- **Scrolling Waveform**: Dynamic 60fps WebGL/Canvas layer. Solid beat markers at 1-beat intervals, accentuated lines with bar count on beat 1. Playhead anchored at center with high-contrast `#F5F6F2` needle.\n\n### 5. Input Fields & Search Bars\n- **Chassis**: `#111318` background, 1px border `#242830`.\n- **Focus**: Transitions to 1px border `#C7F36B` with zero ambient ring blowout.\n- **Right Action**: Integrated clear button and shortcut chip (e.g., `⌘F` in `JetBrains Mono`).\n\n### 6. Crate / Track Library Tables\n- **Row Density**: Compact 28px height. Alternating rows with subtle `rgba(255, 255, 255, 0.015)` zebra stripes.\n- **Columns**: Title, Artist, BPM (`tnum`), Key (color-coded harmonic Camelot wheel tags), Time, Rating, Bitrate.\n- **Loaded State**: Highlighted row border in `#C7F36B` for Deck A, `#38BDF8` for Deck B.",
+        "theme": {
+          "colorMode": "DARK",
+          "font": "SPACE_GROTESK",
+          "roundness": "ROUND_FOUR",
+          "customColor": "#c7f36b",
+          "headlineFont": "SPACE_GROTESK",
+          "bodyFont": "INTER",
+          "labelFont": "JETBRAINS_MONO",
+          "namedColors": {
+            "surface_container_low": "#1a1b21",
+            "surface_container_high": "#282a2f",
+            "background": "#111318",
+            "on_tertiary": "#67001b",
+            "primary": "#ffffff",
+            "surface_variant": "#33353a",
+            "on_secondary_fixed": "#001e2c",
+            "primary_fixed_dim": "#abd551",
+            "inverse_on_surface": "#2e3036",
+            "surface": "#111318",
+            "on_error_container": "#ffdad6",
+            "on_background": "#e2e2e9",
+            "on_secondary_container": "#00374d",
+            "tertiary_fixed": "#ffdadb",
+            "tertiary_container": "#ffdadb",
+            "on_primary": "#253600",
+            "on_secondary": "#00354a",
+            "on_tertiary_fixed": "#40000d",
+            "inverse_surface": "#e2e2e9",
+            "tertiary_fixed_dim": "#ffb2b7",
+            "secondary": "#7bd0ff",
+            "error": "#ffb4ab",
+            "primary_container": "#c6f26a",
+            "on_surface_variant": "#c4c9b3",
+            "on_tertiary_fixed_variant": "#92002a",
+            "surface_container_highest": "#33353a",
+            "on_tertiary_container": "#c51640",
+            "surface_tint": "#abd551",
+            "surface_bright": "#37393f",
+            "error_container": "#93000a",
+            "tertiary": "#ffffff",
+            "on_primary_fixed": "#141f00",
+            "on_secondary_fixed_variant": "#004c69",
+            "inverse_primary": "#4b6700",
+            "on_surface": "#e2e2e9",
+            "surface_container_lowest": "#0c0e13",
+            "outline": "#8e937f",
+            "on_primary_fixed_variant": "#374e00",
+            "outline_variant": "#444938",
+            "secondary_fixed_dim": "#7bd0ff",
+            "on_primary_container": "#506e00",
+            "surface_dim": "#111318",
+            "on_error": "#690005",
+            "primary_fixed": "#c6f26a",
+            "secondary_container": "#00a6e0",
+            "surface_container": "#1e2025",
+            "secondary_fixed": "#c4e7ff"
+          },
+          "colorVariant": "FIDELITY",
+          "overridePrimaryColor": "#c7f36b",
+          "overrideSecondaryColor": "#38bdf8",
+          "overrideTertiaryColor": "#f43f5e",
+          "overrideNeutralColor": "#111318",
+          "spacingScale": 2,
+          "typography": {
+            "label-telemetry-lg": {
+              "fontFamily": "JetBrains Mono",
+              "fontSize": "20px",
+              "fontWeight": "700",
+              "lineHeight": "24px",
+              "letterSpacing": "-0.03em"
+            },
+            "body-lg": {
+              "fontFamily": "Inter",
+              "fontSize": "14px",
+              "fontWeight": "400",
+              "lineHeight": "20px"
+            },
+            "body-md": {
+              "fontFamily": "Inter",
+              "fontSize": "12px",
+              "fontWeight": "400",
+              "lineHeight": "16px"
+            },
+            "label-telemetry-sm": {
+              "fontFamily": "JetBrains Mono",
+              "fontSize": "10px",
+              "fontWeight": "500",
+              "lineHeight": "12px",
+              "letterSpacing": "0.02em"
+            },
+            "headline-xl": {
+              "fontFamily": "Space Grotesk",
+              "fontSize": "28px",
+              "fontWeight": "700",
+              "lineHeight": "34px",
+              "letterSpacing": "-0.02em"
+            },
+            "label-telemetry-md": {
+              "fontFamily": "JetBrains Mono",
+              "fontSize": "13px",
+              "fontWeight": "600",
+              "lineHeight": "16px",
+              "letterSpacing": "-0.01em"
+            },
+            "label-hardware": {
+              "fontFamily": "Space Grotesk",
+              "fontSize": "9px",
+              "fontWeight": "700",
+              "lineHeight": "10px",
+              "letterSpacing": "0.08em"
+            },
+            "body-sm": {
+              "fontFamily": "Inter",
+              "fontSize": "11px",
+              "fontWeight": "400",
+              "lineHeight": "14px"
+            },
+            "headline-lg": {
+              "fontFamily": "Space Grotesk",
+              "fontSize": "22px",
+              "fontWeight": "600",
+              "lineHeight": "28px",
+              "letterSpacing": "-0.01em"
+            },
+            "headline-md": {
+              "fontFamily": "Space Grotesk",
+              "fontSize": "16px",
+              "fontWeight": "600",
+              "lineHeight": "22px"
+            }
+          },
+          "spacing": {
+            "space-lg": "1rem",
+            "space-sm": "0.5rem",
+            "space-xl": "1.5rem",
+            "gutter": "0.5rem",
+            "margin-mobile": "0.5rem",
+            "gutter-compact": "0.25rem",
+            "margin": "0.75rem",
+            "space-xs": "0.25rem",
+            "space-md": "0.75rem"
+          },
+          "headlineFontFamily": "Space Grotesk",
+          "bodyFontFamily": "Inter",
+          "labelFontFamily": "JetBrains Mono"
+        }
+      },
+      "version": "1"
+    }
+  }
+}
+

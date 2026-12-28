@@ -1,0 +1,14 @@
+{
+  "deviceType": "DESKTOP",
+  "height": "0",
+  "htmlCode": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/775394f299064783af58776333b56f58:download",
+    "mimeType": "text/markdown",
+    "name": "projects/2696436982312098664/screens/775394f299064783af58776333b56f58/fileEntries/html"
+  },
+  "name": "projects/2696436982312098664/screens/775394f299064783af58776333b56f58",
+  "screenType": "DOCUMENT",
+  "screenshot": {},
+  "title": "SAYT Interactive Prototype Specification",
+  "width": "0"
+}

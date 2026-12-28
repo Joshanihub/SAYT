@@ -1,0 +1,18 @@
+{
+  "deviceType": "DESKTOP",
+  "height": "2048",
+  "htmlCode": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/6866190823716267744:download",
+    "mimeType": "text/html",
+    "name": "projects/2696436982312098664/files/6866190823716267744"
+  },
+  "name": "projects/2696436982312098664/screens/938775682cc341f4891e479b0a523735",
+  "screenType": "DESIGN",
+  "screenshot": {
+    "downloadUrl": "https://stitch.googleapis.com/v1/projects/2696436982312098664/files/screenshot_0006611e067b0f770356cb517c14c08b:download",
+    "mimeType": "image/png",
+    "name": "projects/2696436982312098664/screens/938775682cc341f4891e479b0a523735/fileEntries/screenshot"
+  },
+  "title": "SAYT DJ — Live Performance Workspace",
+  "width": "2560"
+}
