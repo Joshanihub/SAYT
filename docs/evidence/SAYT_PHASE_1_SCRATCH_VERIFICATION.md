@@ -7,11 +7,11 @@
 
 ## Scope and result
 
-The working branch remains `redesign/stitch-faithful` at
-`3d6007d46c5dc2c760b25104c8d8a989d002a465`. The working tree includes earlier
-uncommitted redesign and cue/loop work. No branch switch, commit, merge or push
-was performed. Phase 2 implementation later proceeded; its native workflow
-verification and founder approval remain open.
+Phase 1 source and evidence were preserved on `redesign/stitch-faithful` in
+the local-only checkpoint `1ffc3fc70e7195deb97af63ec50e93b0988f2732` before
+Screen 05 work began. This review records Phase 1 status at that preserved
+source boundary. The checkpoint was not pushed or merged. Phase 2 native
+workflow verification and founder approval remain open.
 
 The engine and automated checks cover the new local scratch path. Native
 loaded-track visual acceptance remains incomplete. No physical listening,

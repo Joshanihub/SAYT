@@ -7,6 +7,7 @@ import "./library.css";
 import "./styles.css";
 import "./stitchPhaseOne.css";
 import "./stitchPhaseTwo.css";
+import "./stitchPhaseThree.css";
 
 const rootElement = document.getElementById("root");
 

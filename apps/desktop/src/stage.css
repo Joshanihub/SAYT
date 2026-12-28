@@ -48,11 +48,11 @@
   gap: 0.8rem;
   align-content: start;
   min-width: 0;
-  border-top: 4px solid #71b9ff;
+  border-top: 4px solid var(--lime);
 }
 
 .stage-deck-b {
-  border-top-color: #ffae75;
+  border-top-color: var(--cyan);
 }
 .stage-deck h3 {
   overflow-wrap: anywhere;
@@ -70,10 +70,10 @@
 .stage-progress span {
   display: block;
   height: 100%;
-  background: #71b9ff;
+  background: var(--lime);
 }
 .stage-deck-b .stage-progress span {
-  background: #ffae75;
+  background: var(--cyan);
 }
 .stage-loop {
   color: var(--lime) !important;

@@ -31,6 +31,10 @@ function formatGain(value: number) {
   return `${Math.round(value * 100)}%`;
 }
 
+function normalizedPeak(value: number) {
+  return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+}
+
 function formatDb(value: number) {
   return `${value > 0 ? "+" : ""}${value.toFixed(1)} dB`;
 }
@@ -143,18 +147,13 @@ export function StudioWorkspace({
   onCommand: CommandDispatcher;
   arrangement?: StudioArrangementState;
 }) {
-  const meterPercent = Math.round(
-    Math.max(0, Math.min(1, mixer.master_meter)) * 100,
-  );
+  const meterPercent = Math.round(normalizedPeak(mixer.master_meter) * 100);
 
   return (
-    <section
-      className="studio-workspace"
-      aria-label="Studio professional mixing workspace"
-    >
+    <section className="studio-workspace" aria-label="Studio mixing workspace">
       <header className="studio-workspace-header">
         <div>
-          <p className="eyebrow">PROFESSIONAL WORKSPACES</p>
+          <p className="eyebrow">BASE MIXING WORKSPACE</p>
           <h2>Studio Mixer</h2>
           <p className="studio-workspace-description">
             A Stitch-aligned control-room foundation connected to SAYT&apos;s
@@ -162,7 +161,7 @@ export function StudioWorkspace({
           </p>
         </div>
         <div className="studio-workspace-badges">
-          <span className="m1-pill">M1 BRIDGE</span>
+          <span className="m1-pill">M1 AUDIO</span>
           <span className="studio-badge-muted">2-DECK MASTER BUS</span>
         </div>
       </header>
@@ -196,7 +195,7 @@ export function StudioWorkspace({
         <div className="studio-path-node studio-path-node-master">
           <span>BUS</span>
           <strong>Master</strong>
-          <small>Actual engine output</small>
+          <small>Shared engine master signal</small>
         </div>
         <span className="studio-path-arrow" aria-hidden="true">
           ←
@@ -241,7 +240,7 @@ export function StudioWorkspace({
               <span style={{ width: `${meterPercent}%` }} />
             </div>
             <strong>{meterPercent}%</strong>
-            <small>Real engine peak</small>
+            <small>Engine signal peak</small>
           </div>
           <label className="studio-range-control">
             <span>Master level</span>

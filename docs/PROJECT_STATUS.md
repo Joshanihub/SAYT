@@ -3,25 +3,26 @@
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-28<br>
-**Version:** 0.5.3
+**Version:** 0.5.4
 
-## Stitch redesign — Phase 1 approved; Phase 2 awaiting founder review
+## Stitch redesign — Phase 4 base implementation complete; native verification deferred
 
 The founder approved Phase 1. Its DJ workspace includes per-deck
 jog/waveform switching and adjustable wheel sizes, with the implementation and
 verification evidence recorded in the Phase 1 review documents. Library,
 Preparation, and Bridge source changes and automated checks are recorded in
 the [Phase 2 review](evidence/SAYT_PHASE_2_REVIEW.md). Native Phase 2 workflow
-verification remains incomplete; Phase 2 is not approved and Phase 3 has not
-started. Other represented work remains listed in the
+verification remains incomplete and Phase 2 owner acceptance is not recorded.
+Phase 3 Settings/Appearance and the Phase 4 Home/Stage/Studio base slice have
+automated evidence, but their native visual and workflow verification remains
+deferred. Other represented work remains listed in the
 [implementation matrix](STITCH_IMPLEMENTATION_MATRIX.md).
 
-The founder authorized implementation to continue while native verification is
-deferred. The next Stitch screen in the matrix is Screen 05, Audio & Device
-Settings. Work on this screen must use real supported output-device behavior
-and explicit unavailable states. This authorization does not approve Phase 2
-or satisfy the broader M1 physical-audio gate required before M2 reliability
-acceptance in the master roadmap.
+The founder authorized implementation to continue without pausing for native
+inspection. This does not record owner acceptance for Phases 2/3, and it does
+not satisfy the broader M1 physical-audio gate required before M2 reliability
+work in the master roadmap. Phase 4 is limited to current base-release
+capabilities; advanced Studio and Stage work stays behind its roadmap gates.
 
 The controlling execution mandate is [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md`](SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md) (SHA-256 `9ecc53cb9009bb2cba656c7ead95e57635f7b88b01ff3c971d7fa5dc314d1f8b`). Product scope, architecture and design intent remain grounded in the aligned [Master Implementation Guide](SAYT_CODEX_MASTER_IMPLEMENTATION_GUIDE.md) v2.1.4 and [Mochy-Inspired UI/UX Design Direction](SAYT_MOCHY_INSPIRED_UI_UX_DESIGN_DIRECTION.md) v1.0.3.
 
@@ -303,4 +304,45 @@ exact screenshot descriptions, the Bridge source limits, and the complete
 working-tree inventory are recorded in the Phase 2 review. No cache or user
 file was deleted. The last measured free space on the shared C:/TEMP volume
 after the native build was about 0.51 GiB. Phase 2 awaits founder inspection
-and approval; Phase 3 has not started.
+and approval.
+
+### Phase 3 — Settings and Appearance
+
+Screen 05 Audio & Device Settings and Screen 06 Appearance & Customisation are
+implemented against existing app capabilities. Audio Settings now has its own
+output selector, refresh/retry actions, honest no-selection and error states,
+and the engine's master signal peak. The peak is not hardware output telemetry.
+Existing persisted themes, accents and reduced-motion controls remain live.
+Prototype-only sample-rate/buffer controls, input/DVS, headphone routing, test
+tone and hardware latency are marked unavailable.
+
+Automated status at the Phase 3 checkpoint: 203 frontend tests passed across
+28 files; lint, typecheck, and production build passed. Full format check
+reported the six known baseline files, including `App.tsx`. Native settings
+interaction and visual comparison remain deferred. No Phase 3 owner acceptance
+was recorded; the founder has since authorized continued implementation without
+waiting for native inspection. Phase 2 remains unapproved. The Phase 3 source
+and verification record is
+[`SAYT_PHASE_3_REVIEW.md`](evidence/SAYT_PHASE_3_REVIEW.md).
+
+### Phase 4 — Home, Stage, and Studio base slice
+
+The Stitch sequence's Phase 4 is implemented only over the current base
+surfaces. Home continues to use the local catalog, deck session, queue, and
+existing workspace navigation. Stage continues to use the two existing deck
+transports, shared mixer, and local queue; it now displays the human-readable
+output label and clamps invalid meter/time state. Deck colors follow the
+lime/cyan workspace identity. Studio retains its current two-deck mixer and
+local arrangement/WAV export; its meter is finite-safe and its copy no longer
+implies professional routing is active. No audio-engine commands or advanced
+Studio/Stage capabilities were added.
+
+Automated status at the Phase 4 implementation checkpoint: 212 frontend tests
+passed across 31 files; lint, typecheck, and production build passed. Full
+Prettier check still reports the six known baseline files. `cargo fmt --all
+--check` passed; no Rust files changed, so Cargo check, Clippy, and workspace
+tests were not rerun. Native navigation, layout comparison, package
+verification, and physical output remain deferred. M1 remains the active
+release milestone and its physical evidence/owner acceptance are still open.
+The exact-current-state verification record is
+[`SAYT_PHASE_4_REVIEW.md`](evidence/SAYT_PHASE_4_REVIEW.md).

@@ -1,10 +1,10 @@
 # SAYT Phase 2 founder review
 
-**Status:** Source implementation and selected automated checks are recorded; native workflow verification is incomplete. Phase 2 awaits founder inspection and approval.
+**Status:** Source implementation and selected automated checks are recorded; native workflow verification is incomplete and no explicit Phase 2 owner acceptance is recorded. The founder has authorized continued implementation without waiting for native inspection.
 **Phase 1:** Founder-approved, per the current authorization.
 **Owner:** SAYT project owner
 **Branch:** redesign/stitch-faithful
-**Checkpoint:** HEAD is `3d6007d46c5dc2c760b25104c8d8a989d002a465`. The working tree has 39 modified tracked files and 52 untracked files; Git's collapsed short-status view represents the Rust test directory as one row. The index is empty. No commit, push, merge, branch switch, or Screen 05 work was performed.
+**Checkpoint:** Phase 1 and Phase 2 were preserved in the local-only checkpoint `1ffc3fc70e7195deb97af63ec50e93b0988f2732` on `redesign/stitch-faithful`. The checkpoint contained 91 exact paths and had a clean worktree after creation; it was not pushed or merged. Screen 05 and Appearance implementation began afterward in the working tree. No branch switch, reset, clean, or worktree was used.
 
 ## Phase 2 scope and implemented behavior
 
@@ -120,13 +120,16 @@ Phase 1 or shared inherited files still present in the working tree:
 
 Design and status documents, runbook, and evidence:
 
-- docs/PROJECT_STATUS.md; docs/REDESIGN_INTEGRATION_CONTRACT.md; docs/REQUIREMENTS.md; docs/STITCH_DESIGN_INVENTORY.md; docs/STITCH_IMPLEMENTATION_MATRIX.md; docs/evidence/SAYT_PHASE_1_NATIVE_REVIEW.md; docs/evidence/SAYT_PHASE_1_SCRATCH_VERIFICATION.md; docs/evidence/SAYT_PHASE_2_REVIEW.md; docs/evidence/STITCH_PHASE_1.md; docs/runbook/bridge-imports.md; docs/runbook/dj-performance.md
+- docs/PROJECT_STATUS.md; docs/REDESIGN_INTEGRATION_CONTRACT.md; docs/REQUIREMENTS.md; docs/STITCH_DESIGN_INVENTORY.md; docs/STITCH_IMPLEMENTATION_MATRIX.md; docs/evidence/SAYT_PHASE_1_NATIVE_REVIEW.md; docs/evidence/SAYT_PHASE_1_SCRATCH_VERIFICATION.md; docs/evidence/SAYT_PHASE_2_REVIEW.md; docs/evidence/SAYT_PHASE_3_REVIEW.md; docs/evidence/STITCH_PHASE_1.md; docs/runbook/bridge-imports.md; docs/runbook/dj-performance.md
 - Phase 1 screenshot files remain separate from the Phase 2 captures: phase1-1440-jog-a-medium-b-large.jpg, phase1-1440-jog-a-medium-b-small.jpg, phase1-1440-jog-a-small-b-large.jpg, phase1-1440-jog-both-hot-cue.jpg, phase1-1440-jog-both-medium.jpg, phase1-1440-jog-loop.jpg, phase1-1440-jog-roll-jump.jpg, phase1-1440-loaded-jog-large.jpg, phase1-1440-loaded-waveforms.jpg, stitch-phase-1-dj.jpg, stitch-phase1-jog-a-medium-b-small.jpg, stitch-phase1-jog-a-small-b-large.jpg, stitch-phase1-jog-a-small-b-medium.jpg, stitch-phase1-jog-both-medium.jpg, stitch-phase1-loaded-jog-large.jpg, stitch-phase1-loaded-waveforms.jpg, stitch-phase1-native-1280-mixed.jpg, and stitch-phase1-wide-performance.jpg. These are not Phase 2 native workflow evidence.
 - Phase 2 native capture files are phase2-native-1440x900-startup.png, phase2-native-dj-1440x900.png, and phase2-native-dj-maximized.png.
 
 ## Review gate
 
-Phase 2 awaits founder inspection and explicit approval. Phase 3 has not started.
+Phase 2 awaits founder inspection and explicit approval. Phase 3 Settings and
+Appearance implementation is now complete and awaits its own founder
+inspection; see [the Phase 3 review](SAYT_PHASE_3_REVIEW.md). Phase 2 was not
+marked approved by the decision to continue implementation.
 
 ## Deferred Native Verification — Computer Use Unavailable
 
@@ -157,3 +160,12 @@ The computer-use helper failed before it could run with Windows error 3 while wr
 - **Later steps:** Relaunch from the repository root and use actual mouse/keyboard input for route navigation and file selection. Record the terminal output and exact step before any session exit. For physical verification, follow `docs/audio-validation/PHYSICAL_DEVICE_TEST_GUIDE.md` with the owner's chosen hardware and authorized test tracks. Do not infer a physical pass from this app launch or from tests.
 
 Until these steps are recorded, their status is **Deferred verification**. Phase 2 remains unapproved; deferral authorizes subsequent implementation only.
+
+### Settings and appearance
+
+- **Implemented:** The Audio & Device Settings workspace uses the existing stable-ID output enumeration/selection path, refresh/retry actions, engine status, and the engine's master-signal peak. The Settings selector now distinguishes no selected stream from the system default. Appearance retains persisted Carbon/Midnight/Graphite themes, Lime/Ice/Amber accents, and reduced-motion preference. Unsupported device tuning and routing remain unavailable.
+- **Automated-tested:** Frontend coverage exercises output selection, the no-selection state, master meter display, appearance options, and appearance state updates. Full frontend tests, lint, typecheck, and production build results are recorded in the Phase 3 review.
+- **Still to verify natively:** Open Settings, enumerate and select an available output, refresh the list, inspect output error/retry states and the live engine-side meter. Check the appearance choices, reduced-motion setting, immediate preview, and persistence after restarting the app. Do not infer hardware output or measured latency from the meter.
+- **Later steps:** When native interaction is available, capture Audio & Device Settings and Appearance at the supported desktop sizes. Select an enumerated output only with the founder's authorization for that device session. Change each appearance option, restart the application, and confirm the saved choices. Do not substitute the Stitch prototype's simulated sample rates, DVS, multichannel matrix, test tone, or hardware telemetry.
+
+These checks remain **Deferred verification** and do not change Phase 2 acceptance status.

@@ -314,7 +314,9 @@ describe("M1 desktop workspace", () => {
     );
     expect(markup).toContain("Professional routing is not enabled yet.");
     expect(markup).toContain("per-channel meters, automation");
-    expect(markup).toContain("M1 BRIDGE");
+    expect(markup).toContain("M1 AUDIO");
+    expect(markup).toContain("BASE MIXING WORKSPACE");
+    expect(markup).toContain("Shared engine master signal");
   });
 
   it("maps the Studio master controls to the existing real mixer commands", () => {
@@ -337,6 +339,18 @@ describe("M1 desktop workspace", () => {
       id: "mixer.setCrossfader",
       payload: { value: 0.25 },
     });
+  });
+
+  it("shows a finite Studio meter when engine peak telemetry is invalid", () => {
+    const tree = StudioWorkspace({
+      mixer: { ...emptyMixer, master_meter: Number.NaN },
+      onCommand: vi.fn(),
+    });
+    const markup = renderToStaticMarkup(tree);
+
+    expect(markup).toContain("Engine signal peak");
+    expect(markup).toContain("0%</strong>");
+    expect(markup).not.toContain("NaN");
   });
 
   it("opens a real-data browse view and keeps the manager available", () => {
@@ -656,6 +670,8 @@ describe("M1 desktop workspace", () => {
           deviceListStatus="loaded"
           selectedDevice="default"
           outputError={false}
+          masterMeter={0}
+          onSelectDevice={() => undefined}
           onRefresh={() => undefined}
           onRetry={() => undefined}
         />
@@ -944,6 +960,8 @@ describe("M1 desktop workspace", () => {
         deviceListStatus="loaded"
         selectedDevice="system-out-1"
         outputError={false}
+        masterMeter={0.5}
+        onSelectDevice={() => undefined}
         onRefresh={() => undefined}
         onRetry={() => undefined}
       />,
@@ -951,11 +969,65 @@ describe("M1 desktop workspace", () => {
 
     expect(markup).toContain("System Output");
     expect(markup).toContain("One shared master output");
+    expect(markup).toContain('aria-label="Engine master signal peak"');
+    expect(markup).toContain("-6.0 dBFS");
     expect(markup).toContain(
       "Sample rate, buffer size, cue routing, and latency controls are not available",
     );
+    expect(markup).toContain(
+      "Output test tone and hardware latency diagnostics",
+    );
     expect(markup).not.toContain("Test Audio Output");
     expect(markup).not.toContain("Headphone Cue");
+  });
+
+  it("selects an enumerated output from Audio Settings and leaves no output unselected", () => {
+    const onSelectDevice = vi.fn();
+    const tree = AudioSettings({
+      devices: [
+        { id: "system-out-1", name: "System Output" },
+        { id: "usb-out-2", name: "USB Interface" },
+      ],
+      deviceListStatus: "loaded",
+      selectedDevice: null,
+      outputError: false,
+      masterMeter: 0,
+      onSelectDevice,
+      onRefresh: () => undefined,
+      onRetry: () => undefined,
+    });
+    const controls = findElements(tree);
+    const markup = renderToStaticMarkup(tree);
+
+    expect(markup).toContain(
+      '<option value="" disabled="" selected="">No output selected</option>',
+    );
+    expect(markup).toContain("No output selected");
+    expect(markup).toContain("System default");
+    findByLabel(controls, "Audio output device").props.onChange?.({
+      target: { value: "usb-out-2" },
+    });
+    expect(onSelectDevice).toHaveBeenCalledWith("usb-out-2");
+  });
+
+  it("bounds invalid and over-range master peak values", () => {
+    const renderPeak = (masterMeter: number) =>
+      renderToStaticMarkup(
+        <AudioSettings
+          devices={[]}
+          deviceListStatus="loaded"
+          selectedDevice="default"
+          outputError={false}
+          masterMeter={masterMeter}
+          onSelectDevice={() => undefined}
+          onRefresh={() => undefined}
+          onRetry={() => undefined}
+        />,
+      );
+
+    expect(renderPeak(Number.NaN)).toContain("−∞ dBFS");
+    expect(renderPeak(1.5)).toContain("0.0 dBFS");
+    expect(renderPeak(1.5)).toContain('value="1"');
   });
 
   it("marks a selected output not listed after a successful refresh", () => {
@@ -965,6 +1037,8 @@ describe("M1 desktop workspace", () => {
         deviceListStatus="loaded"
         selectedDevice="removed-system-out"
         outputError={false}
+        masterMeter={0}
+        onSelectDevice={() => undefined}
         onRefresh={() => undefined}
         onRetry={() => undefined}
       />,
@@ -1375,6 +1449,24 @@ describe("M1 desktop workspace", () => {
     expect(onSelectDevice).toHaveBeenCalledWith("usb-out-2");
   });
 
+  it("does not display a system default as selected before an output opens", () => {
+    const tree = AppShell({
+      page: "settings",
+      onNavigate: () => undefined,
+      devices: [{ id: "system-out-1", name: "System Output" }],
+      selectedDevice: null,
+      onSelectDevice: () => undefined,
+      engineConnected: true,
+      onShortcuts: () => undefined,
+      shortcutHelpHint: "F1",
+      children: null,
+    });
+
+    expect(renderToStaticMarkup(tree)).toContain(
+      '<option value="" disabled="" selected="">No output selected</option>',
+    );
+  });
+
   it("renders the searchable, editable shortcut reference with platform mappings", () => {
     const markup = renderToStaticMarkup(
       <ShortcutOverlay
@@ -1419,6 +1511,8 @@ describe("M1 desktop workspace", () => {
       deviceListStatus: "loaded",
       selectedDevice: "removed-device",
       outputError: true,
+      masterMeter: 0,
+      onSelectDevice: () => undefined,
       onRefresh,
       onRetry,
     });
@@ -1481,6 +1575,8 @@ describe("M1 desktop workspace", () => {
       deviceListStatus: "loading",
       selectedDevice: null,
       outputError: false,
+      masterMeter: 0,
+      onSelectDevice: () => undefined,
       onRefresh,
       onRetry,
     });
@@ -1499,6 +1595,8 @@ describe("M1 desktop workspace", () => {
       deviceListStatus: "loaded",
       selectedDevice: null,
       outputError: false,
+      masterMeter: 0,
+      onSelectDevice: () => undefined,
       onRefresh,
       onRetry,
     });
@@ -1513,6 +1611,8 @@ describe("M1 desktop workspace", () => {
       deviceListStatus: "loaded",
       selectedDevice: "default",
       outputError: false,
+      masterMeter: 0,
+      onSelectDevice: () => undefined,
       onRefresh,
       onRetry,
     });
@@ -1526,6 +1626,8 @@ describe("M1 desktop workspace", () => {
       deviceListStatus: "error",
       selectedDevice: null,
       outputError: false,
+      masterMeter: 0,
+      onSelectDevice: () => undefined,
       onRefresh,
       onRetry,
     });

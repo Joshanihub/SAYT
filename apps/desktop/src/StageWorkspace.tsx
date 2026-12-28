@@ -21,8 +21,21 @@ type StageMixer = {
   output_error: boolean;
 };
 
+const STAGE_UNIT_MAX = 1;
+const STAGE_UNIT_MIN = 0;
+
+function unitValue(value: number) {
+  return Number.isFinite(value)
+    ? Math.max(STAGE_UNIT_MIN, Math.min(STAGE_UNIT_MAX, value))
+    : STAGE_UNIT_MIN;
+}
+
+function nonnegativeSeconds(value: number) {
+  return Number.isFinite(value) ? Math.max(0, value) : 0;
+}
+
 function timeLabel(seconds: number) {
-  const whole = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+  const whole = Math.floor(nonnegativeSeconds(seconds));
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
@@ -31,6 +44,7 @@ export function StageWorkspace({
   connected,
   loading,
   queue,
+  outputLabel,
   onCommand,
   onLoadTrack,
 }: {
@@ -38,6 +52,7 @@ export function StageWorkspace({
   connected: boolean;
   loading: number | null;
   queue: PlayerQueueState;
+  outputLabel: string;
   onCommand: CommandDispatcher;
   onLoadTrack: (id: string, deck: DeckId, title: string) => Promise<boolean>;
 }) {
@@ -45,7 +60,9 @@ export function StageWorkspace({
     [0, mixer.deck_a],
     [1, mixer.deck_b],
   ];
-  const meter = Math.max(0, Math.min(1, mixer.master_meter));
+  const meter = unitValue(mixer.master_meter);
+  const masterVolume = unitValue(mixer.master_volume);
+  const crossfader = unitValue(mixer.crossfader);
   return (
     <section className="stage-workspace" aria-label="Live performance controls">
       <header className="stage-header">
@@ -57,7 +74,7 @@ export function StageWorkspace({
               ? "Audio engine unavailable"
               : mixer.output_error
                 ? "Audio output needs attention"
-                : `Output ${mixer.selected_device ?? "not selected"}`}
+                : `Output ${outputLabel}`}
           </p>
         </div>
         <button
@@ -72,14 +89,12 @@ export function StageWorkspace({
       <div className="stage-decks">
         {decks.map(([id, deck]) => {
           const label = id === 0 ? "A" : "B";
-          const remaining = Math.max(
-            0,
-            deck.duration_seconds - deck.position_seconds,
-          );
-          const progress =
-            deck.duration_seconds > 0
-              ? Math.min(1, deck.position_seconds / deck.duration_seconds)
-              : 0;
+          const duration = nonnegativeSeconds(deck.duration_seconds);
+          const rawPosition = nonnegativeSeconds(deck.position_seconds);
+          const position =
+            duration > 0 ? Math.min(rawPosition, duration) : rawPosition;
+          const remaining = duration > 0 ? Math.max(0, duration - position) : 0;
+          const progress = duration > 0 ? unitValue(position / duration) : 0;
           return (
             <article
               key={id}
@@ -107,7 +122,7 @@ export function StageWorkspace({
                 <span style={{ width: `${progress * 100}%` }} />
               </div>
               <div className="stage-time">
-                <span>{timeLabel(deck.position_seconds)} elapsed</span>
+                <span>{timeLabel(position)} elapsed</span>
                 <span>{timeLabel(remaining)} remaining</span>
               </div>
               {deck.loop_active && <p className="stage-loop">Loop active</p>}
@@ -137,13 +152,13 @@ export function StageWorkspace({
       </div>
       <section className="stage-output" aria-label="Stage mixer">
         <label>
-          Master level <output>{Math.round(mixer.master_volume * 100)}%</output>
+          Master level <output>{Math.round(masterVolume * 100)}%</output>
           <input
             type="range"
             min={0}
             max={1}
             step={0.01}
-            value={mixer.master_volume}
+            value={masterVolume}
             disabled={!connected}
             onChange={(event) =>
               onCommand({
@@ -158,13 +173,13 @@ export function StageWorkspace({
           <meter min={0} max={1} value={meter} aria-label="Master peak" />
         </div>
         <label>
-          Crossfader <output>{Math.round(mixer.crossfader * 100)}%</output>
+          Crossfader <output>{Math.round(crossfader * 100)}%</output>
           <input
             type="range"
             min={0}
             max={1}
             step={0.01}
-            value={mixer.crossfader}
+            value={crossfader}
             disabled={!connected}
             onChange={(event) =>
               onCommand({

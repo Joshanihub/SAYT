@@ -143,6 +143,7 @@ type DeviceListStatus = "loading" | "loaded" | "error";
 type Page = WorkspaceId;
 
 const SNAPSHOT_INTERVAL_MS = 100;
+const MASTER_METER_SILENCE_THRESHOLD = 0.000001;
 
 const emptyDeck = (): DeckSnapshot => ({
   loaded: false,
@@ -1878,6 +1879,8 @@ export function AudioSettings({
   deviceListStatus,
   selectedDevice,
   outputError,
+  masterMeter,
+  onSelectDevice,
   onRefresh,
   onRetry,
 }: {
@@ -1885,6 +1888,8 @@ export function AudioSettings({
   deviceListStatus: DeviceListStatus;
   selectedDevice: string | null;
   outputError: boolean;
+  masterMeter: number;
+  onSelectDevice: (deviceId: string) => void;
   onRefresh: () => void;
   onRetry: () => void;
 }) {
@@ -1903,6 +1908,13 @@ export function AudioSettings({
     devices.length === 0 &&
     (!selectedDevice || outputError);
   const deviceListFailed = deviceListStatus === "error";
+  const masterPeak = Number.isFinite(masterMeter)
+    ? Math.max(0, Math.min(1, masterMeter))
+    : 0;
+  const masterPeakDb =
+    masterPeak <= MASTER_METER_SILENCE_THRESHOLD
+      ? "−∞ dBFS"
+      : `${(20 * Math.log10(masterPeak)).toFixed(1)} dBFS`;
   const outputMessage = noOutputDevices
     ? outputError
       ? "No output devices are listed, and audio output is in an error state. Connect or enable an output, then refresh the device list."
@@ -1975,7 +1987,34 @@ export function AudioSettings({
             {statusLabel}
           </span>
         </div>
-        <p className="selected-device-name">{selectedOutputName}</p>
+        <label className="settings-device-picker">
+          <span>Output device</span>
+          <select
+            aria-label="Audio output device"
+            value={selectedDevice ?? ""}
+            onChange={(event) => onSelectDevice(event.target.value)}
+          >
+            <option value="" disabled>
+              No output selected
+            </option>
+            <option value="default">System default</option>
+            {selectedDevice &&
+              selectedDevice !== "default" &&
+              !devices.some((device) => device.id === selectedDevice) && (
+                <option value={selectedDevice}>
+                  Current selection (not listed)
+                </option>
+              )}
+            {devices.map((device) => (
+              <option key={device.id} value={device.id}>
+                {device.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="selected-device-name">
+          Current output: {selectedOutputName}
+        </p>
         {outputMessage && (
           <p className="settings-error" role="alert">
             {outputMessage}
@@ -2003,19 +2042,39 @@ export function AudioSettings({
               : "Retry selected output"}
           </button>
         </div>
-        <p className="settings-help">
-          Device names come from the operating system. Output recovery and
-          sample-rate negotiation still need physical-device verification.
-        </p>
+        <div className="settings-output-meter">
+          <div>
+            <span>Engine master peak</span>
+            <strong>{masterPeakDb}</strong>
+          </div>
+          <meter
+            aria-label="Engine master signal peak"
+            min={0}
+            max={1}
+            value={masterPeak}
+          />
+          <p className="settings-help">
+            Meter reads the application signal before device output. It does
+            not measure hardware level, latency, or dropouts.
+          </p>
+        </div>
       </div>
       <div className="settings-card capabilities-card">
-        <p className="eyebrow">AVAILABLE NOW</p>
+        <p className="eyebrow">ENGINE CAPABILITIES</p>
         <ul>
           <li>Native output-device enumeration and selection</li>
           <li>Deck A and Deck B routed through one master bus</li>
-          <li>Real master peak telemetry from the audio engine</li>
+          <li>Real master signal peak telemetry from the audio engine</li>
           <li>Retry and refresh actions after an output error</li>
         </ul>
+        <div className="settings-unavailable">
+          <h4>Unavailable in this engine</h4>
+          <ul>
+            <li>Manual sample-rate and buffer-size selection</li>
+            <li>Input, headphone-cue, and multichannel routing</li>
+            <li>Output test tone and hardware latency diagnostics</li>
+          </ul>
+        </div>
       </div>
     </section>
   );
@@ -2400,9 +2459,12 @@ export function AppShell({
               <span className="sr-only">Output device</span>
               <select
                 aria-label="Output device"
-                value={selectedDevice ?? "default"}
+                value={selectedDevice ?? ""}
                 onChange={(event) => onSelectDevice(event.target.value)}
               >
+                <option value="" disabled>
+                  No output selected
+                </option>
                 <option value="default">System default</option>
                 {selectedDevice &&
                   selectedDevice !== "default" &&
@@ -3337,6 +3399,7 @@ export function App() {
               connected={engineConnected}
               loading={loadingDeck}
               queue={playerQueue}
+              outputLabel={outputSummary}
               onCommand={dispatchCommand}
               onLoadTrack={loadLibraryTrack}
             />
@@ -3366,6 +3429,13 @@ export function App() {
                 deviceListStatus={deviceListStatus}
                 selectedDevice={mixer.selected_device}
                 outputError={mixer.output_error}
+                masterMeter={mixer.master_meter}
+                onSelectDevice={(deviceId) =>
+                  dispatchCommand({
+                    id: "output.select",
+                    payload: { deviceId },
+                  })
+                }
                 onRefresh={() =>
                   dispatchCommand({ id: "output.refreshDevices", payload: {} })
                 }
