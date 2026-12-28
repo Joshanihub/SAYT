@@ -9,14 +9,19 @@ use super::{identity_hash, SourcePlaylist, SourceTrack};
 const MAX_SONGS: usize = 200_000;
 
 fn text(value: &Value, key: &str) -> Option<String> {
-    value.get(key)?.as_str().map(str::trim)
-        .filter(|text| !text.is_empty()).map(str::to_owned)
+    value
+        .get(key)?
+        .as_str()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
 }
 
 pub(super) fn parse(json: &str) -> Result<Vec<SourcePlaylist>, String> {
     let root: Value = serde_json::from_str(json)
         .map_err(|_| "Choose an OpenSubsonic JSON response.".to_string())?;
-    let response = root.get("subsonic-response")
+    let response = root
+        .get("subsonic-response")
         .ok_or("The JSON has no subsonic-response object.")?;
     if response.get("status").and_then(Value::as_str) != Some("ok") {
         return Err("The OpenSubsonic response did not report success.".into());
@@ -27,11 +32,16 @@ pub(super) fn parse(json: &str) -> Result<Vec<SourcePlaylist>, String> {
             let id = text(playlist, "id").ok_or("The playlist has no ID.")?;
             let name = text(playlist, "name").ok_or("The playlist has no name.")?;
             let entries = match playlist.get("entry") {
-                Some(value) => value.as_array().ok_or("The playlist entries are invalid.")?,
+                Some(value) => value
+                    .as_array()
+                    .ok_or("The playlist entries are invalid.")?,
                 None if playlist.get("songCount").and_then(Value::as_u64) == Some(0) => {
                     return Ok(vec![SourcePlaylist {
                         smart: None,
-                        key: format!("playlist:{id}"), legacy_key: None, name, items: Vec::new(),
+                        key: format!("playlist:{id}"),
+                        legacy_key: None,
+                        name,
+                        items: Vec::new(),
                     }]);
                 }
                 None => return Err("The playlist has no entries.".into()),
@@ -41,9 +51,15 @@ pub(super) fn parse(json: &str) -> Result<Vec<SourcePlaylist>, String> {
             let id = text(song, "id").ok_or("The song has no ID.")?;
             (format!("song:{id}"), "OpenSubsonic song".into(), vec![song])
         } else if let Some(search) = response.get("searchResult3") {
-            let songs = search.get("song").and_then(Value::as_array)
+            let songs = search
+                .get("song")
+                .and_then(Value::as_array)
                 .ok_or("The search response contains no songs.")?;
-            ("search-result".into(), "OpenSubsonic search results".into(), songs.iter().collect())
+            (
+                "search-result".into(),
+                "OpenSubsonic search results".into(),
+                songs.iter().collect(),
+            )
         } else {
             return Err("Choose a getPlaylist, getSong or search3 JSON response.".into());
         };
@@ -71,9 +87,12 @@ pub(super) fn parse(json: &str) -> Result<Vec<SourcePlaylist>, String> {
             title,
             artist: text(song, "displayArtist").or_else(|| text(song, "artist")),
             album: text(song, "album"),
-            duration_ms: song.get("duration").and_then(Value::as_u64)
+            duration_ms: song
+                .get("duration")
+                .and_then(Value::as_u64)
                 .and_then(|seconds| seconds.checked_mul(1_000))
-                .filter(|ms| *ms > 0 && *ms <= 86_400_000).map(|ms| ms as i64),
+                .filter(|ms| *ms > 0 && *ms <= 86_400_000)
+                .map(|ms| ms as i64),
             isrc: None,
             location: None,
         });
@@ -86,7 +105,6 @@ pub(super) fn parse(json: &str) -> Result<Vec<SourcePlaylist>, String> {
         items,
     }])
 }
-
 
 // Offline browsing keeps source references separate from playable local tracks.
 pub(super) struct OfflineImport {
@@ -111,7 +129,11 @@ pub(super) struct OfflinePlaylist {
 }
 
 fn source_id(value: &Value) -> Option<String> {
-    value.get("id")?.as_str().filter(|id| !id.trim().is_empty()).map(str::to_owned)
+    value
+        .get("id")?
+        .as_str()
+        .filter(|id| !id.trim().is_empty())
+        .map(str::to_owned)
 }
 
 fn offline_song(value: &Value) -> Result<Option<OfflineSong>, String> {
@@ -120,15 +142,20 @@ fn offline_song(value: &Value) -> Result<Option<OfflineSong>, String> {
     {
         return Err("The response contains a directory or video instead of a song.".into());
     }
-    let Some(id) = source_id(value) else { return Ok(None) };
+    let Some(id) = source_id(value) else {
+        return Ok(None);
+    };
     Ok(Some(OfflineSong {
         id,
         title: text(value, "title"),
         artist: text(value, "displayArtist").or_else(|| text(value, "artist")),
         album: text(value, "album"),
-        duration_ms: value.get("duration").and_then(Value::as_u64)
+        duration_ms: value
+            .get("duration")
+            .and_then(Value::as_u64)
             .and_then(|seconds| seconds.checked_mul(1_000))
-            .filter(|ms| *ms <= 86_400_000).map(|ms| ms as i64),
+            .filter(|ms| *ms <= 86_400_000)
+            .map(|ms| ms as i64),
         cover_art_id: text(value, "coverArt"),
     }))
 }
@@ -136,25 +163,38 @@ fn offline_song(value: &Value) -> Result<Option<OfflineSong>, String> {
 pub(super) fn parse_offline(json: &str) -> Result<OfflineImport, String> {
     let root: Value = serde_json::from_str(json)
         .map_err(|_| "Choose a valid OpenSubsonic JSON response.".to_string())?;
-    let response = root.get("subsonic-response")
+    let response = root
+        .get("subsonic-response")
         .and_then(Value::as_object)
         .ok_or("The JSON has no subsonic-response object.")?;
     if response.get("status").and_then(Value::as_str) != Some("ok") {
         return Err("The OpenSubsonic response did not report success.".into());
     }
-    let mut imported = OfflineImport { tracks: Vec::new(), playlists: Vec::new() };
+    let mut imported = OfflineImport {
+        tracks: Vec::new(),
+        playlists: Vec::new(),
+    };
     if let Some(playlists) = response.get("playlists") {
-        let object = playlists.as_object().ok_or("The playlists object is invalid.")?;
+        let object = playlists
+            .as_object()
+            .ok_or("The playlists object is invalid.")?;
         let rows = match object.get("playlist") {
-            Some(value) => value.as_array().ok_or("The playlist list is invalid.")?.as_slice(),
+            Some(value) => value
+                .as_array()
+                .ok_or("The playlist list is invalid.")?
+                .as_slice(),
             None => &[],
         };
-        if rows.len() > MAX_SONGS { return Err("The response contains too many playlists.".into()); }
+        if rows.len() > MAX_SONGS {
+            return Err("The response contains too many playlists.".into());
+        }
         for row in rows {
             imported.playlists.push(OfflinePlaylist {
                 id: source_id(row).ok_or("A playlist has no string ID.")?,
                 name: text(row, "name").ok_or("A playlist has no name.")?,
-                declared_count: row.get("songCount").and_then(Value::as_u64)
+                declared_count: row
+                    .get("songCount")
+                    .and_then(Value::as_u64)
                     .and_then(|count| i64::try_from(count).ok()),
                 entries: None,
             });
@@ -162,16 +202,25 @@ pub(super) fn parse_offline(json: &str) -> Result<OfflineImport, String> {
     } else if let Some(playlist) = response.get("playlist") {
         let id = source_id(playlist).ok_or("The playlist has no string ID.")?;
         let name = text(playlist, "name").ok_or("The playlist has no name.")?;
-        let count = playlist.get("songCount").and_then(Value::as_u64)
+        let count = playlist
+            .get("songCount")
+            .and_then(Value::as_u64)
             .and_then(|count| i64::try_from(count).ok());
         let entries = match playlist.get("entry") {
-            Some(value) => Some(value.as_array().ok_or("The playlist entries are invalid.")?.as_slice()),
+            Some(value) => Some(
+                value
+                    .as_array()
+                    .ok_or("The playlist entries are invalid.")?
+                    .as_slice(),
+            ),
             None if count == Some(0) => Some(&[][..]),
             None if count.is_none() => None,
             None => return Err("The playlist declares tracks but has no entries.".into()),
         };
         let references = if let Some(entries) = entries {
-            if entries.len() > MAX_SONGS { return Err("The playlist contains too many entries.".into()); }
+            if entries.len() > MAX_SONGS {
+                return Err("The playlist contains too many entries.".into());
+            }
             let mut references = Vec::with_capacity(entries.len());
             for entry in entries {
                 if let Some(song) = offline_song(entry)? {
@@ -185,18 +234,34 @@ pub(super) fn parse_offline(json: &str) -> Result<OfflineImport, String> {
         } else {
             None
         };
-        imported.playlists.push(OfflinePlaylist { id, name, declared_count: count, entries: references });
+        imported.playlists.push(OfflinePlaylist {
+            id,
+            name,
+            declared_count: count,
+            entries: references,
+        });
     } else if let Some(song) = response.get("song") {
-        imported.tracks.push(offline_song(song)?.ok_or("The song has no string ID.")?);
+        imported
+            .tracks
+            .push(offline_song(song)?.ok_or("The song has no string ID.")?);
     } else if let Some(search) = response.get("searchResult3") {
-        let object = search.as_object().ok_or("The search results are invalid.")?;
+        let object = search
+            .as_object()
+            .ok_or("The search results are invalid.")?;
         let songs = match object.get("song") {
-            Some(value) => value.as_array().ok_or("The search songs are invalid.")?.as_slice(),
+            Some(value) => value
+                .as_array()
+                .ok_or("The search songs are invalid.")?
+                .as_slice(),
             None => &[],
         };
-        if songs.len() > MAX_SONGS { return Err("The search contains too many songs.".into()); }
+        if songs.len() > MAX_SONGS {
+            return Err("The search contains too many songs.".into());
+        }
         for song in songs {
-            imported.tracks.push(offline_song(song)?.ok_or("A search result has no string ID.")?);
+            imported
+                .tracks
+                .push(offline_song(song)?.ok_or("A search result has no string ID.")?);
         }
     } else {
         return Err("Choose a getPlaylist, getPlaylists, getSong or search3 JSON response.".into());

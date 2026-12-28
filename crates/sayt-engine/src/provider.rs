@@ -65,15 +65,22 @@ pub(crate) struct ProviderRegistry;
 
 impl ProviderRegistry {
     fn find(&self, id: &str) -> Option<&'static dyn AudioSourceProvider> {
-        BUILT_INS.iter().copied().find(|provider| provider.descriptor().id == id)
+        BUILT_INS
+            .iter()
+            .copied()
+            .find(|provider| provider.descriptor().id == id)
     }
 
     pub(crate) fn descriptors(&self) -> Vec<ProviderDescriptor> {
-        BUILT_INS.iter().map(|provider| *provider.descriptor()).collect()
+        BUILT_INS
+            .iter()
+            .map(|provider| *provider.descriptor())
+            .collect()
     }
 
     pub(crate) fn capabilities(&self, id: &str, duration_known: bool) -> Option<DeckCapabilities> {
-        self.find(id).map(|provider| provider.capabilities(duration_known))
+        self.find(id)
+            .map(|provider| provider.capabilities(duration_known))
     }
 
     pub(crate) fn open(&self, provider_id: &str, track_id: &str) -> Result<StreamSource, String> {

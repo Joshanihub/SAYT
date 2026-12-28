@@ -5,6 +5,7 @@ describe("settings category search", () => {
   it("returns the available settings when the query is empty", () => {
     expect(searchSettingsCategories("  ").map(({ id }) => id)).toEqual([
       "audio",
+      "appearance",
       "keyboard",
     ]);
   });
@@ -28,6 +29,8 @@ describe("settings category search", () => {
   });
 
   it("returns no category when the query has no match", () => {
-    expect(searchSettingsCategories("appearance")).toEqual([]);
+    expect(searchSettingsCategories("appearance").map(({ id }) => id)).toEqual([
+      "appearance",
+    ]);
   });
 });

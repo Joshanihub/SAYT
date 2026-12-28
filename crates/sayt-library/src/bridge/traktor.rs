@@ -92,7 +92,9 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
                 return Err("The Traktor export hierarchy is too deep.".into());
             }
             let parent = elements.last().map(String::as_str);
-            if name == "COLLECTION" && parent == Some("NML") { saw_collection = true; }
+            if name == "COLLECTION" && parent == Some("NML") {
+                saw_collection = true;
+            }
             if name == "ENTRY" && parent == Some("COLLECTION") {
                 let values = attributes(&element)?;
                 current_track = Some(Track {
@@ -135,7 +137,9 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
                 nodes.push(Node {
                     name: value(&values, "NAME").ok_or("A Traktor node has no name.")?,
                     playlist: kind == "PLAYLIST",
-                    smart: kind == "SMARTLIST", query: None, version: None,
+                    smart: kind == "SMARTLIST",
+                    query: None,
+                    version: None,
                     uuid: value(&values, "UUID"),
                     keys: Vec::new(),
                 });
@@ -231,12 +235,21 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
     for playlist in playlists {
         if playlist.smart {
             let result = smart::materialize(
-                playlist.uuid.expect("playlist identity assigned"), playlist.name,
-                playlist.query, playlist.version, &tracks, &track_order,
-                saw_collection && !unkeyed_tracks, &mut remaining_evaluations,
+                playlist.uuid.expect("playlist identity assigned"),
+                playlist.name,
+                playlist.query,
+                playlist.version,
+                smart::MaterializeContext {
+                    tracks: &tracks,
+                    order: &track_order,
+                    complete_collection: saw_collection && !unkeyed_tracks,
+                    remaining: &mut remaining_evaluations,
+                },
             );
             total_entries += result.items.len();
-            if total_entries > MAX_ENTRIES { return Err("The Traktor export contains too many materialized entries.".into()); }
+            if total_entries > MAX_ENTRIES {
+                return Err("The Traktor export contains too many materialized entries.".into());
+            }
             imported.push(result);
             continue;
         }
@@ -266,7 +279,9 @@ pub(super) fn parse(xml: &str) -> Result<Vec<SourcePlaylist>, String> {
             })
             .collect();
         total_entries += items.len();
-        if total_entries > MAX_ENTRIES { return Err("The Traktor export contains too many playlist entries.".into()); }
+        if total_entries > MAX_ENTRIES {
+            return Err("The Traktor export contains too many playlist entries.".into());
+        }
         imported.push(SourcePlaylist {
             smart: None,
             key: playlist.uuid.expect("playlist identity assigned"),
@@ -299,7 +314,10 @@ mod tests {
           </SUBNODES></NODE></PLAYLISTS></NML>"#;
         let playlists = parse(xml).unwrap();
         assert_eq!(playlists.len(), 2);
-        assert_eq!(playlists[1].smart.as_ref().unwrap().state, "unsupported_rule");
+        assert_eq!(
+            playlists[1].smart.as_ref().unwrap().state,
+            "unsupported_rule"
+        );
         assert_eq!(playlists[0].key, "stable-id");
         let items = &playlists[0].items;
         assert_eq!(items.len(), 3);
@@ -349,7 +367,10 @@ mod smart_tests {
         assert_eq!(playlists[0].smart.as_ref().unwrap().state, "materialized");
         assert_eq!(playlists[0].items.len(), 1);
         assert_eq!(playlists[0].items[0].title, "First");
-        assert_eq!(playlists[1].smart.as_ref().unwrap().state, "unsupported_rule");
+        assert_eq!(
+            playlists[1].smart.as_ref().unwrap().state,
+            "unsupported_rule"
+        );
         assert!(playlists[1].items.is_empty());
     }
 }

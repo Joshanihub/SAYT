@@ -24,7 +24,11 @@ import { LibraryWaveformPreview } from "./LibraryWaveformPreview";
 import { AutomaticBeatgridControls } from "./AutomaticBeatgridControls";
 import { AutomaticKeyControls } from "./AutomaticKeyControls";
 import { AutomaticPhraseControls } from "./AutomaticPhraseControls";
-import { isCurrentBeatgridTrack, type CandidateGrid } from "./libraryCandidateBeatgrid";
+import { AutomaticMarkerControls } from "./AutomaticMarkerControls";
+import {
+  isCurrentBeatgridTrack,
+  type CandidateGrid,
+} from "./libraryCandidateBeatgrid";
 import {
   createLibraryCatalogQueryState,
   reduceLibraryCatalogQuery,
@@ -50,6 +54,10 @@ import {
   type PhraseSectionKind,
 } from "./libraryPhraseSections";
 import type { PhraseAnalysis } from "./libraryPhraseProposals";
+import type {
+  MarkerAcceptance,
+  MarkerAnalysis,
+} from "./libraryMarkerSuggestions";
 import {
   formatPreparationMarkerCount,
   formatPreparationTime,
@@ -907,7 +915,10 @@ export function MusicLibrary({
     peaks: number[] | null;
     loading: boolean;
   } | null>(null);
-  const [automaticGrid, setAutomaticGrid] = useState<{ trackId: string; grid: CandidateGrid } | null>(null);
+  const [automaticGrid, setAutomaticGrid] = useState<{
+    trackId: string;
+    grid: CandidateGrid;
+  } | null>(null);
   const [beatgridAnchorState, setBeatgridAnchorState] = useState<{
     trackId: string;
     firstDownbeatMs: number | null;
@@ -927,6 +938,12 @@ export function MusicLibrary({
     trackId: string;
     analysis: PhraseAnalysis | null;
   } | null>(null);
+  const [automaticMarkerState, setAutomaticMarkerState] = useState<{
+    trackId: string;
+    analysis: MarkerAnalysis | null;
+  } | null>(null);
+  const [markerAnalysisRefreshToken, setMarkerAnalysisRefreshToken] =
+    useState(0);
   const [phraseKind, setPhraseKind] = useState<PhraseSectionKind>("intro");
   const [phraseStartDraft, setPhraseStartDraft] = useState("");
   const [phraseEndDraft, setPhraseEndDraft] = useState("");
@@ -977,53 +994,152 @@ export function MusicLibrary({
   useEffect(() => {
     setBpmCorrectionDraft(selectedTrack?.bpm_correction?.toString() ?? "");
   }, [selectedTrack?.id, selectedTrack?.bpm_correction]);
-  const updateAutomaticPreview = useCallback((trackId: string, grid: CandidateGrid | null) => {
-    if (!isCurrentBeatgridTrack(selectedTrackIdRef.current, trackId)) return;
-    setAutomaticGrid(grid ? { trackId, grid } : null);
-  }, []);
-  const automaticGridChanged = useCallback((trackId: string, downbeatMs?: number) => {
-    if (!isCurrentBeatgridTrack(selectedTrackIdRef.current, trackId)) return;
-    if (downbeatMs !== undefined) {
-      setBeatgridAnchorState({ trackId, firstDownbeatMs: downbeatMs, loading: false });
-      setBeatgridDraftSeconds((downbeatMs / 1000).toFixed(3));
-      setBeatgridMessage("Manual downbeat saved from your reviewed position.");
-    }
-    setRefreshNumber((value) => value + 1);
-  }, []);
-  const automaticPhrasesChanged = useCallback((trackId: string, analysis: PhraseAnalysis | null) => {
-    if (selectedTrackIdRef.current !== trackId) return;
-    setAutomaticPhraseState({ trackId, analysis });
-  }, []);
-  const automaticPhraseAccepted = useCallback((trackId: string, section: PhraseSection) => {
-    if (selectedTrackIdRef.current !== trackId) return;
-    const accepted = validatePhraseSections([section])[0];
-    const request = ++phraseSectionLoadRevision.current;
-    setPhraseSectionsState((current) => {
-      const existing = current?.trackId === trackId ? current.sections : [];
-      return {
-        trackId,
-        loading: true,
-        sections: validatePhraseSections([...existing.filter((entry) => entry.id !== accepted.id), accepted]),
-      };
-    });
-    setPhraseMessage(`${PHRASE_SECTION_LABELS[accepted.kind]} section accepted; refreshing the saved manual map.`);
-    setStatusMessage("Automatic phrase proposal accepted into the manual map");
-    void invoke<unknown>("library_phrase_sections", { trackId })
-      .then((payload) => {
-        if (selectedTrackIdRef.current !== trackId || request !== phraseSectionLoadRevision.current) return;
-        const sections = validatePhraseSections(payload);
-        setPhraseSectionsState({ trackId, sections, loading: false });
-        setPhraseMessage(`${sections.length} manual phrase section${sections.length === 1 ? "" : "s"} saved for this track.`);
-      })
-      .catch((cause: unknown) => {
-        if (selectedTrackIdRef.current !== trackId || request !== phraseSectionLoadRevision.current) return;
-        setPhraseSectionsState((current) => current?.trackId === trackId
-          ? { ...current, loading: false }
-          : current);
-        setError(errorMessage(cause));
-        setPhraseMessage("The proposal was accepted, but the saved manual map could not be refreshed. Retry loading the track.");
+  const updateAutomaticPreview = useCallback(
+    (trackId: string, grid: CandidateGrid | null) => {
+      if (!isCurrentBeatgridTrack(selectedTrackIdRef.current, trackId)) return;
+      setAutomaticGrid(grid ? { trackId, grid } : null);
+    },
+    [],
+  );
+  const automaticGridChanged = useCallback(
+    (trackId: string, downbeatMs?: number) => {
+      if (!isCurrentBeatgridTrack(selectedTrackIdRef.current, trackId)) return;
+      if (downbeatMs !== undefined) {
+        setBeatgridAnchorState({
+          trackId,
+          firstDownbeatMs: downbeatMs,
+          loading: false,
+        });
+        setBeatgridDraftSeconds((downbeatMs / 1000).toFixed(3));
+        setBeatgridMessage(
+          "Manual downbeat saved from your reviewed position.",
+        );
+      }
+      setRefreshNumber((value) => value + 1);
+    },
+    [],
+  );
+  const automaticPhrasesChanged = useCallback(
+    (trackId: string, analysis: PhraseAnalysis | null) => {
+      if (selectedTrackIdRef.current !== trackId) return;
+      setAutomaticPhraseState({ trackId, analysis });
+    },
+    [],
+  );
+  const automaticMarkersChanged = useCallback(
+    (trackId: string, analysis: MarkerAnalysis | null) => {
+      if (selectedTrackIdRef.current !== trackId) return;
+      setAutomaticMarkerState({ trackId, analysis });
+    },
+    [],
+  );
+  const automaticMarkerAccepted = useCallback(
+    (trackId: string, acceptance: MarkerAcceptance) => {
+      if (selectedTrackIdRef.current !== trackId) return;
+      const durationSeconds =
+        selectedTrack?.id === trackId ? selectedTrack.duration_seconds : null;
+      setPreparationMarkersState((current) => {
+        const existing =
+          current?.trackId === trackId
+            ? current
+            : {
+                trackId,
+                cuePoints: [],
+                loopRegions: [],
+                loading: false,
+                failed: false,
+              };
+        const cuePoints = acceptance.cuePoint
+          ? validatePreparationCuePoints(
+              [
+                ...existing.cuePoints.filter(
+                  (entry) => entry.id !== acceptance.cuePoint?.id,
+                ),
+                acceptance.cuePoint,
+              ],
+              durationSeconds,
+            )
+          : existing.cuePoints;
+        const loopRegions = acceptance.loopRegion
+          ? validatePreparationLoopRegions(
+              [
+                ...existing.loopRegions.filter(
+                  (entry) => entry.id !== acceptance.loopRegion?.id,
+                ),
+                acceptance.loopRegion,
+              ],
+              durationSeconds,
+            )
+          : existing.loopRegions;
+        return {
+          ...existing,
+          cuePoints,
+          loopRegions,
+          loading: false,
+          failed: false,
+        };
       });
-  }, []);
+      setPreparationMarkersMessage(
+        "Automatic suggestion accepted into saved preparation markers.",
+      );
+      setStatusMessage("Automatic cue or loop suggestion accepted");
+    },
+    [selectedTrack],
+  );
+  const automaticPhraseAccepted = useCallback(
+    (trackId: string, section: PhraseSection) => {
+      if (selectedTrackIdRef.current !== trackId) return;
+      const accepted = validatePhraseSections([section])[0];
+      const request = ++phraseSectionLoadRevision.current;
+      setPhraseSectionsState((current) => {
+        const existing = current?.trackId === trackId ? current.sections : [];
+        return {
+          trackId,
+          loading: true,
+          sections: validatePhraseSections([
+            ...existing.filter((entry) => entry.id !== accepted.id),
+            accepted,
+          ]),
+        };
+      });
+      setPhraseMessage(
+        `${PHRASE_SECTION_LABELS[accepted.kind]} section accepted; refreshing the saved manual map.`,
+      );
+      setStatusMessage(
+        "Automatic phrase proposal accepted into the manual map",
+      );
+      void invoke<unknown>("library_phrase_sections", { trackId })
+        .then((payload) => {
+          if (
+            selectedTrackIdRef.current !== trackId ||
+            request !== phraseSectionLoadRevision.current
+          )
+            return;
+          const sections = validatePhraseSections(payload);
+          setPhraseSectionsState({ trackId, sections, loading: false });
+          setPhraseMessage(
+            `${sections.length} manual phrase section${sections.length === 1 ? "" : "s"} saved for this track.`,
+          );
+        })
+        .catch((cause: unknown) => {
+          if (
+            selectedTrackIdRef.current !== trackId ||
+            request !== phraseSectionLoadRevision.current
+          )
+            return;
+          setPhraseSectionsState((current) =>
+            current?.trackId === trackId
+              ? { ...current, loading: false }
+              : current,
+          );
+          setError(errorMessage(cause));
+          setPhraseMessage(
+            "The proposal was accepted, but the saved manual map could not be refreshed. Retry loading the track.",
+          );
+        });
+    },
+    [],
+  );
   const selectTrack = (trackId: string | null) => {
     selectedTrackIdRef.current = trackId;
     setSelectedId(trackId);
@@ -1096,9 +1212,24 @@ export function MusicLibrary({
     selectedTrack && automaticPhraseState?.trackId === selectedTrack.id
       ? automaticPhraseState.analysis
       : null;
-  const phraseProposalOverlays = selectedAutomaticPhraseAnalysis && !selectedAutomaticPhraseAnalysis.stale
-    ? selectedAutomaticPhraseAnalysis.proposals.filter((proposal) => proposal.status !== "accepted")
-    : [];
+  const phraseProposalOverlays =
+    selectedAutomaticPhraseAnalysis && !selectedAutomaticPhraseAnalysis.stale
+      ? selectedAutomaticPhraseAnalysis.proposals.filter(
+          (proposal) => proposal.status !== "accepted",
+        )
+      : [];
+  const selectedAutomaticMarkerAnalysis =
+    selectedTrack && automaticMarkerState?.trackId === selectedTrack.id
+      ? automaticMarkerState.analysis
+      : null;
+  const markerSuggestionOverlays =
+    selectedAutomaticMarkerAnalysis && !selectedAutomaticMarkerAnalysis.stale
+      ? selectedAutomaticMarkerAnalysis.suggestions.filter(
+          (suggestion) =>
+            suggestion.status === "proposed" ||
+            suggestion.status === "conflict",
+        )
+      : [];
   const phraseStartMs = phraseTimeToMilliseconds(
     phraseStartDraft,
     selectedTrack?.duration_seconds ?? null,
@@ -1559,9 +1690,19 @@ export function MusicLibrary({
         if (!active || request !== phraseSectionLoadRevision.current) return;
         const sections = validatePhraseSections(payload);
         setPhraseSectionsState((current) => {
-          const concurrent = current?.trackId === selectedTrack.id ? current.sections : [];
-          const merged = [...sections, ...concurrent.filter((section) => !sections.some((saved) => saved.id === section.id))];
-          return { trackId: selectedTrack.id, sections: validatePhraseSections(merged), loading: false };
+          const concurrent =
+            current?.trackId === selectedTrack.id ? current.sections : [];
+          const merged = [
+            ...sections,
+            ...concurrent.filter(
+              (section) => !sections.some((saved) => saved.id === section.id),
+            ),
+          ];
+          return {
+            trackId: selectedTrack.id,
+            sections: validatePhraseSections(merged),
+            loading: false,
+          };
         });
         setPhraseMessage(
           sections.length === 0
@@ -1573,7 +1714,8 @@ export function MusicLibrary({
         if (!active || request !== phraseSectionLoadRevision.current) return;
         setPhraseSectionsState((current) => ({
           trackId: selectedTrack.id,
-          sections: current?.trackId === selectedTrack.id ? current.sections : [],
+          sections:
+            current?.trackId === selectedTrack.id ? current.sections : [],
           loading: false,
         }));
         setError(errorMessage(cause));
@@ -2145,6 +2287,7 @@ export function MusicLibrary({
               ? "No manual cue points or loop regions saved. Enter a time range to add one."
               : `${cuePoints.length} cue point${cuePoints.length === 1 ? "" : "s"} and ${preparationLoopRegions.length} loop region${preparationLoopRegions.length === 1 ? "" : "s"} saved for this track.`,
           );
+          setMarkerAnalysisRefreshToken((value) => value + 1);
           setStatusMessage("Manual preparation cue point removed");
         },
       );
@@ -2258,6 +2401,7 @@ export function MusicLibrary({
               ? "No manual cue points or loop regions saved. Enter a time range to add one."
               : `${preparationCuePoints.length} cue point${preparationCuePoints.length === 1 ? "" : "s"} and ${loopRegions.length} loop region${loopRegions.length === 1 ? "" : "s"} saved for this track.`,
           );
+          setMarkerAnalysisRefreshToken((value) => value + 1);
           setStatusMessage("Manual preparation loop region removed");
         },
       );
@@ -3366,9 +3510,14 @@ export function MusicLibrary({
                     trackTitle={selectedTrack.title}
                     durationSeconds={selectedTrack.duration_seconds}
                     beatgrid={beatgridPreview}
-                    candidateGrid={automaticGrid?.trackId === selectedTrack.id ? automaticGrid.grid : null}
+                    candidateGrid={
+                      automaticGrid?.trackId === selectedTrack.id
+                        ? automaticGrid.grid
+                        : null
+                    }
                     phraseSections={phraseSections}
                     phraseProposals={phraseProposalOverlays}
+                    markerSuggestions={markerSuggestionOverlays}
                     preparationCuePoints={preparationCuePoints}
                     preparationLoopRegions={preparationLoopRegions}
                     loading={
@@ -3389,13 +3538,20 @@ export function MusicLibrary({
                     effectiveBpm={beatgridBpm}
                     hasCorrection={selectedTrack.bpm_correction !== null}
                     savedDownbeatMs={savedDownbeatMs}
-                    available={selectedTrack.load_supported && !selectedTrack.missing}
+                    available={
+                      selectedTrack.load_supported && !selectedTrack.missing
+                    }
                     onPreview={updateAutomaticPreview}
                     onChanged={automaticGridChanged}
                   />
-                  <AutomaticKeyControls key={selectedTrack.id} trackId={selectedTrack.id}
+                  <AutomaticKeyControls
+                    key={selectedTrack.id}
+                    trackId={selectedTrack.id}
                     metadataKey={selectedTrack.musical_key}
-                    available={selectedTrack.load_supported && !selectedTrack.missing} />
+                    available={
+                      selectedTrack.load_supported && !selectedTrack.missing
+                    }
+                  />
                   {selectedAnalysisProgress?.state === "analyzing" &&
                   selectedAnalysisProgress.totalFrames !== null &&
                   selectedAnalysisProgress.totalFrames > 0 ? (
@@ -3623,10 +3779,25 @@ export function MusicLibrary({
                     key={`phrases-${selectedTrack.id}`}
                     trackId={selectedTrack.id}
                     durationSeconds={selectedTrack.duration_seconds}
-                    available={selectedTrack.load_supported && !selectedTrack.missing}
+                    available={
+                      selectedTrack.load_supported && !selectedTrack.missing
+                    }
                     manualSections={phraseSections}
                     onProposals={automaticPhrasesChanged}
                     onAccepted={automaticPhraseAccepted}
+                  />
+                  <AutomaticMarkerControls
+                    key={`markers-${selectedTrack.id}`}
+                    trackId={selectedTrack.id}
+                    durationSeconds={selectedTrack.duration_seconds}
+                    available={
+                      selectedTrack.load_supported && !selectedTrack.missing
+                    }
+                    cuePoints={preparationCuePoints}
+                    loopRegions={preparationLoopRegions}
+                    markerAnalysisRefreshToken={markerAnalysisRefreshToken}
+                    onSuggestions={automaticMarkersChanged}
+                    onAccepted={automaticMarkerAccepted}
                   />
                   <section
                     className="library-phrase-map"

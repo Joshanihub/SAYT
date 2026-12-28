@@ -2,8 +2,8 @@
 
 **Status:** PROPOSED inventory; owner and legal review pending<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-20<br>
-**Version:** 0.3.15
+**Date:** 2026-12-27<br>
+**Version:** 0.3.16
 
 ## SAYT license decision
 
@@ -12,6 +12,31 @@ The owner has not selected SAYT's project license. No project license grant or p
 ## Third-party inventory
 
 The direct Rust and npm dependencies, exact pins, recorded license strings, toolchain pins, and sources are listed in [`licensing/third-party.md`](licensing/third-party.md). The pnpm resolved-license output is [`licensing/npm-licenses.txt`](licensing/npm-licenses.txt). These inventories concern third-party components and do not license SAYT. Cargo deny skips workspace crates marked `publish = false` while the project-license decision is pending; it still checks the third-party dependency graph.
+
+## Cargo resolution and local analysis pins — 2026-12-27
+
+The desktop startup repair replaced the yanked exact `sha2 0.11.2` pin with
+`0.11.3` in the engine and library crates. SHA-256 remains the existing
+full-file content identity; no hashing algorithm or track-ID format changed.
+Both workspace consumers retain the exact `serde_json 1.0.157` pin. Cargo's
+resolver reconciled the lockfile: the locked graph has one `bytes` version and
+one `serde_json` version, while `sha2 0.11.3` remains a direct version alongside
+the separate transitive `sha2 0.10.9` required elsewhere. The marker analyzer
+uses existing serialization and hashing crates and adds no new dependency.
+
+`cargo metadata --locked --format-version 1`, the workspace dependency-tree
+inspection, and the early isolated Tauri build completed after reconciliation.
+Final check, test and advisory-scan outcomes for the cue/loop change are in
+[`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md). These resolution and
+build checks do not constitute a release security review.
+
+The final local `cargo audit --no-fetch` exited 0 with no vulnerability
+advisory entries and seven allowed warnings: six unmaintained dependencies
+and the existing `glib 0.18.5` unsoundness advisory. The yanked
+`pin-project-lite 0.2.18` lock was replaced by `0.2.19`. `cargo deny check
+--hide-inclusion-graph bans licenses sources` did not pass: `webpki-root-certs
+1.0.11` uses `CDLA-Permissive-2.0`, which is not in the project allowlist. No
+license was added to the allowlist; owner/legal review is still required.
 
 ## CPAL stable device-ID compatibility review — 2026-12-20
 

@@ -2,8 +2,8 @@
 
 **Owner:** SAYT project owner<br>
 **Status:** PROPOSED project working rules<br>
-**Date:** 2026-11-25<br>
-**Version:** 1.0
+**Date:** 2026-12-28<br>
+**Version:** 1.1
 
 ## Read before changing code
 
@@ -53,3 +53,17 @@ corepack pnpm build
 Run dependency audits when dependencies or lockfiles change. Record exact commands and results. Separate written code, executed checks, and verified behavior. State when a check needs hardware or an unavailable OS. Do not claim CI passed until the remote matrix is green.
 
 Keep changes within the active milestone. Update the requirement, implementation status, runbook, and tests when behavior changes. Prefer a small regression test that can fail over a claim based on inspection alone.
+
+## Agent Prompt Rejection Recovery
+
+- A prompt rejection is not permission to abandon the intended task.
+- Identify and preserve the functional objective behind every rejected subtask.
+- Recover the exact rejected wording from available execution history when possible.
+- If unavailable, explicitly say so and reconstruct the intended task using the surrounding requirements.
+- Rephrase legitimate requests for clarity, narrower scope, and precise technical intent.
+- Retry permitted work without weakening acceptance criteria.
+- Never disguise prohibited functionality or use rephrasing to bypass safeguards.
+- If functionality cannot be implemented, retain it as an outstanding requirement with a clear reason and a safe alternative where appropriate.
+- Never mark a feature complete simply because its prompt was rejected or because a related source file changed.
+- Report every rejected, rephrased, retried, blocked, or uncompleted task in the final delivery report.
+- Apply this rule to direct implementation prompts and delegated-agent prompts.

@@ -2,10 +2,110 @@
 
 **Status:** ACTIVE; M1 acceptance incomplete<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-26<br>
-**Version:** 0.3.74
+**Date:** 2026-12-28<br>
+**Version:** 0.3.78
 
-This file records reproduced evidence separately from historical agent reports. Current main is PR #18 merge `ba7ff0796eb7d27db6d6845d50f4e0223e75920f`. PR #18 final head `8b1dbda09c66ceb24b2c3588f7528f95a01d04e3` passed exact-head runs [#188](https://github.com/Joshanihub/SAYT/actions/runs/50780961227) and [#189](https://github.com/Joshanihub/SAYT/actions/runs/50780967638) on Windows, macOS, and Ubuntu; post-merge main run [#190](https://github.com/Joshanihub/SAYT/actions/runs/50784732919) passed all three platforms. PR #18 changed documentation only and did not rebuild a current-main alpha package. PR #17's runs #181–#183 and PR #11's historical CI #147 remain recorded below; CI #147 was not rerun.
+This file records reproduced evidence separately from historical agent reports. The prior 2026-12-26 main checkpoint is PR #18 merge `ba7ff0796eb7d27db6d6845d50f4e0223e75920f`; its recorded CI remains historical. The cue/loop task began from main `2bc04193765f93f4286eba043b3a3a77c43e8198`. CI #147 was not rerun.
+
+## M3 Screen 04 cue/loop suggestions and native startup — 2026-12-27–28
+
+### Dependency repair and early startup
+
+At starting HEAD `2bc04193765f93f4286eba043b3a3a77c43e8198`, dependency
+resolution blocked Tauri startup: Reqwest/Tauri selected duplicate `bytes`
+constraints, `serde_json` resolution included both 1.0.154 and the exact
+1.0.157 pin, `sha2 = 0.11.2` was yanked, and the root desktop script delegated
+to bare `pnpm`. Updated direct exact `sha2` pins in engine/library to 0.11.3;
+retained `serde_json = 1.0.157`; added the required exact engine/library
+manifest dependencies; ran Cargo's resolver; and changed root delegation to
+Corepack. Preserved the previous lockfile at
+`C:\Users\amani\AppData\Local\Temp\SAYT-Cargo.lock-before-cue-loop-2bc0419.bak`
+(SHA-256 `26150B5849158DF892990EB83D0146AB4CDDE849D73C9BCCF6039C57C423471A`).
+`cargo metadata --locked --format-version 1` passed. Dependency-tree inspection
+found one locked `bytes` and one `serde_json` version; SHA-2 0.11.3 is direct
+and 0.10.9 remains a separate transitive requirement.
+
+Before feature implementation, ran from `C:\Dev\SAYT`:
+
+```powershell
+corepack pnpm desktop dev --config C:\Users\amani\AppData\Local\Temp\sayt-dev-smoke-tauri.json
+```
+
+The isolated config set identifier `org.sayt.desktop.dev-smoke`. Vite started,
+Cargo compiled/launched Tauri, and the actual SAYT native window opened and
+showed the Home interface. The window accessibility tree showed an engine
+snapshot connection and empty Deck A/B. The isolated profile was created;
+the normal and private-alpha profiles were left untouched. No folders were
+imported, audio was not played, no audio setting changed, and the process was
+stopped with Ctrl+C in its own launch session. This is early startup evidence,
+not post-feature startup evidence.
+
+### Cue/loop implementation checks
+
+Focused commands and results:
+
+| Command                                                                                                                                                                                 | Result                                                                                                                                          |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cargo test -p sayt-library --locked marker_`                                                                                                                                           | PASS, 11/11 matching tests (detector, cancellation, persistence/reopen, reanalysis, conflict, acceptance/rejection and saved-marker validation) |
+| `cargo test -p sayt-library --locked schema_v13_to_v14_preserves_phrase_proposals_and_manual_markers -- --exact tests::schema_v13_to_v14_preserves_phrase_proposals_and_manual_markers` | PASS, 1/1                                                                                                                                       |
+| `corepack pnpm --filter @sayt/desktop exec vitest run src/libraryMarkerSuggestions.test.ts src/LibraryWaveformPreview.test.tsx`                                                         | PASS, 11/11                                                                                                                                     |
+| `corepack pnpm typecheck`                                                                                                                                                               | PASS                                                                                                                                            |
+| `corepack pnpm lint`                                                                                                                                                                    | PASS                                                                                                                                            |
+
+The full `cargo test -p sayt-library --locked` run at that point reported 99
+passed / 4 failed: `beatgrid_analysis::tests::phase_is_measured_and_equal_pulses_do_not_establish_bar_one`,
+`key_analysis::tests::detuned_noisy_material_keeps_a_candidate_while_impulses_and_short_audio_do_not`,
+`phrase_analysis::tests::silence_and_ambiguous_flat_material_do_not_get_forced_labels`,
+and `tests::phrase_proposals_persist_review_and_acceptance_without_merging_manual_annotations`.
+The cue/loop-specific persistence and cancellation tests passed in that run.
+The initial full `corepack pnpm test` run reported 162 passed / 9 failed; stale
+expectations were corrected, and the final run passed 172/172 across 21 files.
+The four failures from the initial Rust run were fixed in the active M3
+analyzers and phrase path, then checked again in the full workspace run below.
+
+### Final checks and post-feature startup
+
+Executed on the same working tree after implementation:
+
+| Command / observation                                            | Result                                                                                                                                                                                                                                                                                                                        |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cargo fmt --all --check`                                        | PASS                                                                                                                                                                                                                                                                                                                          |
+| `cargo check --workspace --all-targets --locked`                 | PASS                                                                                                                                                                                                                                                                                                                          |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS                                                                                                                                                                                                                                                                                                                          |
+| `cargo test --workspace --locked --no-fail-fast`                 | PASS, 192/192 (desktop 15, engine 68, library 109)                                                                                                                                                                                                                                                                            |
+| `corepack pnpm install --frozen-lockfile`                        | PASS                                                                                                                                                                                                                                                                                                                          |
+| `corepack pnpm lint` and `corepack pnpm typecheck`               | PASS                                                                                                                                                                                                                                                                                                                          |
+| `corepack pnpm test`                                             | PASS, 172/172 across 21 files                                                                                                                                                                                                                                                                                                 |
+| `corepack pnpm build`                                            | PASS, Vite production frontend build                                                                                                                                                                                                                                                                                          |
+| Targeted Prettier check for changed files                        | PASS                                                                                                                                                                                                                                                                                                                          |
+| `corepack pnpm format:check`                                     | FAIL: nine unmodified repository files remain unformatted (`App.tsx`, `BridgeWorkspace.tsx`, `libraryCandidateBeatgrid.test.ts`, `libraryCandidateBeatgrid.ts`, `libraryPhraseProposals.test.ts`, `libraryPhraseProposals.ts`, `OfflineOpenSubsonicBrowser.tsx`, `SourceCollectionsBrowser.tsx`, `docs/DECISION_REGISTER.md`) |
+| `cargo audit --no-fetch`                                         | Exit 0; no vulnerability advisory reported; seven allowed warnings remain (six unmaintained crates and the `glib 0.18.5` unsoundness advisory). The earlier yanked `pin-project-lite 0.2.18` lock was corrected to 0.2.19.                                                                                                    |
+| `cargo deny check --hide-inclusion-graph bans licenses sources`  | FAIL: `webpki-root-certs 1.0.11` declares `CDLA-Permissive-2.0`, absent from the current allowlist. The allowlist was not expanded.                                                                                                                                                                                           |
+
+The first post-review isolated Tauri startup used the temporary app identifier
+`org.sayt.desktop.dev-smoke`. Cargo launched
+`C:\Dev\SAYT\target\debug\sayt-desktop.exe`; the Home window and accessibility
+tree showed the connected engine, default output, and empty decks. That first
+session later recorded `event.listen not allowed` and exited with code -1; no
+stop command was sent. After the founder authorized only
+`core:event:allow-listen` and `core:event:allow-unlisten` for window label
+`main`, a fresh native development session opened and remained running. The
+accessibility tree showed the engine connected, default output selected, and
+both decks empty with Play/Stop disabled. A native folder picker selected an
+empty temporary folder on C:, and the Library displayed “Scanned 1 folder: 0
+tracks indexed, 0 not loadable, 0 unreadable.” Navigating away from Library
+and back exercised component unmount and listener re-registration; no listen
+or unlisten permission errors appeared. The capability grants no event
+default, emit, or emit-to permission. The app was left open on Home. No track
+was imported or played and no audio-device setting changed. This verifies
+development-mode startup and the empty-folder progress journey, not cue/loop
+review interaction, packaged behavior, or physical sound.
+
+No CI or release package was run for this increment. No physical audio test
+or device-setting change was performed. Four earlier Rust failures are
+resolved by the final full test run. Whole-repository formatting, the existing
+dependency-license allowlist issue, representative-music quality,
+accessibility, founder acceptance, and release gates remain open.
 
 ## Current M4 Bridge implementation — 2026-12-26
 

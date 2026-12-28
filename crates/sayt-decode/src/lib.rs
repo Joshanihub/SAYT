@@ -52,12 +52,13 @@ enum ReaderState {
 impl WavFrameReader {
     /// Opens a path already selected through the application's native picker.
     pub fn open(path: &Path) -> Result<Self, String> {
-        let metadata = fs::metadata(path)
-            .map_err(|error| format!("Could not inspect WAV file: {error}"))?;
+        let metadata =
+            fs::metadata(path).map_err(|error| format!("Could not inspect WAV file: {error}"))?;
         if metadata.len() > MAX_WAV_FILE_BYTES {
             return Err(format!(
                 "WAV file is {} bytes; the supported file-size limit is {} bytes",
-                metadata.len(), MAX_WAV_FILE_BYTES
+                metadata.len(),
+                MAX_WAV_FILE_BYTES
             ));
         }
         let reader = hound::WavReader::open(path)
@@ -74,7 +75,8 @@ impl WavFrameReader {
         }
         if !matches!(spec.channels, 1 | 2) {
             return Err(format!(
-                "Unsupported WAV channel count: {}; use mono or stereo", spec.channels
+                "Unsupported WAV channel count: {}; use mono or stereo",
+                spec.channels
             ));
         }
         if !(MIN_SAMPLE_RATE_HZ..=MAX_SAMPLE_RATE_HZ).contains(&spec.sample_rate) {
@@ -142,7 +144,10 @@ impl WavFrameReader {
     }
 
     fn next_sample(&mut self) -> Result<Option<i32>, String> {
-        self.reader.samples::<i32>().next().transpose()
+        self.reader
+            .samples::<i32>()
+            .next()
+            .transpose()
             .map_err(|error| format!("Invalid WAV sample data: {error}"))
     }
 }

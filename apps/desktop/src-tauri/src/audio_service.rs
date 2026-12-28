@@ -44,7 +44,15 @@ enum ServiceCommand {
     ),
     SetMixer(Option<f32>, Option<f32>, EngineReply<MixerSnapshot>),
     LoadTrack(usize, std::path::PathBuf, EngineReply<MixerSnapshot>),
-    LoadProviderTrack(usize, String, String, String, String, Option<u64>, EngineReply<MixerSnapshot>),
+    LoadProviderTrack(
+        usize,
+        String,
+        String,
+        String,
+        String,
+        Option<u64>,
+        EngineReply<MixerSnapshot>,
+    ),
     LoadPreparedTrack(usize, PathBuf, PreparedPosition, EngineReply<MixerSnapshot>),
     SetHotCue(usize, usize, String, EngineReply<MixerSnapshot>),
     TriggerHotCue(usize, usize, String, EngineReply<MixerSnapshot>),
@@ -420,7 +428,15 @@ fn run_engine_actor(
                     load_track_with_cues(&mut engine, &hot_cue_store, deck, &path),
                 );
             }
-            ServiceCommand::LoadProviderTrack(deck, provider_id, track_id, title, creator, duration_ms, reply) => {
+            ServiceCommand::LoadProviderTrack(
+                deck,
+                provider_id,
+                track_id,
+                title,
+                creator,
+                duration_ms,
+                reply,
+            ) => {
                 reply_with(
                     reply,
                     engine.load_provider_track(
@@ -560,7 +576,11 @@ fn load_track_with_cues(
 ) -> Result<MixerSnapshot, String> {
     let loaded_snapshot = engine.load_track(deck, path)?;
     let loaded_deck = deck_snapshot(&loaded_snapshot, deck)?;
-    if loaded_deck.capabilities.as_ref().is_some_and(|capabilities| !capabilities.can_cue) {
+    if loaded_deck
+        .capabilities
+        .as_ref()
+        .is_some_and(|capabilities| !capabilities.can_cue)
+    {
         return Ok(loaded_snapshot);
     }
     let source_track_id = loaded_deck
@@ -647,7 +667,7 @@ fn mutate_hot_cues(
     let source_track_id = deck_state
         .source_track_id
         .as_deref()
-        .ok_or_else(|| "Load a WAV into this deck before editing hot cues".to_string())?;
+        .ok_or_else(|| "Load audio into this deck before editing hot cues".to_string())?;
     if source_track_id != expected_source_track_id {
         return Err("This deck changed tracks. Select the hot cue again.".to_string());
     }
@@ -723,7 +743,7 @@ mod tests {
                 "sha256:0000000000000000000000000000000000000000000000000000000000000000",
             )
             .expect_err("an unloaded deck cannot trigger a cue");
-        assert!(error.contains("Load a WAV"));
+        assert!(error.contains("Load audio"));
         let error = service
             .set_hot_cue(
                 2,
@@ -745,19 +765,19 @@ mod tests {
         assert!(service
             .set_loop_in(0, source_track_id)
             .expect_err("an unloaded deck cannot set Loop In")
-            .contains("Load a WAV"));
+            .contains("Load audio"));
         assert!(service
             .set_loop_out(0, source_track_id)
             .expect_err("an unloaded deck cannot set Loop Out")
-            .contains("Load a WAV"));
+            .contains("Load audio"));
         assert!(service
             .set_loop_size(0, source_track_id, 0.5)
             .expect_err("an unloaded deck cannot activate a sized loop")
-            .contains("Load a WAV"));
+            .contains("Load audio"));
         assert!(service
             .release_loop(0, source_track_id)
             .expect_err("an unloaded deck cannot release a loop")
-            .contains("Load a WAV"));
+            .contains("Load audio"));
         assert!(service
             .set_loop_size(2, source_track_id, 0.5)
             .expect_err("invalid decks must be rejected")

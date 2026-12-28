@@ -30,7 +30,7 @@ const PHRASE_MID_PASS_HZ: f64 = 2_000.0;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum AnalysisAttempt {
     Cancelled,
-    Complete(AudioAnalysisResult),
+    Complete(Box<AudioAnalysisResult>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -141,21 +141,26 @@ pub(crate) fn analyze_wav_with_features(
     let mut window_energy = 0.0_f64;
     // Per-channel one-pole low pass. The residual supplies a contrasting
     // high band without an FFT or a second decode.
-    let low_pass_alpha = 1.0 - (-std::f64::consts::TAU * GRID_LOW_PASS_HZ / f64::from(spec.sample_rate)).exp();
+    let low_pass_alpha =
+        1.0 - (-std::f64::consts::TAU * GRID_LOW_PASS_HZ / f64::from(spec.sample_rate)).exp();
     let mut low_pass = [0.0_f64; 2];
     let mut frame_low = 0.0_f64;
     let mut frame_high = 0.0_f64;
     let mut window_low = 0.0_f64;
     let mut window_high = 0.0_f64;
     let mut bands = Vec::new();
-    let mut key_collector = include_key.then(|| crate::key_analysis::KeyCollector::new(spec.sample_rate));
-    let phrase_low_alpha = 1.0 - (-std::f64::consts::TAU * PHRASE_LOW_PASS_HZ / f64::from(spec.sample_rate)).exp();
-    let phrase_mid_alpha = 1.0 - (-std::f64::consts::TAU * PHRASE_MID_PASS_HZ / f64::from(spec.sample_rate)).exp();
+    let mut key_collector =
+        include_key.then(|| crate::key_analysis::KeyCollector::new(spec.sample_rate));
+    let phrase_low_alpha =
+        1.0 - (-std::f64::consts::TAU * PHRASE_LOW_PASS_HZ / f64::from(spec.sample_rate)).exp();
+    let phrase_mid_alpha =
+        1.0 - (-std::f64::consts::TAU * PHRASE_MID_PASS_HZ / f64::from(spec.sample_rate)).exp();
     let mut phrase_low_pass = [0.0_f64; 2];
     let mut phrase_mid_pass = [0.0_f64; 2];
     let mut phrase_frame_bands = [0.0_f64; 3];
     let mut phrase_window_bands = [0.0_f64; 3];
-    let mut phrase_collector = include_phrases.then(crate::phrase_analysis::PhraseFeatureCollector::new);
+    let mut phrase_collector =
+        include_phrases.then(crate::phrase_analysis::PhraseFeatureCollector::new);
     let mut frame_mono = 0.0_f64;
     let mut window_frames = 0_u64;
     let mut processed_frames = 0_u64;
@@ -172,7 +177,9 @@ pub(crate) fn analyze_wav_with_features(
         let sample =
             sample.map_err(|error| format!("Invalid PCM data during BPM analysis: {error}"))?;
         let normalized = f64::from(sample) / scale;
-        if include_key { frame_mono += normalized; }
+        if include_key {
+            frame_mono += normalized;
+        }
         if include_grid {
             let channel = usize::from(frame_samples);
             low_pass[channel] += low_pass_alpha * (normalized - low_pass[channel]);
@@ -244,10 +251,12 @@ pub(crate) fn analyze_wav_with_features(
                 window_high = 0.0;
             }
             if let Some(collector) = phrase_collector.as_mut() {
-                collector.push(rms,
+                collector.push(
+                    rms,
                     phrase_window_bands[0] / window_frames as f64,
                     phrase_window_bands[1] / window_frames as f64,
-                    phrase_window_bands[2] / window_frames as f64);
+                    phrase_window_bands[2] / window_frames as f64,
+                );
                 phrase_window_bands = [0.0; 3];
             }
             window_energy = 0.0;
@@ -276,10 +285,12 @@ pub(crate) fn analyze_wav_with_features(
             });
         }
         if let Some(collector) = phrase_collector.as_mut() {
-            collector.push(rms,
+            collector.push(
+                rms,
                 phrase_window_bands[0] / window_frames as f64,
                 phrase_window_bands[1] / window_frames as f64,
-                phrase_window_bands[2] / window_frames as f64);
+                phrase_window_bands[2] / window_frames as f64,
+            );
         }
     }
     if cancellation.load(Ordering::Acquire) {
@@ -298,14 +309,14 @@ pub(crate) fn analyze_wav_with_features(
     } else {
         None
     };
-    Ok(AnalysisAttempt::Complete(AudioAnalysisResult {
+    Ok(AnalysisAttempt::Complete(Box::new(AudioAnalysisResult {
         tempo: estimate,
         waveform_peaks,
         beatgrid,
         key: key_collector.map(crate::key_analysis::KeyCollector::finish),
         phrase_frames: phrase_collector.map(crate::phrase_analysis::PhraseFeatureCollector::finish),
         coverage_ms: (processed_frames.saturating_mul(1_000) / u64::from(spec.sample_rate)),
-    }))
+    })))
 }
 
 fn estimate_envelope(envelope: &[f32], cancellation: &AtomicBool) -> Option<TempoEstimate> {
@@ -473,25 +484,41 @@ mod tests {
     fn loud_backbeats_in_pcm_do_not_confirm_bar_one() {
         const SAMPLE_RATE: u32 = 16_000;
         let fixture = WavFixture::new();
-        let mut writer = WavWriter::create(fixture.path(), WavSpec {
-            channels: 2, sample_rate: SAMPLE_RATE, bits_per_sample: 16,
-            sample_format: SampleFormat::Int,
-        }).unwrap();
+        let mut writer = WavWriter::create(
+            fixture.path(),
+            WavSpec {
+                channels: 2,
+                sample_rate: SAMPLE_RATE,
+                bits_per_sample: 16,
+                sample_format: SampleFormat::Int,
+            },
+        )
+        .unwrap();
         for frame in 0..SAMPLE_RATE * 32 {
             let beat = frame / (SAMPLE_RATE / 2);
             let within = frame % (SAMPLE_RATE / 2);
             let time = f64::from(within) / f64::from(SAMPLE_RATE);
             let attack = if time < 0.08 {
-                let (frequency, level) = if beat % 2 == 0 { (75.0, 0.35) } else { (1800.0, 0.8) };
+                let (frequency, level) = if beat.is_multiple_of(2) {
+                    (75.0, 0.35)
+                } else {
+                    (1800.0, 0.8)
+                };
                 level * (1.0 - time / 0.08) * (std::f64::consts::TAU * frequency * time).sin()
-            } else { 0.0 };
+            } else {
+                0.0
+            };
             let sample = (attack * f64::from(i16::MAX)) as i16;
             writer.write_sample(sample).unwrap();
             writer.write_sample(sample).unwrap();
         }
         writer.finalize().unwrap();
-        let attempt = analyze_wav_with_grid(fixture.path(), &AtomicBool::new(false), |_, _| {}, true).unwrap();
-        let AnalysisAttempt::Complete(analysis) = attempt else { panic!("analysis cancelled"); };
+        let attempt =
+            analyze_wav_with_grid(fixture.path(), &AtomicBool::new(false), |_, _| {}, true)
+                .unwrap();
+        let AnalysisAttempt::Complete(analysis) = attempt else {
+            panic!("analysis cancelled");
+        };
         let grid = analysis.beatgrid.unwrap();
         assert!(grid.phase_ms.is_some());
         assert!(grid.downbeat_ms.is_none());
@@ -501,25 +528,44 @@ mod tests {
     fn shared_pcm_decoder_collects_tonal_evidence_only_when_requested() {
         let fixture = WavFixture::new();
         const SAMPLE_RATE: u32 = 16_000;
-        let mut writer = WavWriter::create(fixture.path(), WavSpec {
-            channels: 1, sample_rate: SAMPLE_RATE, bits_per_sample: 16,
-            sample_format: SampleFormat::Int,
-        }).unwrap();
+        let mut writer = WavWriter::create(
+            fixture.path(),
+            WavSpec {
+                channels: 1,
+                sample_rate: SAMPLE_RATE,
+                bits_per_sample: 16,
+                sample_format: SampleFormat::Int,
+            },
+        )
+        .unwrap();
         let frequencies = [261.6256, 329.6276, 391.9954, 523.2511];
         for frame in 0..SAMPLE_RATE * 16 {
             let note = (frame / SAMPLE_RATE) as usize % frequencies.len();
             let time = f64::from(frame % SAMPLE_RATE) / f64::from(SAMPLE_RATE);
-            let sample = (0.3 * f64::from(i16::MAX)
-                * (std::f64::consts::TAU * frequencies[note] * time).sin()) as i16;
+            let sample = (0.3
+                * f64::from(i16::MAX)
+                * (std::f64::consts::TAU * frequencies[note] * time).sin())
+                as i16;
             writer.write_sample(sample).unwrap();
         }
         writer.finalize().unwrap();
-        let AnalysisAttempt::Complete(plain) = analyze_wav(fixture.path(), &AtomicBool::new(false), |_, _| {}).unwrap()
-            else { panic!("analysis cancelled"); };
+        let AnalysisAttempt::Complete(plain) =
+            analyze_wav(fixture.path(), &AtomicBool::new(false), |_, _| {}).unwrap()
+        else {
+            panic!("analysis cancelled");
+        };
         assert!(plain.key.is_none());
         let AnalysisAttempt::Complete(analysis) = analyze_wav_with_features(
-            fixture.path(), &AtomicBool::new(false), |_, _| {}, false, true, false,
-        ).unwrap() else { panic!("analysis cancelled"); };
+            fixture.path(),
+            &AtomicBool::new(false),
+            |_, _| {},
+            false,
+            true,
+            false,
+        )
+        .unwrap() else {
+            panic!("analysis cancelled");
+        };
         let key = analysis.key.unwrap();
         assert!(key.analyzed_windows >= 8);
         assert!(key.candidate.is_some());

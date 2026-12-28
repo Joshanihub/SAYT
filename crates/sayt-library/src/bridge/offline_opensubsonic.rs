@@ -5,7 +5,9 @@ use std::{fs::File, io::Read, path::Path};
 use rusqlite::params;
 use serde::Serialize;
 
-use super::{identity_hash, normalized_path, opensubsonic, LibraryCatalog, MAX_EXPORT_BYTES, MAX_PAGE_SIZE};
+use super::{
+    identity_hash, normalized_path, opensubsonic, LibraryCatalog, MAX_EXPORT_BYTES, MAX_PAGE_SIZE,
+};
 use crate::unix_time_millis;
 
 #[derive(Serialize)]
@@ -59,10 +61,14 @@ impl LibraryCatalog {
         path: &Path,
         library_id: Option<&str>,
     ) -> Result<String, String> {
-        let canonical = path.canonicalize().map_err(|_| "The selected JSON file is unavailable.")?;
+        let canonical = path
+            .canonicalize()
+            .map_err(|_| "The selected JSON file is unavailable.")?;
         let mut bytes = Vec::new();
-        File::open(&canonical).map_err(|_| "Could not open the selected JSON file.")?
-            .take(MAX_EXPORT_BYTES + 1).read_to_end(&mut bytes)
+        File::open(&canonical)
+            .map_err(|_| "Could not open the selected JSON file.")?
+            .take(MAX_EXPORT_BYTES + 1)
+            .read_to_end(&mut bytes)
             .map_err(|_| "Could not read the selected JSON file.")?;
         if bytes.len() as u64 > MAX_EXPORT_BYTES {
             return Err("The JSON file exceeds the 32 MiB import limit.".into());
@@ -72,22 +78,34 @@ impl LibraryCatalog {
         let mut connection = self.connection()?;
         let transaction = connection.transaction().map_err(catalog_error)?;
         let id = if let Some(id) = library_id {
-            let exists: bool = transaction.query_row(
-                "SELECT EXISTS(SELECT 1 FROM offline_subsonic_libraries WHERE id = ?1)",
-                [id], |row| row.get(0),
-            ).map_err(catalog_error)?;
-            if !exists { return Err("The selected offline library no longer exists.".into()); }
+            let exists: bool = transaction
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM offline_subsonic_libraries WHERE id = ?1)",
+                    [id],
+                    |row| row.get(0),
+                )
+                .map_err(catalog_error)?;
+            if !exists {
+                return Err("The selected offline library no longer exists.".into());
+            }
             id.to_owned()
         } else {
-            identity_hash(&["offline-opensubsonic", &normalized_path(&canonical.to_string_lossy())])
+            identity_hash(&[
+                "offline-opensubsonic",
+                &normalized_path(&canonical.to_string_lossy()),
+            ])
         };
-        let name = canonical.file_stem().and_then(|name| name.to_str())
+        let name = canonical
+            .file_stem()
+            .and_then(|name| name.to_str())
             .unwrap_or("OpenSubsonic import");
-        transaction.execute(
-            "INSERT INTO offline_subsonic_libraries(id, name, imported_at) VALUES (?1, ?2, ?3)
+        transaction
+            .execute(
+                "INSERT INTO offline_subsonic_libraries(id, name, imported_at) VALUES (?1, ?2, ?3)
              ON CONFLICT(id) DO UPDATE SET imported_at = excluded.imported_at",
-            params![id, name, unix_time_millis()],
-        ).map_err(catalog_error)?;
+                params![id, name, unix_time_millis()],
+            )
+            .map_err(catalog_error)?;
         for song in imported.tracks {
             transaction.execute(
                 "INSERT INTO offline_subsonic_tracks(library_id, song_id, title, artist, album, duration_ms, cover_art_id)
@@ -131,45 +149,82 @@ impl LibraryCatalog {
 
     pub fn offline_opensubsonic_libraries(&self) -> Result<Vec<OfflineLibrary>, String> {
         let connection = self.connection()?;
-        let mut statement = connection.prepare(
-            "SELECT l.id, l.name, l.imported_at,
+        let mut statement = connection
+            .prepare(
+                "SELECT l.id, l.name, l.imported_at,
               (SELECT count(*) FROM offline_subsonic_tracks t WHERE t.library_id = l.id),
               (SELECT count(*) FROM offline_subsonic_playlists p WHERE p.library_id = l.id)
              FROM offline_subsonic_libraries l ORDER BY l.name COLLATE NOCASE, l.id",
-        ).map_err(catalog_error)?;
-        let rows = statement.query_map([], |row| Ok(OfflineLibrary {
-            id: row.get(0)?, name: row.get(1)?, imported_at: row.get(2)?,
-            track_count: row.get(3)?, playlist_count: row.get(4)?,
-        })).map_err(catalog_error)?;
+            )
+            .map_err(catalog_error)?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok(OfflineLibrary {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    imported_at: row.get(2)?,
+                    track_count: row.get(3)?,
+                    playlist_count: row.get(4)?,
+                })
+            })
+            .map_err(catalog_error)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(catalog_error)
     }
 
     pub fn offline_opensubsonic_playlists(
-        &self, library_id: &str, offset: u32, limit: u32,
+        &self,
+        library_id: &str,
+        offset: u32,
+        limit: u32,
     ) -> Result<OfflinePage<OfflinePlaylist>, String> {
         let connection = self.connection()?;
-        let total = connection.query_row(
-            "SELECT count(*) FROM offline_subsonic_playlists WHERE library_id = ?1",
-            [library_id], |row| row.get(0),
-        ).map_err(catalog_error)?;
-        let mut statement = connection.prepare(
-            "SELECT p.playlist_id, p.name, p.declared_count, p.entries_loaded,
+        let total = connection
+            .query_row(
+                "SELECT count(*) FROM offline_subsonic_playlists WHERE library_id = ?1",
+                [library_id],
+                |row| row.get(0),
+            )
+            .map_err(catalog_error)?;
+        let mut statement = connection
+            .prepare(
+                "SELECT p.playlist_id, p.name, p.declared_count, p.entries_loaded,
               (SELECT count(*) FROM offline_subsonic_entries e
                WHERE e.library_id = p.library_id AND e.playlist_id = p.playlist_id)
              FROM offline_subsonic_playlists p WHERE p.library_id = ?1
              ORDER BY p.name COLLATE NOCASE, p.playlist_id LIMIT ?2 OFFSET ?3",
-        ).map_err(catalog_error)?;
-        let rows = statement.query_map(params![library_id, limit.clamp(1, MAX_PAGE_SIZE), offset], |row|
-            Ok(OfflinePlaylist { id: row.get(0)?, name: row.get(1)?, declared_count: row.get(2)?,
-                entries_loaded: row.get(3)?, entry_count: row.get(4)? })
-        ).map_err(catalog_error)?;
-        Ok(OfflinePage { items: rows.collect::<Result<Vec<_>, _>>().map_err(catalog_error)?, total })
+            )
+            .map_err(catalog_error)?;
+        let rows = statement
+            .query_map(
+                params![library_id, limit.clamp(1, MAX_PAGE_SIZE), offset],
+                |row| {
+                    Ok(OfflinePlaylist {
+                        id: row.get(0)?,
+                        name: row.get(1)?,
+                        declared_count: row.get(2)?,
+                        entries_loaded: row.get(3)?,
+                        entry_count: row.get(4)?,
+                    })
+                },
+            )
+            .map_err(catalog_error)?;
+        Ok(OfflinePage {
+            items: rows.collect::<Result<Vec<_>, _>>().map_err(catalog_error)?,
+            total,
+        })
     }
 
     pub fn offline_opensubsonic_tracks(
-        &self, library_id: Option<&str>, playlist_id: Option<&str>, search: &str, offset: u32, limit: u32,
+        &self,
+        library_id: Option<&str>,
+        playlist_id: Option<&str>,
+        search: &str,
+        offset: u32,
+        limit: u32,
     ) -> Result<OfflinePage<OfflineTrack>, String> {
-        if search.chars().count() > 256 { return Err("Search must be 256 characters or fewer.".into()); }
+        if search.chars().count() > 256 {
+            return Err("Search must be 256 characters or fewer.".into());
+        }
         if playlist_id.is_some() && library_id.is_none() {
             return Err("Choose a library before opening a playlist.".into());
         }
@@ -186,26 +241,54 @@ impl LibraryCatalog {
         };
         let predicate = format!("AND (?3 = '' OR instr(lower(coalesce(t.title, '') || ' ' || coalesce(t.artist, '') || ' ' ||
             coalesce(t.album, '') || ' ' || coalesce({song_identity}, '')), lower(?3)) > 0)");
-        let total = connection.query_row(
-            &format!("SELECT count(*) {from} WHERE {filter} {predicate}"),
-            params![library_id, playlist_id, search.trim()], |row| row.get(0),
-        ).map_err(catalog_error)?;
+        let total = connection
+            .query_row(
+                &format!("SELECT count(*) {from} WHERE {filter} {predicate}"),
+                params![library_id, playlist_id, search.trim()],
+                |row| row.get(0),
+            )
+            .map_err(catalog_error)?;
         let mut statement = connection.prepare(
             &format!("SELECT {columns} {from} WHERE {filter} {predicate} ORDER BY {order} LIMIT ?4 OFFSET ?5"),
         ).map_err(catalog_error)?;
-        let rows = statement.query_map(params![library_id, playlist_id, search.trim(), limit.clamp(1, MAX_PAGE_SIZE), offset], |row|
-            Ok(OfflineTrack { library_id: row.get(0)?, library_name: row.get(1)?, song_id: row.get(2)?,
-                title: row.get(3)?, artist: row.get(4)?, album: row.get(5)?, duration_ms: row.get(6)?,
-                cover_art_id: row.get(7)?, position: row.get(8)? })
-        ).map_err(catalog_error)?;
-        Ok(OfflinePage { items: rows.collect::<Result<Vec<_>, _>>().map_err(catalog_error)?, total })
+        let rows = statement
+            .query_map(
+                params![
+                    library_id,
+                    playlist_id,
+                    search.trim(),
+                    limit.clamp(1, MAX_PAGE_SIZE),
+                    offset
+                ],
+                |row| {
+                    Ok(OfflineTrack {
+                        library_id: row.get(0)?,
+                        library_name: row.get(1)?,
+                        song_id: row.get(2)?,
+                        title: row.get(3)?,
+                        artist: row.get(4)?,
+                        album: row.get(5)?,
+                        duration_ms: row.get(6)?,
+                        cover_art_id: row.get(7)?,
+                        position: row.get(8)?,
+                    })
+                },
+            )
+            .map_err(catalog_error)?;
+        Ok(OfflinePage {
+            items: rows.collect::<Result<Vec<_>, _>>().map_err(catalog_error)?,
+            total,
+        })
     }
 
     pub fn remove_offline_opensubsonic_library(&self, id: &str) -> Result<(), String> {
-        let changed = self.connection()?.execute(
-            "DELETE FROM offline_subsonic_libraries WHERE id = ?1", [id],
-        ).map_err(catalog_error)?;
-        if changed == 0 { return Err("This offline library no longer exists.".into()); }
+        let changed = self
+            .connection()?
+            .execute("DELETE FROM offline_subsonic_libraries WHERE id = ?1", [id])
+            .map_err(catalog_error)?;
+        if changed == 0 {
+            return Err("This offline library no longer exists.".into());
+        }
         Ok(())
     }
 }

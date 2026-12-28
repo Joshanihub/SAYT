@@ -2,8 +2,8 @@
 
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-26<br>
-**Version:** 0.4.99
+**Date:** 2026-12-28<br>
+**Version:** 0.5.3
 
 The controlling execution mandate is [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md`](SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md) (SHA-256 `9ecc53cb9009bb2cba656c7ead95e57635f7b88b01ff3c971d7fa5dc314d1f8b`). Product scope, architecture and design intent remain grounded in the aligned [Master Implementation Guide](SAYT_CODEX_MASTER_IMPLEMENTATION_GUIDE.md) v2.1.4 and [Mochy-Inspired UI/UX Design Direction](SAYT_MOCHY_INSPIRED_UI_UX_DESIGN_DIRECTION.md) v1.0.3.
 
@@ -17,18 +17,60 @@ schema v13 proposal/review persistence, the Preparation review controls and
 distinct waveform overlays. Proposal acceptance is explicit and uses the
 existing manual-section validation path; manual annotations stay separate.
 Same-source/same-version reanalysis retains a matching review decision and
-edited interval. Source-level regression cases were added. Static source
-review and `git diff --check` completed without errors. Tests, builds,
-formatters, application launches, packaging, physical checks and CI were NOT
-RUN. Runtime behavior, representative-music accuracy and founder acceptance
-are unverified. This slice is delivered directly on `main`; the exact commit
-and remote-head result are recorded in the delivery report.
+edited interval. The final locked Rust workspace run passed all 192 tests,
+including phrase detection, cancellation, persistence/reopen and migration
+coverage. Frontend tests, typecheck, lint and Vite build passed. The native Home
+window and accessibility tree were observed after narrowly authorizing the
+main-window `event.listen` and `event.unlisten` permissions. An isolated empty
+folder scan displayed completed progress with zero tracks, and navigation
+away/back exercised listener cleanup and re-registration without permission
+errors. Phrase review interaction and representative-music accuracy were not
+exercised. Founder acceptance, physical output, packaging and exact-head CI
+remain open.
+
+## M3 Screen 04 automatic cue and loop suggestions — current implementation status
+
+Implemented in the `C:\Dev\SAYT` `main` working tree from starting commit
+`2bc04193765f93f4286eba043b3a3a77c43e8198`. The bounded shared PCM pass now
+produces review-only transition cues and repeated-region loops. Reviewed manual
+or accepted phrase sections can label measured transitions; section labels
+alone do not create cues. Separate schema-v14 storage records source digest,
+algorithm, coverage, evidence, alignment, editable timestamps and review state.
+Same-source/version reanalysis carries decisions only for matching candidates.
+Accept, reject and edit operations are track-scoped; acceptance reuses manual
+marker validation. Accepted preparation markers do not modify deck or live
+playback state.
+
+Focused marker Rust and frontend suites passed before final integration. The
+full frontend suite passed 172/172 across 21 files; typecheck, lint, and Vite
+production build passed. Locked all-target Cargo check and strict workspace
+Clippy passed. The final locked Rust workspace run passed 192/192 (desktop 15,
+engine 68, library 109), resolving the four failures found in an earlier run.
+Review fixes refresh persisted marker status after manual removal, preserve
+the whole-track Groove evidence score, and move reject-time file hashing onto
+Tauri's blocking pool. Changed-source Prettier checks passed; the whole-repo
+check still reports nine unrelated tracked files.
+
+The final isolated Tauri development startup opened the actual SAYT Home window.
+Its accessibility tree showed the connected engine, default output, empty
+Deck A/B, and disabled transport. The exact capability grants only
+`core:event:allow-listen` and `core:event:allow-unlisten`, scoped to the
+existing `main` window; it grants no `core:event:default`, emit, or emit-to
+permission. In the isolated profile, scanning one empty C: temporary folder
+displayed “Scanned 1 folder: 0 tracks indexed, 0 not loadable, 0 unreadable.”
+Navigating away from Library and back exercised listener cleanup and
+re-registration; no permission errors appeared in the dev session output. No
+audio was imported or played, and no device setting changed. The actual app
+window remains open on Home. Vite build and development startup do not
+establish packaged release readiness. Cue/loop review interaction,
+representative-music quality, accessibility review, founder acceptance,
+physical output, packaging and exact-head CI remain open.
 
 ## Historical delivery state — M1 gate and M4 Bridge implementation
 
 The dated bullets below retain evidence and state from earlier project
 checkpoints. They are historical and do not describe the current main head;
-the phrase-analysis status above is the current source status for this task.
+the M3 sections above record the current source status.
 
 **Historical Screen 04 source checkpoint:** This earlier source increment hardened the key estimate with anti-alias filtering and sustained tonal-evidence checks, kept embedded metadata and saved corrections distinct, and added regression cases for roots, cancellation and migration preservation. Its automated tests were NOT RUN. Desktop runtime, representative-music evaluation, founder acceptance and hardware remain unverified.
 

@@ -6,7 +6,9 @@ use super::{identity_hash, SourcePlaylist, SourceTrack};
 const MAX_TRACKS: usize = 200_000;
 const SUPPORTED_VERSION: &str = "1.0/Serato ScratchLive Crate";
 
-fn record(bytes: &[u8]) -> Result<(&[u8], &[u8], &[u8]), String> {
+type RecordParts<'a> = (&'a [u8], &'a [u8], &'a [u8]);
+
+fn record(bytes: &[u8]) -> Result<RecordParts<'_>, String> {
     if bytes.len() < 8 {
         return Err("The Serato crate has a truncated record header.".into());
     }
@@ -18,11 +20,14 @@ fn record(bytes: &[u8]) -> Result<(&[u8], &[u8], &[u8]), String> {
 }
 
 fn text(bytes: &[u8]) -> Result<String, String> {
-    if bytes.len() % 2 != 0 {
+    if !bytes.len().is_multiple_of(2) {
         return Err("The Serato crate contains incomplete UTF-16 text.".into());
     }
-    let units: Vec<u16> = bytes.chunks_exact(2)
-        .map(|pair| u16::from_be_bytes([pair[0], pair[1]])).collect();
+    let (pairs, remainder) = bytes.as_chunks::<2>();
+    if !remainder.is_empty() {
+        return Err("The Serato crate contains incomplete UTF-16 text.".into());
+    }
+    let units: Vec<u16> = pairs.iter().map(|pair| u16::from_be_bytes(*pair)).collect();
     let units = units.strip_prefix(&[0xfeff]).unwrap_or(&units);
     String::from_utf16(units).map_err(|_| "The Serato crate contains invalid UTF-16 text.".into())
 }
@@ -36,20 +41,28 @@ pub(super) fn parse(mut bytes: &[u8], name: &str) -> Result<Vec<SourcePlaylist>,
         bytes = rest;
         match tag {
             b"vrsn" => {
-                if version.is_some() { return Err("The Serato crate repeats its version record.".into()); }
+                if version.is_some() {
+                    return Err("The Serato crate repeats its version record.".into());
+                }
                 version = Some(text(payload)?);
             }
             b"otrk" => {
-                if items.len() >= MAX_TRACKS { return Err("The Serato crate contains too many tracks.".into()); }
+                if items.len() >= MAX_TRACKS {
+                    return Err("The Serato crate contains too many tracks.".into());
+                }
                 let mut nested = payload;
                 let mut path = None;
                 while !nested.is_empty() {
                     let (child, value, rest) = record(nested)?;
                     nested = rest;
                     if child == b"ptrk" {
-                        if path.is_some() { return Err("A Serato track repeats its path record.".into()); }
+                        if path.is_some() {
+                            return Err("A Serato track repeats its path record.".into());
+                        }
                         let decoded = text(value)?;
-                        if decoded.trim().is_empty() { return Err("A Serato track has an empty path.".into()); }
+                        if decoded.trim().is_empty() {
+                            return Err("A Serato track has an empty path.".into());
+                        }
                         path = Some(decoded);
                     }
                 }
@@ -61,15 +74,23 @@ pub(super) fn parse(mut bytes: &[u8], name: &str) -> Result<Vec<SourcePlaylist>,
                 items.push(SourceTrack {
                     artwork_url: None,
                     source_url: None,
-                    key, source_id: format!("serato:path:{path}"), title: filename,
-                    artist: None, album: None, duration_ms: None, isrc: None, location: Some(path),
+                    key,
+                    source_id: format!("serato:path:{path}"),
+                    title: filename,
+                    artist: None,
+                    album: None,
+                    duration_ms: None,
+                    isrc: None,
+                    location: Some(path),
                 });
             }
             _ => {} // Other top-level records do not describe track membership.
         }
     }
     if version.as_deref() != Some(SUPPORTED_VERSION) {
-        return Err("This Serato crate version is not supported. Export a standard Serato crate.".into());
+        return Err(
+            "This Serato crate version is not supported. Export a standard Serato crate.".into(),
+        );
     }
     let parts: Vec<&str> = name.split("%%").collect();
     let display_name = if parts.len() > 1 && parts.iter().all(|part| !part.is_empty()) {
@@ -109,7 +130,10 @@ mod tests {
         crate_bytes.extend(record_bytes(b"otrk", &track));
         let playlists = parse(&crate_bytes, "Example").unwrap();
         assert_eq!(playlists[0].items.len(), 2);
-        assert_eq!(playlists[0].items[0].location.as_deref(), Some("Music/Example.wav"));
+        assert_eq!(
+            playlists[0].items[0].location.as_deref(),
+            Some("Music/Example.wav")
+        );
         assert_ne!(playlists[0].items[0].key, playlists[0].items[1].key);
         crate_bytes.pop();
         assert!(parse(&crate_bytes, "Example").is_err());

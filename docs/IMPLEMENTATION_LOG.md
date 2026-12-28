@@ -2,8 +2,51 @@
 
 **Status:** ACTIVE<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-26<br>
-**Version:** 0.4.24
+**Date:** 2026-12-28<br>
+**Version:** 0.4.28
+
+## 2026-12-27 — Automatic cue and loop suggestions, startup closeout
+
+- Added versioned PCM transition-cue and repeated-region loop proposals, explicit review/edit/reject/accept operations, schema-v14 persistence with source/version identity, and track-scoped cancellable analysis. Acceptance uses existing marker validation and creates preparation catalog records only; it does not control either live deck.
+- Added the Library analysis controls and distinct proposed-versus-saved waveform state. The marker detector/persistence tests passed 11/11, the migration preservation test passed 1/1, and the focused frontend suites passed 11/11.
+- Reconciled Cargo pins and lockfile for startup: moved direct SHA-2 pins to 0.11.3, retained exact serde_json 1.0.157, and switched root package delegation to Corepack. `cargo check --workspace --all-targets --locked`, strict workspace Clippy, frontend lint/typecheck, all 171 frontend tests, and Vite build passed.
+
+## 2026-12-28 — M3 review checkpoint (superseded by final closeout below)
+
+This records an intermediate review state. Its 191-test Rust total and
+10-file repository formatting result were current at that checkpoint; the
+later final closeout below supersedes those totals and records the successful
+permission-scoped native event run.
+
+- The execution history records a task-level `invalid_prompt` rejection with
+  the generic message “Invalid prompt: your prompt was flagged as potentially
+  violating our usage policy.” The exact rejected request is not present in
+  the available transcript. Immediately before it, the assistant stated an
+  intent to stop the Tauri development process it had launched and finish the
+  closeout; no stop command is recorded afterward. A separate read-only agent
+  report followed and identified three review defects. The transcript does not
+  establish that its prompt caused the rejection or that the rejection was a
+  tool-operation failure.
+- Recovered the M3 objective from the accepted cue/loop requirements and the
+  surrounding closeout: finish review, fix discovered defects, and reconcile
+  evidence. Corrected selected-track suggestion refresh after manual marker
+  removal, retained whole-track Groove evidence scoring, and moved reject-time
+  hashing to Tauri's blocking pool. Added regression coverage.
+- Final automated results: Rust workspace 192/192; frontend 172/172; locked
+  all-target Cargo check and strict Clippy passed. Frontend lint, typecheck and
+  Vite build passed. These do not establish package or representative-music
+  readiness.
+- Added the permanent Agent Prompt Rejection Recovery rule to root `AGENTS.md`.
+  It applies to direct and delegated prompts, requires recovery or an explicit
+  blocker, and forbids silently weakening acceptance criteria.
+- The initial full Rust run exposed four Library failures in beatgrid phase, detuned key evidence, ambiguous phrase classification, and phrase persistence. Fixed them with measured half-time alternatives, bounded detune tolerance for tonal bins, beat-scale groove matching, and low-duty-cycle periodic-attack support. The final locked Rust workspace passed 191/191. Repository-wide format check reports 10 untouched files. Cargo deny remains blocked by the current unapproved `CDLA-Permissive-2.0` dependency license. Exact results are in `VERIFICATION_EVIDENCE.md`.
+- The initial isolated Tauri startup rendered Home with an engine connection, default output, and empty decks. Its later event-listener permission failure was addressed in the final closeout below. Cue/loop interaction, representative-music accuracy, physical audio, founder acceptance, package verification, and CI remain open. No CI or package was run.
+
+## 2026-12-28 — Prompt-rejection recovery and final review corrections
+
+- The execution log records the generic message `Invalid prompt: your prompt was flagged as potentially violating our usage policy`, but does not expose the rejected prompt text or identify its request payload. The event is recorded as task completion, not as a failed tool result. Nearby evidence shows the independent read-only M3 review was submitted successfully and returned three P2 findings; the transcript does not tie that successful review prompt to the rejection.
+- Inference from the preceding assistant update: the intended next action was likely to finish the post-startup M3 review/delivery sequence, possibly including stopping the isolated dev session. The exact task cannot be confirmed. No prompt was reconstructed as fact and no safeguards were bypassed. The three concrete review findings were recovered from the completed reviewer result and corrected directly; the successfully opened SAYT window remains open as requested.
+- Final checks for these source corrections and exact-source native startup are recorded in `VERIFICATION_EVIDENCE.md`. The prompt rejection did not provide evidence that a specific M3 acceptance item failed; remaining acceptance gates stay listed in the matrix.
 
 ## 2026-12-26 — Stable identity for playlists without provider IDs
 
@@ -236,3 +279,55 @@ Passed on 2026-11-26: `cargo fmt --all --check`, `cargo check --workspace --all-
   review/reopen/reanalysis, and v12-to-v13 preservation. Tests, builds,
   formatters, app launches and CI were NOT RUN. Real-music detection quality,
   runtime, accessibility and founder acceptance remain unverified.
+
+## 2026-12-27 — M3 Screen 04 automatic cue and loop suggestions
+
+- Reconciled the Cargo startup blockers with the resolver: updated exact
+  `sha2` pins from the yanked 0.11.2 to 0.11.3, retained `serde_json 1.0.157`,
+  and fixed Corepack-safe root delegation. The initial lockfile was backed up
+  under the user's local Temp directory; source identity remains SHA-256.
+- Reused the shared local PCM feature pass. Added multiscale transition cues
+  and adjacent-region repetition loops with explicit heuristic evidence,
+  separate manual-anchor/downbeat/phase/elapsed alignment, reviewed phrase
+  labels, duplicate suppression and bounded candidate/history limits.
+- Added additive schema v14, track-scoped worker progress/cancellation,
+  persistent edit/reject/accept review, same-source/version candidate review
+  carry-forward, stale-source/version checks, and acceptance through existing
+  manual cue/loop validation. No deck or playback command is issued.
+- Added Preparation review cards, duration display, conflict/error states and
+  distinct waveform proposal overlays. Added synthetic detector, migration,
+  persistence, reanalysis and frontend contract/overlay regressions.
+- Focused checks passed: Rust marker tests 11/11, schema v13-to-v14 test 1/1,
+  frontend marker/waveform tests 11/11, typecheck and lint. Broader suites had
+  four Rust and nine frontend failures; these are recorded with exact names
+  and are not counted as passes. Final build and post-change native startup
+  are pending; representative-music quality and founder acceptance remain
+  unverified. No CI, package, physical audio or device-setting operation was
+  run.
+
+## 2026-12-28 — Prompt rejection recovery and native event permissions
+
+- The session history contains a generic task-level `invalid_prompt` rejection
+  but does not contain the rejected prompt text. Immediately before it, the
+  assistant stated an intent to stop its own Tauri development session and
+  finish closeout; no stop command is recorded afterward. A later independent
+  read-only review reported three code findings, but the available history
+  does not establish that review prompt was the rejected prompt. The reason
+  for rejection is not present, so no policy cause is inferred.
+- Root `AGENTS.md` now requires preserving the objective, checking execution
+  history for exact wording, distinguishing recovered facts from inference,
+  and continuing legitimate work without weakening criteria or silently
+  skipping a rejected subtask.
+- Fixed the three reviewed findings: manual marker removal refreshes proposal
+  conflict state, whole-track Groove proposals retain measured similarity
+  evidence, and rejection-time full-file hashing runs on Tauri's blocking
+  worker pool. The final locked Rust suite passed 192/192 and frontend suite
+  passed 172/172; locked check, strict Clippy, lint, typecheck, and Vite build
+  passed. Whole-repository Prettier still reports nine unrelated files.
+- With explicit founder authorization, added only
+  `core:event:allow-listen` and `core:event:allow-unlisten` to a capability
+  scoped to `main`. Native development startup, Home accessibility state,
+  empty-folder scan progress, navigation-driven listener cleanup, and
+  re-registration were observed without permission errors. The window was
+  left open on Home. No music was imported or played; no physical audio,
+  packaged release, or CI verification is claimed.

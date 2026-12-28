@@ -195,7 +195,11 @@ function createBrowseViewProps(
 describe("M1 desktop workspace", () => {
   it("exposes truthful Bridge import formats and capability limits", () => {
     const markup = renderToStaticMarkup(
-      <BridgeWorkspace loadingDeck={null} onLoadTrack={vi.fn()} />,
+      <BridgeWorkspace
+        loadingDeck={null}
+        onLoadTrack={vi.fn()}
+        onLibraryChanged={vi.fn()}
+      />,
     );
     for (const label of [
       "Import rekordbox XML",
@@ -207,7 +211,7 @@ describe("M1 desktop workspace", () => {
       expect(markup).toContain(label);
     }
     expect(markup).toContain(
-      "Account connections and streaming playback are not available",
+      "OpenSubsonic playback is unavailable and no server is connected.",
     );
     expect(markup).toContain("Loading imported playlists");
   });
@@ -221,31 +225,27 @@ describe("M1 desktop workspace", () => {
     expect(markup.every((icon) => icon.includes('aria-hidden="true"'))).toBe(
       true,
     );
-    expect(markup.map((icon) => icon.match(/>([a-z_]+)<\/span>/)?.[1])).toEqual(
-      M1_MATERIAL_ICON_NAMES,
+    expect(markup.slice(0, 2).every((icon) => icon.includes("<svg"))).toBe(
+      true,
     );
+    expect(
+      markup.slice(2).map((icon) => icon.match(/>([a-z_]+)<\/span>/)?.[1]),
+    ).toEqual(M1_MATERIAL_ICON_NAMES.slice(2));
   });
 
-  it("renders the implemented navigation and two real deck surfaces", () => {
+  it("renders the current Home route and implemented workspace navigation", () => {
     const markup = renderToStaticMarkup(<App />);
 
-    expect(markup).toContain("DJ Workspace");
+    expect(markup).toContain("Ready for your next session");
+    expect(markup).toContain('aria-label="Current session"');
+    expect(markup).toContain('title="DJ" aria-label="DJ"');
     expect(markup).toContain("Library");
+    expect(markup).toContain("Preparation");
+    expect(markup).toContain("Studio");
+    expect(markup).toContain("Stage");
+    expect(markup).toContain("Connect");
     expect(markup).toContain("Settings");
-    expect(markup).toContain("DECK A");
-    expect(markup).toContain("DECK B");
-    expect(markup).toContain("Quick crate");
-    expect(markup).toContain("Crossfader");
-    expect(
-      markup.match(/aria-label="Deck [AB] performance pads"/g),
-    ).toHaveLength(2);
-    expect(
-      markup.match(/aria-label="Deck [AB] performance mode"/g),
-    ).toHaveLength(2);
-    expect(markup).toContain('aria-label="Master output peak level"');
     expect(markup).toContain('aria-label="SAYT navigation rail"');
-    expect(markup).not.toContain("Bridge is not implemented in M1");
-    expect(markup).toContain("No WAV loaded");
     expect(markup).toContain("Output: Checking output devices");
     expect(markup).not.toContain("Output: System default output");
   });
@@ -296,7 +296,7 @@ describe("M1 desktop workspace", () => {
       /nav-item active" title="Studio" aria-label="Studio" aria-current="page"[^>]*>[\s\S]*?<span class="nav-label">Studio<\/span>/,
     );
     expect(markup).toContain("Professional routing is not enabled yet.");
-    expect(markup).toContain("Per-channel meter unavailable");
+    expect(markup).toContain("per-channel meters, automation");
     expect(markup).toContain("M1 BRIDGE");
   });
 
@@ -681,7 +681,8 @@ describe("M1 desktop workspace", () => {
     );
 
     expect(markup).toContain("0 / 2 decks loaded");
-    expect(markup).toContain("No WAV selected");
+    expect(markup).toContain("No audio selected");
+    expect(markup).toContain("Choose a local WAV or MP3 file");
     expect(markup).toContain(
       "The library catalog stores file references and does not copy or edit your audio.",
     );
@@ -702,9 +703,7 @@ describe("M1 desktop workspace", () => {
       />,
     );
 
-    expect(markup).toContain(
-      'aria-label="Deck A waveform from loaded WAV audio"',
-    );
+    expect(markup).toContain('aria-label="Deck A waveform"');
     expect(markup).toContain("height:44%");
     expect(markup).toContain("height:88%");
     expect(markup).toContain("left:50%");

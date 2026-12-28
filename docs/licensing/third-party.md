@@ -13,46 +13,46 @@ The project owner has not selected a license. No SAYT license grant is included 
 
 ## Direct dependencies
 
-| Ecosystem | Package                |         Exact version | License           | Role                                                                                                    |
-| --------- | ---------------------- | --------------------: | ----------------- | ------------------------------------------------------------------------------------------------------- |
-| Rust      | `tauri`                |                2.12.7 | Apache-2.0        | Desktop application shell                                                                               |
-| Rust      | `tauri-build`          |                 2.7.6 | Apache-2.0        | Tauri build-time integration                                                                            |
-| Rust      | `tauri-plugin-dialog`  |                 2.4.0 | Apache-2.0 OR MIT | User-selected file dialog                                                                               |
-| Rust      | `cpal`                 |                0.18.2 | Apache-2.0        | M1 OS output with stable device IDs and numeric PCM conversions; physical device behavior unverified    |
-| Rust      | `futures-channel`      |                0.3.34 | MIT OR Apache-2.0 | One-shot async bridge from native file-picker callback to Tauri command                                 |
-| Rust      | `rtrb`                 |                 0.4.1 | MIT OR Apache-2.0 | Bounded single-producer/single-consumer command and retired-track queues                                |
-| Rust      | `nanomp3-core`         |                 0.2.0 | MIT OR Apache-2.0 | Incremental MP3 decoding in `sayt-decode` (default features disabled)                                  |
+| Ecosystem | Package                |         Exact version | License           | Role                                                                                                     |
+| --------- | ---------------------- | --------------------: | ----------------- | -------------------------------------------------------------------------------------------------------- |
+| Rust      | `tauri`                |                2.12.7 | Apache-2.0        | Desktop application shell                                                                                |
+| Rust      | `tauri-build`          |                 2.7.6 | Apache-2.0        | Tauri build-time integration                                                                             |
+| Rust      | `tauri-plugin-dialog`  |                 2.4.0 | Apache-2.0 OR MIT | User-selected file dialog                                                                                |
+| Rust      | `cpal`                 |                0.18.2 | Apache-2.0        | M1 OS output with stable device IDs and numeric PCM conversions; physical device behavior unverified     |
+| Rust      | `futures-channel`      |                0.3.34 | MIT OR Apache-2.0 | One-shot async bridge from native file-picker callback to Tauri command                                  |
+| Rust      | `rtrb`                 |                 0.4.1 | MIT OR Apache-2.0 | Bounded single-producer/single-consumer command and retired-track queues                                 |
+| Rust      | `nanomp3-core`         |                 0.2.0 | MIT OR Apache-2.0 | Incremental MP3 decoding in `sayt-decode` (default features disabled)                                    |
 | Rust      | `reqwest`              |                0.13.5 | MIT OR Apache-2.0 | Audius HTTPS metadata resolution and bounded HTTP Range stream transport (worker-thread blocking client) |
 | Rust      | `hound`                |                 3.5.1 | Apache-2.0        | PCM WAV reader in `sayt-decode` and WAV support in `sayt-engine`                                         |
-| Rust      | `base64`               |                0.23.1 | MIT OR Apache-2.0 | Bounded embedded-artwork data URLs for the selected-track inspector                                     |
-| Rust      | `lofty`                |                0.25.5 | MIT OR Apache-2.0 | Local tag, duration, BPM/key, and on-demand artwork metadata parsing                                    |
-| Rust      | `plist`                |                1.10.4 | MIT               | Apple Music/iTunes XML property-list export reader                                                      |
-| Rust      | `quick-xml`            |                0.42.0 | MIT               | rekordbox and Traktor playlist XML parsing                                                              |
-| Rust      | `rusqlite`             |                0.43.0 | MIT               | App-local transactional music catalog and online backup                                                 |
-| Rust      | `serde`                |               1.0.228 | MIT OR Apache-2.0 | Tauri and engine snapshot serialization                                                                 |
-| Rust      | `serde_json`           |               1.0.157 | MIT OR Apache-2.0 | Tauri snapshots, persisted Hot Cue encoding and Spotify export parsing                                  |
-| Rust      | `sha2`                 |                0.11.2 | MIT OR Apache-2.0 | Full-file content identity for duplicate/move recovery                                                  |
-| Rust      | `walkdir`              |                 2.5.1 | Unlicense/MIT     | Recursive selected-root scan with symlink following disabled                                            |
-| Rust      | `tracing`              |                0.1.44 | MIT               | Structured startup logging                                                                              |
-| Rust      | `tracing-subscriber`   |                0.3.23 | MIT               | JSON logs and environment filter                                                                        |
-| npm       | `react`                |                19.3.1 | MIT               | UI runtime                                                                                              |
-| npm       | `react-dom`            |                19.3.1 | MIT               | DOM renderer and server-render smoke test                                                               |
-| npm       | `@tauri-apps/api`      |                 2.9.1 | Apache-2.0 OR MIT | Tauri command invocation from the desktop UI; official ecosystem release index lists 2.12.5             |
-| npm       | `@tauri-apps/cli`      |                2.12.6 | Apache-2.0        | Desktop development/build CLI                                                                           |
-| npm       | `@types/react`         |                19.3.0 | MIT               | React types; newer patches were inside the configured 24-hour release hold                              |
-| npm       | `@types/react-dom`     |                19.3.0 | MIT               | React DOM types                                                                                         |
-| npm       | `typescript`           |                 6.0.3 | Apache-2.0        | Static type checking; TypeScript 7 is outside the declared range of the pinned TypeScript ESLint parser |
-| npm       | `vite`                 |                 8.3.8 | MIT               | Frontend dev server and bundler                                                                         |
-| npm       | `@vitejs/plugin-react` |                 6.3.0 | MIT               | React integration for Vite                                                                              |
-| npm       | `eslint`               |               10.15.0 | MIT               | Linting                                                                                                 |
-| npm       | `typescript-eslint`    |                8.74.0 | MIT               | TypeScript lint configuration                                                                           |
-| npm       | `prettier`             |                3.10.1 | MIT               | Formatting                                                                                              |
-| npm       | `vitest`               |                 5.1.1 | MIT               | UI shell test runner; 5.1.2 was inside the configured 24-hour release hold                              |
-| npm       | `pnpm`                 |               12.23.0 | MIT               | Workspace package manager                                                                               |
-| Python    | `fonttools`            |                4.68.0 | MIT               | Optional, pinned Material Symbols subset build tool                                                     |
-| Python    | `Brotli`               |                 1.2.1 | MIT               | Optional WOFF2 compression dependency for the subset build                                              |
-| CI        | `actions/checkout`     | v7.0.1, commit-pinned | MIT               | Checkout; immutable SHA in workflow                                                                     |
-| CI        | `actions/setup-node`   | v7.1.0, commit-pinned | MIT               | Pinned Node runtime; immutable SHA in workflow                                                          |
+| Rust      | `base64`               |                0.23.1 | MIT OR Apache-2.0 | Bounded embedded-artwork data URLs for the selected-track inspector                                      |
+| Rust      | `lofty`                |                0.25.5 | MIT OR Apache-2.0 | Local tag, duration, BPM/key, and on-demand artwork metadata parsing                                     |
+| Rust      | `plist`                |                1.10.4 | MIT               | Apple Music/iTunes XML property-list export reader                                                       |
+| Rust      | `quick-xml`            |                0.42.0 | MIT               | rekordbox and Traktor playlist XML parsing                                                               |
+| Rust      | `rusqlite`             |                0.43.0 | MIT               | App-local transactional music catalog and online backup                                                  |
+| Rust      | `serde`                |               1.0.228 | MIT OR Apache-2.0 | Tauri and engine snapshot serialization                                                                  |
+| Rust      | `serde_json`           |               1.0.157 | MIT OR Apache-2.0 | Tauri snapshots, persisted Hot Cue and cue/loop evidence encoding, Spotify export parsing                |
+| Rust      | `sha2`                 |                0.11.3 | MIT OR Apache-2.0 | Full-file content identity for duplicate/move recovery and versioned local analysis                      |
+| Rust      | `walkdir`              |                 2.5.1 | Unlicense/MIT     | Recursive selected-root scan with symlink following disabled                                             |
+| Rust      | `tracing`              |                0.1.44 | MIT               | Structured startup logging                                                                               |
+| Rust      | `tracing-subscriber`   |                0.3.23 | MIT               | JSON logs and environment filter                                                                         |
+| npm       | `react`                |                19.3.1 | MIT               | UI runtime                                                                                               |
+| npm       | `react-dom`            |                19.3.1 | MIT               | DOM renderer and server-render smoke test                                                                |
+| npm       | `@tauri-apps/api`      |                 2.9.1 | Apache-2.0 OR MIT | Tauri command invocation from the desktop UI; official ecosystem release index lists 2.12.5              |
+| npm       | `@tauri-apps/cli`      |                2.12.6 | Apache-2.0        | Desktop development/build CLI                                                                            |
+| npm       | `@types/react`         |                19.3.0 | MIT               | React types; newer patches were inside the configured 24-hour release hold                               |
+| npm       | `@types/react-dom`     |                19.3.0 | MIT               | React DOM types                                                                                          |
+| npm       | `typescript`           |                 6.0.3 | Apache-2.0        | Static type checking; TypeScript 7 is outside the declared range of the pinned TypeScript ESLint parser  |
+| npm       | `vite`                 |                 8.3.8 | MIT               | Frontend dev server and bundler                                                                          |
+| npm       | `@vitejs/plugin-react` |                 6.3.0 | MIT               | React integration for Vite                                                                               |
+| npm       | `eslint`               |               10.15.0 | MIT               | Linting                                                                                                  |
+| npm       | `typescript-eslint`    |                8.74.0 | MIT               | TypeScript lint configuration                                                                            |
+| npm       | `prettier`             |                3.10.1 | MIT               | Formatting                                                                                               |
+| npm       | `vitest`               |                 5.1.1 | MIT               | UI shell test runner; 5.1.2 was inside the configured 24-hour release hold                               |
+| npm       | `pnpm`                 |               12.23.0 | MIT               | Workspace package manager                                                                                |
+| Python    | `fonttools`            |                4.68.0 | MIT               | Optional, pinned Material Symbols subset build tool                                                      |
+| Python    | `Brotli`               |                 1.2.1 | MIT               | Optional WOFF2 compression dependency for the subset build                                               |
+| CI        | `actions/checkout`     | v7.0.1, commit-pinned | MIT               | Checkout; immutable SHA in workflow                                                                      |
+| CI        | `actions/setup-node`   | v7.1.0, commit-pinned | MIT               | Pinned Node runtime; immutable SHA in workflow                                                           |
 
 ## Audius HTTPS transport license notes
 
@@ -68,6 +68,7 @@ include third-party-origin components and should remain in the distribution
 SBOM/license review.
 
 Relevant upstream license records:
+
 - [reqwest 0.13.5](https://crates.io/crates/reqwest/0.13.5)
 - [rustls-platform-verifier 0.7.1](https://crates.io/crates/rustls-platform-verifier/0.7.1)
 - [aws-lc-rs 1.20.0](https://crates.io/crates/aws-lc-rs/1.20.0)

@@ -287,3 +287,29 @@ source identity, review reopen/reanalysis, manual conflict and schema-v12
 preservation. They have not been executed for this source change. Desktop
 runtime, real-music classification accuracy and founder acceptance remain
 unverified.
+
+## Automatic cue and loop suggestions
+
+`pcm-cue-loop-suggestions-v1` runs on the catalog worker and reuses the same
+bounded structural PCM summaries. Cue boundaries use energy, band balance,
+attack and flux differences over 2- and 8-second contexts. A reviewed phrase
+boundary can name a measured transition but cannot create a cue by itself.
+Loop candidates compare adjacent feature regions from 2 to 16 seconds for
+transient correlation, spectral-band similarity, energy similarity and active
+non-static content. These are similarity heuristics, not audio previews or
+measured commercial-music accuracy.
+
+Schema v14 keeps analysis history and proposed/editable cue and loop rows
+separate from manual preparation markers. Source digest and algorithm version
+are checked on restore and review; the content digest is checked around
+analysis and before persistence. Cancellation rolls the transaction back.
+Matching candidate identity is required to carry a prior edit or decision
+through same-source/same-version reanalysis. Manual/estimated bar alignment,
+beat-phase-only alignment and elapsed time are explicit, separate states.
+
+The Preparation UI allows users to inspect evidence and scores, edit, reject,
+or explicitly accept. Acceptance calls the existing manual cue/loop validation
+inside the catalog transaction. It does not send a seek, Hot Cue, loop, tempo
+or mixer command to the audio callback. Targeted marker tests have been run;
+full-suite unrelated failures, Windows feature interaction, representative
+music quality and founder acceptance remain open.

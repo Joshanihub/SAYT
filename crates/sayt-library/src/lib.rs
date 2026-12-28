@@ -20,18 +20,30 @@ mod bpm_analysis;
 mod bridge;
 mod key_analysis;
 mod key_catalog;
+mod marker_analysis;
+mod marker_catalog;
 mod phrase_analysis;
 mod phrase_catalog;
-pub use key_analysis::{KeyAlternative, KeyEstimate, KeyMode, MusicalKey};
-pub use key_catalog::{KeyAnalysisRecord, KeyPreparation};
-pub use phrase_analysis::{PhraseAlignment, PhraseBoundaryEvidence, PhraseConfidence};
-pub use phrase_catalog::{PhraseAnalysisRecord, PhrasePreparation, PhraseProposal, PhraseProposalStatus};
-pub use beatgrid_analysis::{DownbeatEvidence, GridConfidence, GridEstimate, GridStatus, TempoAlternative};
+pub use beatgrid_analysis::{
+    DownbeatEvidence, GridConfidence, GridEstimate, GridStatus, TempoAlternative,
+};
 pub use beatgrid_catalog::BeatgridAnalysisRecord;
 pub use bridge::{
     AudiusPlaylistInput, BridgeCopySummary, BridgeImportSummary, BridgeItem, BridgeMatchCandidate,
-    BridgePlaylist, BridgePlaylistDetail, OfflineLibrary, OfflinePage, OfflinePlaylist, OfflineTrack,
-    OnlineMatch, OnlineTrackMetadata, SmartDefinition, CollectionMember, CollectionPage, RelatedEntity, SourceCollection,
+    BridgePlaylist, BridgePlaylistDetail, CollectionMember, CollectionPage, OfflineLibrary,
+    OfflinePage, OfflinePlaylist, OfflineTrack, OnlineMatch, OnlineTrackMetadata, RelatedEntity,
+    SmartDefinition, SourceCollection,
+};
+pub use key_analysis::{KeyAlternative, KeyEstimate, KeyMode, MusicalKey};
+pub use key_catalog::{KeyAnalysisRecord, KeyPreparation};
+pub use marker_analysis::{
+    MarkerAcceptance, MarkerAnalysisProgress, MarkerAnalysisRecord, MarkerConfidence,
+    MarkerEvidence, MarkerPreparation, MarkerSuggestion, MarkerSuggestionStatus,
+    MarkerSuggestionType,
+};
+pub use phrase_analysis::{PhraseAlignment, PhraseBoundaryEvidence, PhraseConfidence};
+pub use phrase_catalog::{
+    PhraseAnalysisRecord, PhrasePreparation, PhraseProposal, PhraseProposalStatus,
 };
 
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
@@ -50,7 +62,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use walkdir::WalkDir;
 
-const SCHEMA_VERSION: i32 = 13;
+const SCHEMA_VERSION: i32 = 14;
 const SEARCH_PAGE_SIZE: u32 = 100;
 const MAX_PAGE_SIZE: u32 = 200;
 const MAX_SEARCH_CHARS: usize = 256;
@@ -346,7 +358,7 @@ fn preparation_track_duration(
         .map(|duration| duration.filter(|duration| duration.is_finite() && *duration > 0.0))
 }
 
-fn require_preparation_track_duration(
+pub(crate) fn require_preparation_track_duration(
     connection: &Connection,
     track_id: &str,
     marker_kind: &str,
@@ -358,7 +370,10 @@ fn require_preparation_track_duration(
     })
 }
 
-fn normalize_preparation_marker_name(name: &str, marker_kind: &str) -> Result<String, String> {
+pub(crate) fn normalize_preparation_marker_name(
+    name: &str,
+    marker_kind: &str,
+) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() {
         return Err(format!("Enter a name for the manual {marker_kind}."));
@@ -374,6 +389,105 @@ fn normalize_preparation_marker_name(name: &str, marker_kind: &str) -> Result<St
         ));
     }
     Ok(name.to_string())
+}
+
+pub(crate) fn insert_preparation_cue_point(
+    transaction: &Transaction<'_>,
+    track_id: &str,
+    name: &str,
+    position_ms: u64,
+) -> Result<PreparationCuePoint, String> {
+    let name = normalize_preparation_marker_name(name, "cue point")?;
+    let position_ms = i64::try_from(position_ms)
+        .map_err(|_| "Cue point time is too large for this track.".to_string())?;
+    let duration_seconds = require_preparation_track_duration(transaction, track_id, "cue point")?;
+    if position_ms as f64 / MILLISECONDS_PER_SECOND > duration_seconds {
+        return Err("Cue point time cannot exceed the track duration.".into());
+    }
+    let cue_count = transaction
+        .query_row(
+            "SELECT COUNT(*) FROM track_preparation_cue_points WHERE track_id = ?1",
+            [track_id],
+            |row| row.get::<_, u32>(0),
+        )
+        .map_err(|error| format!("Could not check the cue-point limit: {error}"))?;
+    if cue_count >= MAX_PREPARATION_CUE_POINTS_PER_TRACK {
+        return Err(format!(
+            "A track can contain at most {MAX_PREPARATION_CUE_POINTS_PER_TRACK} manual cue points. Remove one before adding another."
+        ));
+    }
+    let duplicate = transaction.query_row(
+        "SELECT EXISTS(SELECT 1 FROM track_preparation_cue_points WHERE track_id = ?1 AND position_ms = ?2)",
+        params![track_id, position_ms], |row| row.get::<_, bool>(0),
+    ).map_err(|error| format!("Could not check for a duplicate cue point: {error}"))?;
+    if duplicate {
+        return Err(
+            "A cue point already exists at this time. Choose another position and retry.".into(),
+        );
+    }
+    transaction.execute(
+        "INSERT INTO track_preparation_cue_points(track_id, name, position_ms) VALUES (?1, ?2, ?3)",
+        params![track_id, name, position_ms],
+    ).map_err(|error| format!("Could not save the manual cue point: {error}"))?;
+    Ok(PreparationCuePoint {
+        id: transaction.last_insert_rowid(),
+        name,
+        position_ms: position_ms as u64,
+    })
+}
+
+pub(crate) fn insert_preparation_loop_region(
+    transaction: &Transaction<'_>,
+    track_id: &str,
+    name: &str,
+    start_ms: u64,
+    end_ms: u64,
+) -> Result<PreparationLoopRegion, String> {
+    let name = normalize_preparation_marker_name(name, "loop region")?;
+    if start_ms >= end_ms {
+        return Err("Loop region end time must be later than its start time.".into());
+    }
+    let start_ms = i64::try_from(start_ms)
+        .map_err(|_| "Loop region start time is too large for this track.".to_string())?;
+    let end_ms = i64::try_from(end_ms)
+        .map_err(|_| "Loop region end time is too large for this track.".to_string())?;
+    let duration_seconds =
+        require_preparation_track_duration(transaction, track_id, "loop region")?;
+    if end_ms as f64 / MILLISECONDS_PER_SECOND > duration_seconds {
+        return Err("Loop region cannot end after the track duration.".into());
+    }
+    let loop_count = transaction
+        .query_row(
+            "SELECT COUNT(*) FROM track_preparation_loop_regions WHERE track_id = ?1",
+            [track_id],
+            |row| row.get::<_, u32>(0),
+        )
+        .map_err(|error| format!("Could not check the loop-region limit: {error}"))?;
+    if loop_count >= MAX_PREPARATION_LOOP_REGIONS_PER_TRACK {
+        return Err(format!(
+            "A track can contain at most {MAX_PREPARATION_LOOP_REGIONS_PER_TRACK} manual loop regions. Remove one before adding another."
+        ));
+    }
+    let duplicate = transaction.query_row(
+        "SELECT EXISTS(SELECT 1 FROM track_preparation_loop_regions WHERE track_id = ?1 AND start_ms = ?2 AND end_ms = ?3)",
+        params![track_id, start_ms, end_ms], |row| row.get::<_, bool>(0),
+    ).map_err(|error| format!("Could not check for a duplicate loop region: {error}"))?;
+    if duplicate {
+        return Err(
+            "A loop region already uses this exact range. Adjust the start or end and retry."
+                .into(),
+        );
+    }
+    transaction.execute(
+        "INSERT INTO track_preparation_loop_regions(track_id, name, start_ms, end_ms) VALUES (?1, ?2, ?3, ?4)",
+        params![track_id, name, start_ms, end_ms],
+    ).map_err(|error| format!("Could not save the manual loop region: {error}"))?;
+    Ok(PreparationLoopRegion {
+        id: transaction.last_insert_rowid(),
+        name,
+        start_ms: start_ms as u64,
+        end_ms: end_ms as u64,
+    })
 }
 
 impl LibraryCatalog {
@@ -771,8 +885,9 @@ impl LibraryCatalog {
             ).map_err(|error| format!("Could not add typed Bridge collections: {error}"))?;
         }
         if version < 11 {
-            connection.execute_batch(
-                "BEGIN IMMEDIATE;
+            connection
+                .execute_batch(
+                    "BEGIN IMMEDIATE;
                  CREATE TABLE automatic_beatgrids (
                    track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
                    source_sha256 TEXT NOT NULL, algorithm_version TEXT NOT NULL,
@@ -780,12 +895,14 @@ impl LibraryCatalog {
                    PRIMARY KEY(track_id, source_sha256, algorithm_version)
                  );
                  PRAGMA user_version = 11;
-                 COMMIT;"
-            ).map_err(|error| format!("Could not add automatic beatgrid storage: {error}"))?;
+                 COMMIT;",
+                )
+                .map_err(|error| format!("Could not add automatic beatgrid storage: {error}"))?;
         }
         if version < 12 {
-            connection.execute_batch(
-                "BEGIN IMMEDIATE;
+            connection
+                .execute_batch(
+                    "BEGIN IMMEDIATE;
                  CREATE TABLE track_key_analyses (
                    track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
                    source_sha256 TEXT NOT NULL, algorithm_version TEXT NOT NULL,
@@ -799,8 +916,9 @@ impl LibraryCatalog {
                    modified_at INTEGER NOT NULL
                  );
                  PRAGMA user_version = 12;
-                 COMMIT;"
-            ).map_err(|error| format!("Could not add key preparation storage: {error}"))?;
+                 COMMIT;",
+                )
+                .map_err(|error| format!("Could not add key preparation storage: {error}"))?;
         }
         if version < 13 {
             connection.execute_batch(
@@ -842,6 +960,66 @@ impl LibraryCatalog {
                  PRAGMA user_version = 13;
                  COMMIT;"
             ).map_err(|error| format!("Could not add automatic phrase proposal storage: {error}"))?;
+        }
+        if version < 14 {
+            connection.execute_batch(
+                "BEGIN IMMEDIATE;
+                 CREATE TABLE track_marker_analyses (
+                   id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                   source_sha256 TEXT NOT NULL,
+                   algorithm_version TEXT NOT NULL,
+                   coverage_ms INTEGER NOT NULL CHECK(coverage_ms >= 0),
+                   analyzed_at INTEGER NOT NULL
+                 );
+                 CREATE INDEX track_marker_analyses_latest
+                   ON track_marker_analyses(track_id, id DESC);
+                 CREATE TABLE automatic_marker_suggestions (
+                   id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   analysis_id INTEGER NOT NULL REFERENCES track_marker_analyses(id) ON DELETE CASCADE,
+                   candidate_key TEXT NOT NULL,
+                   suggestion_type TEXT NOT NULL CHECK(suggestion_type IN ('cue', 'loop')),
+                   suggested_name TEXT NOT NULL,
+                   suggested_position_ms INTEGER,
+                   suggested_start_ms INTEGER,
+                   suggested_end_ms INTEGER,
+                   name TEXT NOT NULL,
+                   position_ms INTEGER,
+                   start_ms INTEGER,
+                   end_ms INTEGER,
+                   heuristic_score REAL NOT NULL CHECK(heuristic_score BETWEEN 0 AND 1),
+                   confidence TEXT NOT NULL CHECK(confidence IN ('low', 'moderate', 'strong')),
+                   evidence_json TEXT NOT NULL,
+                   explanation TEXT NOT NULL,
+                   alignment TEXT NOT NULL CHECK(alignment IN (
+                     'manual_bar_anchor', 'estimated_downbeat', 'estimated_beat_phase',
+                     'elapsed_time', 'track_edge'
+                   )),
+                   source_section_id INTEGER REFERENCES track_phrase_sections(id) ON DELETE SET NULL,
+                   source_phrase_proposal_id INTEGER REFERENCES automatic_phrase_proposals(id) ON DELETE SET NULL,
+                   source_section_kind TEXT CHECK(source_section_kind IS NULL OR source_section_kind IN (
+                     'intro', 'groove', 'build', 'drop', 'break', 'climax', 'extension', 'outro'
+                   )),
+                   review_status TEXT NOT NULL CHECK(review_status IN ('proposed', 'conflict', 'accepted', 'rejected')),
+                   review_message TEXT,
+                   accepted_marker_id INTEGER,
+                   modified_at INTEGER NOT NULL,
+                   UNIQUE(analysis_id, candidate_key),
+                   CHECK(
+                     (suggestion_type = 'cue'
+                       AND suggested_position_ms >= 0 AND suggested_start_ms IS NULL AND suggested_end_ms IS NULL
+                       AND position_ms >= 0 AND start_ms IS NULL AND end_ms IS NULL)
+                     OR
+                     (suggestion_type = 'loop'
+                       AND suggested_position_ms IS NULL AND suggested_start_ms >= 0 AND suggested_end_ms > suggested_start_ms
+                       AND position_ms IS NULL AND start_ms >= 0 AND end_ms > start_ms)
+                   )
+                 );
+                 CREATE INDEX automatic_marker_suggestions_analysis
+                   ON automatic_marker_suggestions(analysis_id, suggestion_type, position_ms, start_ms, id);
+                 PRAGMA user_version = 14;
+                 COMMIT;"
+            ).map_err(|error| format!("Could not add automatic cue/loop suggestion storage: {error}"))?;
         }
         Ok(())
     }
@@ -1468,7 +1646,8 @@ impl LibraryCatalog {
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|error| format!("Could not begin the phrase-section save: {error}"))?;
-        let section = phrase_catalog::insert_manual_phrase(&transaction, track_id, kind, start_ms, end_ms)?;
+        let section =
+            phrase_catalog::insert_manual_phrase(&transaction, track_id, kind, start_ms, end_ms)?;
         transaction
             .commit()
             .map_err(|error| format!("Could not finish saving the phrase section: {error}"))?;
@@ -1550,59 +1729,11 @@ impl LibraryCatalog {
         name: &str,
         position_ms: u64,
     ) -> Result<PreparationCuePoint, String> {
-        let name = normalize_preparation_marker_name(name, "cue point")?;
-        let position_ms = i64::try_from(position_ms)
-            .map_err(|_| "Cue point time is too large for this track.".to_string())?;
         let mut connection = self.connection()?;
-        let duration_seconds =
-            require_preparation_track_duration(&connection, track_id, "cue point")?;
-        if position_ms as f64 / MILLISECONDS_PER_SECOND > duration_seconds {
-            return Err("Cue point time cannot exceed the track duration.".to_string());
-        }
-
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|error| format!("Could not begin saving the cue point: {error}"))?;
-        let cue_count = transaction
-            .query_row(
-                "SELECT COUNT(*) FROM track_preparation_cue_points WHERE track_id = ?1",
-                [track_id],
-                |row| row.get::<_, u32>(0),
-            )
-            .map_err(|error| format!("Could not check the cue-point limit: {error}"))?;
-        if cue_count >= MAX_PREPARATION_CUE_POINTS_PER_TRACK {
-            return Err(format!(
-                "A track can contain at most {MAX_PREPARATION_CUE_POINTS_PER_TRACK} manual cue points. Remove one before adding another."
-            ));
-        }
-        let duplicate = transaction
-            .query_row(
-                "SELECT EXISTS(
-                    SELECT 1 FROM track_preparation_cue_points
-                    WHERE track_id = ?1 AND position_ms = ?2
-                 )",
-                params![track_id, position_ms],
-                |row| row.get::<_, bool>(0),
-            )
-            .map_err(|error| format!("Could not check for a duplicate cue point: {error}"))?;
-        if duplicate {
-            return Err(
-                "A cue point already exists at this time. Choose another position and retry."
-                    .to_string(),
-            );
-        }
-        transaction
-            .execute(
-                "INSERT INTO track_preparation_cue_points(track_id, name, position_ms)
-                 VALUES (?1, ?2, ?3)",
-                params![track_id, name, position_ms],
-            )
-            .map_err(|error| format!("Could not save the manual cue point: {error}"))?;
-        let cue_point = PreparationCuePoint {
-            id: transaction.last_insert_rowid(),
-            name,
-            position_ms: position_ms as u64,
-        };
+        let cue_point = insert_preparation_cue_point(&transaction, track_id, name, position_ms)?;
         transaction
             .commit()
             .map_err(|error| format!("Could not finish saving the cue point: {error}"))?;
@@ -1615,8 +1746,11 @@ impl LibraryCatalog {
         track_id: &str,
         cue_point_id: i64,
     ) -> Result<(), String> {
-        let connection = self.connection()?;
-        let removed = connection
+        let mut connection = self.connection()?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| format!("Could not begin removing the cue point: {error}"))?;
+        let removed = transaction
             .execute(
                 "DELETE FROM track_preparation_cue_points WHERE track_id = ?1 AND id = ?2",
                 params![track_id, cue_point_id],
@@ -1627,6 +1761,17 @@ impl LibraryCatalog {
                 "That cue point no longer exists for this track. Refresh and retry.".to_string(),
             );
         }
+        transaction.execute(
+            "UPDATE automatic_marker_suggestions SET review_status = 'conflict',
+                 review_message = 'The accepted cue point was removed. Review or accept the suggestion again.',
+                 accepted_marker_id = NULL, modified_at = ?1
+             WHERE suggestion_type = 'cue' AND accepted_marker_id = ?2
+               AND analysis_id IN (SELECT id FROM track_marker_analyses WHERE track_id = ?3)",
+            params![unix_time_millis(), cue_point_id, track_id],
+        ).map_err(|error| format!("Could not update the accepted cue suggestion: {error}"))?;
+        transaction
+            .commit()
+            .map_err(|error| format!("Could not finish removing the cue point: {error}"))?;
         Ok(())
     }
 
@@ -1693,65 +1838,12 @@ impl LibraryCatalog {
         start_ms: u64,
         end_ms: u64,
     ) -> Result<PreparationLoopRegion, String> {
-        let name = normalize_preparation_marker_name(name, "loop region")?;
-        if start_ms >= end_ms {
-            return Err("Loop region end time must be later than its start time.".to_string());
-        }
-        let start_ms = i64::try_from(start_ms)
-            .map_err(|_| "Loop region start time is too large for this track.".to_string())?;
-        let end_ms = i64::try_from(end_ms)
-            .map_err(|_| "Loop region end time is too large for this track.".to_string())?;
         let mut connection = self.connection()?;
-        let duration_seconds =
-            require_preparation_track_duration(&connection, track_id, "loop region")?;
-        if end_ms as f64 / MILLISECONDS_PER_SECOND > duration_seconds {
-            return Err("Loop region cannot end after the track duration.".to_string());
-        }
-
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|error| format!("Could not begin saving the loop region: {error}"))?;
-        let loop_count = transaction
-            .query_row(
-                "SELECT COUNT(*) FROM track_preparation_loop_regions WHERE track_id = ?1",
-                [track_id],
-                |row| row.get::<_, u32>(0),
-            )
-            .map_err(|error| format!("Could not check the loop-region limit: {error}"))?;
-        if loop_count >= MAX_PREPARATION_LOOP_REGIONS_PER_TRACK {
-            return Err(format!(
-                "A track can contain at most {MAX_PREPARATION_LOOP_REGIONS_PER_TRACK} manual loop regions. Remove one before adding another."
-            ));
-        }
-        let duplicate = transaction
-            .query_row(
-                "SELECT EXISTS(
-                    SELECT 1 FROM track_preparation_loop_regions
-                    WHERE track_id = ?1 AND start_ms = ?2 AND end_ms = ?3
-                 )",
-                params![track_id, start_ms, end_ms],
-                |row| row.get::<_, bool>(0),
-            )
-            .map_err(|error| format!("Could not check for a duplicate loop region: {error}"))?;
-        if duplicate {
-            return Err(
-                "A loop region already uses this exact range. Adjust the start or end and retry."
-                    .to_string(),
-            );
-        }
-        transaction
-            .execute(
-                "INSERT INTO track_preparation_loop_regions(track_id, name, start_ms, end_ms)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![track_id, name, start_ms, end_ms],
-            )
-            .map_err(|error| format!("Could not save the manual loop region: {error}"))?;
-        let loop_region = PreparationLoopRegion {
-            id: transaction.last_insert_rowid(),
-            name,
-            start_ms: start_ms as u64,
-            end_ms: end_ms as u64,
-        };
+        let loop_region =
+            insert_preparation_loop_region(&transaction, track_id, name, start_ms, end_ms)?;
         transaction
             .commit()
             .map_err(|error| format!("Could not finish saving the loop region: {error}"))?;
@@ -1764,8 +1856,11 @@ impl LibraryCatalog {
         track_id: &str,
         loop_region_id: i64,
     ) -> Result<(), String> {
-        let connection = self.connection()?;
-        let removed = connection
+        let mut connection = self.connection()?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| format!("Could not begin removing the loop region: {error}"))?;
+        let removed = transaction
             .execute(
                 "DELETE FROM track_preparation_loop_regions WHERE track_id = ?1 AND id = ?2",
                 params![track_id, loop_region_id],
@@ -1776,6 +1871,17 @@ impl LibraryCatalog {
                 "That loop region no longer exists for this track. Refresh and retry.".to_string(),
             );
         }
+        transaction.execute(
+            "UPDATE automatic_marker_suggestions SET review_status = 'conflict',
+                 review_message = 'The accepted loop region was removed. Review or accept the suggestion again.',
+                 accepted_marker_id = NULL, modified_at = ?1
+             WHERE suggestion_type = 'loop' AND accepted_marker_id = ?2
+               AND analysis_id IN (SELECT id FROM track_marker_analyses WHERE track_id = ?3)",
+            params![unix_time_millis(), loop_region_id, track_id],
+        ).map_err(|error| format!("Could not update the accepted loop suggestion: {error}"))?;
+        transaction
+            .commit()
+            .map_err(|error| format!("Could not finish removing the loop region: {error}"))?;
         Ok(())
     }
 
@@ -3100,6 +3206,54 @@ mod tests {
         writer.finalize().unwrap();
     }
 
+    fn insert_marker_review_fixture(
+        connection: &Connection,
+        analysis_id: i64,
+        candidate_key: &str,
+        marker_type: &str,
+        position_ms: Option<i64>,
+        start_ms: Option<i64>,
+        end_ms: Option<i64>,
+    ) -> i64 {
+        let evidence = serde_json::json!({
+            "transitionScore": if marker_type == "cue" { Some(0.72) } else { None::<f64> },
+            "repetitionScore": if marker_type == "loop" { Some(0.84) } else { None::<f64> },
+            "transientSimilarity": if marker_type == "loop" { Some(0.86) } else { None::<f64> },
+            "spectralSimilarity": if marker_type == "loop" { Some(0.82) } else { None::<f64> },
+            "energySimilarity": if marker_type == "loop" { Some(0.83) } else { None::<f64> },
+        });
+        let (suggested_position_ms, suggested_start_ms, suggested_end_ms) =
+            (position_ms, start_ms, end_ms);
+        connection
+            .execute(
+                "INSERT INTO automatic_marker_suggestions(
+                analysis_id, candidate_key, suggestion_type, suggested_name,
+                suggested_position_ms, suggested_start_ms, suggested_end_ms,
+                name, position_ms, start_ms, end_ms, heuristic_score, confidence,
+                evidence_json, explanation, alignment, source_section_id,
+                source_phrase_proposal_id, source_section_kind, review_status,
+                review_message, accepted_marker_id, modified_at
+             ) VALUES (
+                ?1, ?2, ?3, 'Fixture suggestion', ?4, ?5, ?6,
+                'Fixture suggestion', ?4, ?5, ?6, 0.72, 'strong',
+                ?7, 'Synthetic persistence fixture; not detector output.', 'elapsed_time',
+                NULL, NULL, NULL, 'proposed', NULL, NULL, ?8
+             )",
+                params![
+                    analysis_id,
+                    candidate_key,
+                    marker_type,
+                    suggested_position_ms,
+                    suggested_start_ms,
+                    suggested_end_ms,
+                    evidence.to_string(),
+                    unix_time_millis()
+                ],
+            )
+            .unwrap();
+        connection.last_insert_rowid()
+    }
+
     fn query_all() -> TrackQuery {
         TrackQuery {
             search: String::new(),
@@ -3853,17 +4007,30 @@ mod tests {
         write_click_wav(&root.join("Tempo.wav"), 120.0, 16);
         let data = fixture.path().join("app-data");
         let catalog = LibraryCatalog::open(&data).unwrap();
-        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
-        let id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let id = catalog
+            .list_tracks(&query_all())
+            .unwrap()
+            .items
+            .remove(0)
+            .id;
         catalog.set_bpm_correction(&id, Some(123.0)).unwrap();
         catalog.set_beatgrid_anchor_ms(&id, Some(20)).unwrap();
-        let result = catalog.analyze_beatgrid(&id, &AtomicBool::new(false), |_| {}).unwrap().unwrap();
+        let result = catalog
+            .analyze_beatgrid(&id, &AtomicBool::new(false), |_| {})
+            .unwrap()
+            .unwrap();
         assert!(result.estimate.candidate_bpm.is_some());
         assert_eq!(catalog.playback_bpm(&id).unwrap(), Some(123.0));
         assert_eq!(catalog.beatgrid_anchor_ms(&id).unwrap(), Some(20));
         drop(catalog);
         let reopened = LibraryCatalog::open(&data).unwrap();
-        assert_eq!(reopened.beatgrid_analysis(&id).unwrap().unwrap().estimate, result.estimate);
+        assert_eq!(
+            reopened.beatgrid_analysis(&id).unwrap().unwrap().estimate,
+            result.estimate
+        );
         reopened.clear_beatgrid_analysis(&id).unwrap();
         assert!(reopened.beatgrid_analysis(&id).unwrap().is_none());
         assert_eq!(reopened.beatgrid_anchor_ms(&id).unwrap(), Some(20));
@@ -3878,12 +4045,19 @@ mod tests {
         write_click_wav(&root.join("Tempo.wav"), 120.0, 16);
         let data = fixture.path().join("app-data");
         let catalog = LibraryCatalog::open(&data).unwrap();
-        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
-        let id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let id = catalog
+            .list_tracks(&query_all())
+            .unwrap()
+            .items
+            .remove(0)
+            .id;
         catalog.set_bpm_correction(&id, Some(123.0)).unwrap();
         catalog.set_beatgrid_anchor_ms(&id, Some(20)).unwrap();
         catalog.connection().unwrap().execute_batch(
-            "DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
+            "DROP TABLE IF EXISTS automatic_marker_suggestions; DROP TABLE IF EXISTS track_marker_analyses; DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
              DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses; DROP TABLE automatic_beatgrids; PRAGMA user_version = 10;"
         ).unwrap();
         drop(catalog);
@@ -3891,9 +4065,16 @@ mod tests {
         assert_eq!(migrated.playback_bpm(&id).unwrap(), Some(123.0));
         assert_eq!(migrated.beatgrid_anchor_ms(&id).unwrap(), Some(20));
         let estimate = GridEstimate {
-            candidate_bpm: Some(120.0), interval_ms: Some(500.0), phase_ms: Some(125.0),
-            downbeat_ms: Some(625.0), downbeat_evidence: None, confidence: 0.9, classification: GridConfidence::High,
-            alternatives: Vec::new(), status: GridStatus::Candidate, reason: "Fixture".into(),
+            candidate_bpm: Some(120.0),
+            interval_ms: Some(500.0),
+            phase_ms: Some(125.0),
+            downbeat_ms: Some(625.0),
+            downbeat_evidence: None,
+            confidence: 0.9,
+            classification: GridConfidence::High,
+            alternatives: Vec::new(),
+            status: GridStatus::Candidate,
+            reason: "Fixture".into(),
         };
         migrated.connection().unwrap().execute(
             "INSERT INTO automatic_beatgrids(track_id, source_sha256, algorithm_version, estimate_json, analyzed_at)
@@ -3919,28 +4100,68 @@ mod tests {
         let wav = root.join("Tempo.wav");
         write_click_wav(&wav, 120.0, 16);
         let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
-        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
-        let id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
-        assert!(catalog.analyze_beatgrid(&id, &AtomicBool::new(true), |_| {}).unwrap().is_none());
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let id = catalog
+            .list_tracks(&query_all())
+            .unwrap()
+            .items
+            .remove(0)
+            .id;
+        assert!(catalog
+            .analyze_beatgrid(&id, &AtomicBool::new(true), |_| {})
+            .unwrap()
+            .is_none());
         assert!(catalog.beatgrid_analysis(&id).unwrap().is_none());
         let cancellation = AtomicBool::new(false);
-        assert!(catalog.analyze_beatgrid(&id, &cancellation, |progress| {
-            if progress.state == "analyzing" { cancellation.store(true, Ordering::Release); }
-        }).unwrap().is_none());
+        assert!(catalog
+            .analyze_beatgrid(&id, &cancellation, |progress| {
+                if progress.state == "analyzing" {
+                    cancellation.store(true, Ordering::Release);
+                }
+            })
+            .unwrap()
+            .is_none());
         assert!(catalog.beatgrid_analysis(&id).unwrap().is_none());
-        catalog.analyze_beatgrid(&id, &AtomicBool::new(false), |_| {}).unwrap().unwrap();
+        catalog
+            .analyze_beatgrid(&id, &AtomicBool::new(false), |_| {})
+            .unwrap()
+            .unwrap();
         catalog.connection().unwrap().execute(
             "UPDATE automatic_beatgrids SET algorithm_version = 'older-version' WHERE track_id = ?1", [&id],
         ).unwrap();
-        assert_eq!(catalog.beatgrid_analysis(&id).unwrap().unwrap().estimate.status, GridStatus::Stale);
+        assert_eq!(
+            catalog
+                .beatgrid_analysis(&id)
+                .unwrap()
+                .unwrap()
+                .estimate
+                .status,
+            GridStatus::Stale
+        );
         assert!(catalog.apply_beatgrid_tempo(&id).is_err());
-        catalog.connection().unwrap().execute(
-            "UPDATE automatic_beatgrids SET algorithm_version = ?2 WHERE track_id = ?1",
-            params![id, beatgrid_analysis::VERSION],
-        ).unwrap();
+        catalog
+            .connection()
+            .unwrap()
+            .execute(
+                "UPDATE automatic_beatgrids SET algorithm_version = ?2 WHERE track_id = ?1",
+                params![id, beatgrid_analysis::VERSION],
+            )
+            .unwrap();
         write_pcm_wav(&wav, 2_000);
-        assert_eq!(catalog.beatgrid_analysis(&id).unwrap().unwrap().estimate.status, GridStatus::Stale);
-        assert!(catalog.analyze_beatgrid(&id, &AtomicBool::new(false), |_| {}).is_err());
+        assert_eq!(
+            catalog
+                .beatgrid_analysis(&id)
+                .unwrap()
+                .unwrap()
+                .estimate
+                .status,
+            GridStatus::Stale
+        );
+        assert!(catalog
+            .analyze_beatgrid(&id, &AtomicBool::new(false), |_| {})
+            .is_err());
     }
 
     #[test]
@@ -3951,14 +4172,30 @@ mod tests {
         write_click_wav(&root.join("Tempo.wav"), 120.0, 16);
         let data = fixture.path().join("app-data");
         let catalog = LibraryCatalog::open(&data).unwrap();
-        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
-        let id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let id = catalog
+            .list_tracks(&query_all())
+            .unwrap()
+            .items
+            .remove(0)
+            .id;
         catalog.set_bpm_correction(&id, Some(123.0)).unwrap();
         catalog.set_beatgrid_anchor_ms(&id, Some(20)).unwrap();
-        let phrase = catalog.add_phrase_section(&id, PhraseSectionKind::Intro, 0, 2000).unwrap();
-        let cue = catalog.add_preparation_cue_point(&id, "Intro", 1000).unwrap();
-        let region = catalog.add_preparation_loop_region(&id, "Loop", 2000, 4000).unwrap();
-        catalog.analyze_beatgrid(&id, &AtomicBool::new(false), |_| {}).unwrap().unwrap();
+        let phrase = catalog
+            .add_phrase_section(&id, PhraseSectionKind::Intro, 0, 2000)
+            .unwrap();
+        let cue = catalog
+            .add_preparation_cue_point(&id, "Intro", 1000)
+            .unwrap();
+        let region = catalog
+            .add_preparation_loop_region(&id, "Loop", 2000, 4000)
+            .unwrap();
+        catalog
+            .analyze_beatgrid(&id, &AtomicBool::new(false), |_| {})
+            .unwrap()
+            .unwrap();
         catalog.connection().unwrap().execute(
             "UPDATE automatic_beatgrids SET algorithm_version = 'rms-onset-phase-v1', analyzed_at = 9223372036854775807 WHERE track_id = ?1",
             [&id],
@@ -3966,7 +4203,10 @@ mod tests {
         let stale = catalog.beatgrid_analysis(&id).unwrap().unwrap();
         assert_eq!(stale.estimate.status, GridStatus::Stale);
         assert!(stale.estimate.downbeat_ms.is_none());
-        let fresh = catalog.analyze_beatgrid(&id, &AtomicBool::new(false), |_| {}).unwrap().unwrap();
+        let fresh = catalog
+            .analyze_beatgrid(&id, &AtomicBool::new(false), |_| {})
+            .unwrap()
+            .unwrap();
         drop(catalog);
         let reopened = LibraryCatalog::open(&data).unwrap();
         let restored = reopened.beatgrid_analysis(&id).unwrap().unwrap();
@@ -3976,7 +4216,10 @@ mod tests {
         assert_eq!(reopened.beatgrid_anchor_ms(&id).unwrap(), Some(20));
         assert_eq!(reopened.phrase_sections(&id).unwrap(), vec![phrase]);
         assert_eq!(reopened.preparation_cue_points(&id).unwrap(), vec![cue]);
-        assert_eq!(reopened.preparation_loop_regions(&id).unwrap(), vec![region]);
+        assert_eq!(
+            reopened.preparation_loop_regions(&id).unwrap(),
+            vec![region]
+        );
         reopened.clear_beatgrid_analysis(&id).unwrap();
         assert!(reopened.beatgrid_analysis(&id).unwrap().is_none());
         assert_eq!(reopened.beatgrid_anchor_ms(&id).unwrap(), Some(20));
@@ -3991,35 +4234,77 @@ mod tests {
         write_click_wav(&wav, 120.0, 16);
         let data = fixture.path().join("app-data");
         let catalog = LibraryCatalog::open(&data).unwrap();
-        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
-        let id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
-        let correction = MusicalKey { tonic: 9, mode: KeyMode::Minor };
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let id = catalog
+            .list_tracks(&query_all())
+            .unwrap()
+            .items
+            .remove(0)
+            .id;
+        let correction = MusicalKey {
+            tonic: 9,
+            mode: KeyMode::Minor,
+        };
         catalog.set_key_correction(&id, Some(correction)).unwrap();
-        assert!(catalog.set_key_correction(&id, Some(MusicalKey { tonic: 12, mode: KeyMode::Major })).is_err());
-        assert!(catalog.analyze_key(&id, &AtomicBool::new(true), |_| {}).unwrap().is_none());
+        assert!(catalog
+            .set_key_correction(
+                &id,
+                Some(MusicalKey {
+                    tonic: 12,
+                    mode: KeyMode::Major
+                })
+            )
+            .is_err());
+        assert!(catalog
+            .analyze_key(&id, &AtomicBool::new(true), |_| {})
+            .unwrap()
+            .is_none());
         assert!(catalog.key_preparation(&id).unwrap().analysis.is_none());
-        let estimate = catalog.analyze_key(&id, &AtomicBool::new(false), |_| {}).unwrap().unwrap();
+        let estimate = catalog
+            .analyze_key(&id, &AtomicBool::new(false), |_| {})
+            .unwrap()
+            .unwrap();
         drop(catalog);
         let reopened = LibraryCatalog::open(&data).unwrap();
         let saved = reopened.key_preparation(&id).unwrap();
         assert_eq!(saved.correction, Some(correction));
         assert_eq!(saved.analysis.unwrap().estimate, Some(estimate));
-        reopened.connection().unwrap().execute(
-            "UPDATE track_key_analyses SET algorithm_version = 'older' WHERE track_id = ?1", [&id],
-        ).unwrap();
+        reopened
+            .connection()
+            .unwrap()
+            .execute(
+                "UPDATE track_key_analyses SET algorithm_version = 'older' WHERE track_id = ?1",
+                [&id],
+            )
+            .unwrap();
         let stale = reopened.key_preparation(&id).unwrap();
         assert!(stale.analysis.unwrap().stale);
         assert_eq!(stale.correction, Some(correction));
-        reopened.connection().unwrap().execute(
-            "UPDATE track_key_analyses SET algorithm_version = ?1 WHERE track_id = ?2",
-            params![key_analysis::VERSION, &id],
-        ).unwrap();
-        assert!(!reopened.key_preparation(&id).unwrap().analysis.unwrap().stale);
+        reopened
+            .connection()
+            .unwrap()
+            .execute(
+                "UPDATE track_key_analyses SET algorithm_version = ?1 WHERE track_id = ?2",
+                params![key_analysis::VERSION, &id],
+            )
+            .unwrap();
+        assert!(
+            !reopened
+                .key_preparation(&id)
+                .unwrap()
+                .analysis
+                .unwrap()
+                .stale
+        );
         write_pcm_wav(&wav, 2000);
         let changed_source = reopened.key_preparation(&id).unwrap();
         assert!(changed_source.analysis.unwrap().stale);
         assert_eq!(changed_source.correction, Some(correction));
-        assert!(reopened.analyze_key(&id, &AtomicBool::new(false), |_| {}).is_err());
+        assert!(reopened
+            .analyze_key(&id, &AtomicBool::new(false), |_| {})
+            .is_err());
         reopened.set_key_correction(&id, None).unwrap();
         assert!(reopened.key_preparation(&id).unwrap().correction.is_none());
     }
@@ -4032,75 +4317,171 @@ mod tests {
         write_click_wav(&root.join("Repeating groove.wav"), 120.0, 40);
         let data = fixture.path().join("app-data");
         let catalog = LibraryCatalog::open(&data).unwrap();
-        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
-        let track_id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
-        let manual = catalog.add_phrase_section(&track_id, PhraseSectionKind::Intro, 0, 5_000).unwrap();
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let track_id = catalog
+            .list_tracks(&query_all())
+            .unwrap()
+            .items
+            .remove(0)
+            .id;
+        let manual = catalog
+            .add_phrase_section(&track_id, PhraseSectionKind::Intro, 0, 5_000)
+            .unwrap();
         let mut terminal_state = String::new();
-        let generated = catalog.analyze_phrases(&track_id, &AtomicBool::new(false), |progress| {
-            terminal_state = progress.state;
-        }).unwrap().unwrap();
+        let generated = catalog
+            .analyze_phrases(&track_id, &AtomicBool::new(false), |progress| {
+                terminal_state = progress.state;
+            })
+            .unwrap()
+            .unwrap();
         assert_eq!(terminal_state, "complete");
         assert_eq!(generated.algorithm_version, phrase_analysis::VERSION);
         assert_eq!(generated.coverage_ms, 40_000);
-        assert!(!generated.proposals.is_empty());
+        assert!(
+            !generated.proposals.is_empty(),
+            "generated proposals: {:#?}",
+            generated.proposals
+        );
 
         let proposal = &generated.proposals[0];
         assert_eq!(proposal.status, PhraseProposalStatus::Conflict);
-        let conflict = catalog.edit_phrase_proposal(
-            &track_id, proposal.id, 1_000, 4_000, Some(PhraseSectionKind::Drop),
-        ).unwrap();
+        let conflict = catalog
+            .edit_phrase_proposal(
+                &track_id,
+                proposal.id,
+                1_000,
+                4_000,
+                Some(PhraseSectionKind::Drop),
+            )
+            .unwrap();
         assert_eq!(conflict.status, PhraseProposalStatus::Conflict);
-        assert!(catalog.accept_phrase_proposal(&track_id, proposal.id).unwrap_err().contains("overlaps"));
-        let edited = catalog.edit_phrase_proposal(
-            &track_id, proposal.id, 5_000, 25_000, Some(PhraseSectionKind::Drop),
-        ).unwrap();
+        assert!(catalog
+            .accept_phrase_proposal(&track_id, proposal.id)
+            .unwrap_err()
+            .contains("overlaps"));
+        let edited = catalog
+            .edit_phrase_proposal(
+                &track_id,
+                proposal.id,
+                5_000,
+                25_000,
+                Some(PhraseSectionKind::Drop),
+            )
+            .unwrap();
         assert_eq!(edited.status, PhraseProposalStatus::Proposed);
-        let accepted = catalog.accept_phrase_proposal(&track_id, proposal.id).unwrap();
+        let accepted = catalog
+            .accept_phrase_proposal(&track_id, proposal.id)
+            .unwrap();
         assert_eq!(accepted.kind, PhraseSectionKind::Drop);
-        assert_eq!(catalog.accept_phrase_proposal(&track_id, proposal.id).unwrap().id, accepted.id);
-        assert_eq!(catalog.phrase_sections(&track_id).unwrap(), vec![manual.clone(), accepted.clone()]);
+        assert_eq!(
+            catalog
+                .accept_phrase_proposal(&track_id, proposal.id)
+                .unwrap()
+                .id,
+            accepted.id
+        );
+        assert_eq!(
+            catalog.phrase_sections(&track_id).unwrap(),
+            vec![manual.clone(), accepted.clone()]
+        );
 
         let edge_evidence = PhraseBoundaryEvidence {
-            heuristic_score: 0.2, energy_change: 0.1, spectral_change: 0.1,
-            transient_change: 0.1, flux_change: 0.1, alignment: PhraseAlignment::TrackEdge,
+            heuristic_score: 0.2,
+            energy_change: 0.1,
+            spectral_change: 0.1,
+            transient_change: 0.1,
+            flux_change: 0.1,
+            alignment: PhraseAlignment::TrackEdge,
         };
-        let evidence_json = serde_json::to_string(&(edge_evidence.clone(), edge_evidence)).unwrap();
+        let evidence_json = serde_json::to_string(&(edge_evidence, edge_evidence)).unwrap();
         let connection = catalog.connection().unwrap();
-        connection.execute(
-            "INSERT INTO automatic_phrase_proposals(
+        connection
+            .execute(
+                "INSERT INTO automatic_phrase_proposals(
                analysis_id, suggested_start_ms, suggested_end_ms, suggested_kind,
                start_ms, end_ms, kind, heuristic_score, confidence, evidence_json,
                explanation, review_status, modified_at
              ) VALUES (?1, 30_000, 35_000, NULL, 30_000, 35_000, NULL, 0.2, 'low', ?2,
                        'Synthetic rejection fixture', 'proposed', ?3)",
-            params![generated.id, evidence_json, unix_time_millis()],
-        ).unwrap();
+                params![generated.id, evidence_json, unix_time_millis()],
+            )
+            .unwrap();
         let rejected_id = connection.last_insert_rowid();
         drop(connection);
-        assert_eq!(catalog.reject_phrase_proposal(&track_id, rejected_id).unwrap().status, PhraseProposalStatus::Rejected);
+        assert_eq!(
+            catalog
+                .reject_phrase_proposal(&track_id, rejected_id)
+                .unwrap()
+                .status,
+            PhraseProposalStatus::Rejected
+        );
 
         drop(catalog);
         let reopened = LibraryCatalog::open(&data).unwrap();
-        let restored = reopened.phrase_preparation(&track_id).unwrap().analysis.unwrap();
+        let restored = reopened
+            .phrase_preparation(&track_id)
+            .unwrap()
+            .analysis
+            .unwrap();
         assert!(!restored.stale);
-        let restored_accepted = restored.proposals.iter().find(|entry| entry.accepted_section_id == Some(accepted.id)).unwrap();
+        let restored_accepted = restored
+            .proposals
+            .iter()
+            .find(|entry| entry.accepted_section_id == Some(accepted.id))
+            .unwrap();
         assert_eq!(restored_accepted.status, PhraseProposalStatus::Accepted);
         assert_eq!(restored_accepted.start_ms, accepted.start_ms);
         assert_eq!(restored_accepted.kind, Some(accepted.kind));
-        assert_eq!(restored.proposals.iter().find(|entry| entry.id == rejected_id).unwrap().status, PhraseProposalStatus::Rejected);
+        assert_eq!(
+            restored
+                .proposals
+                .iter()
+                .find(|entry| entry.id == rejected_id)
+                .unwrap()
+                .status,
+            PhraseProposalStatus::Rejected
+        );
 
-        let refreshed = reopened.analyze_phrases(&track_id, &AtomicBool::new(false), |_| {}).unwrap().unwrap();
-        assert_eq!(refreshed.proposals[0].status, PhraseProposalStatus::Accepted);
-        assert_eq!(refreshed.proposals[0].accepted_section_id, Some(accepted.id));
-        assert_eq!(reopened.phrase_sections(&track_id).unwrap(), vec![manual, accepted]);
+        let refreshed = reopened
+            .analyze_phrases(&track_id, &AtomicBool::new(false), |_| {})
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            refreshed.proposals[0].status,
+            PhraseProposalStatus::Accepted
+        );
+        assert_eq!(
+            refreshed.proposals[0].accepted_section_id,
+            Some(accepted.id)
+        );
+        assert_eq!(
+            reopened.phrase_sections(&track_id).unwrap(),
+            vec![manual, accepted]
+        );
         reopened.connection().unwrap().execute(
             "UPDATE track_phrase_analyses SET algorithm_version = 'older-phrase-analyzer' WHERE track_id = ?1",
             [&track_id],
         ).unwrap();
-        assert!(reopened.phrase_preparation(&track_id).unwrap().analysis.unwrap().stale);
-        assert!(reopened.edit_phrase_proposal(
-            &track_id, refreshed.proposals[0].id, 5_000, 25_000, Some(PhraseSectionKind::Drop),
-        ).unwrap_err().contains("stale"));
+        assert!(
+            reopened
+                .phrase_preparation(&track_id)
+                .unwrap()
+                .analysis
+                .unwrap()
+                .stale
+        );
+        assert!(reopened
+            .edit_phrase_proposal(
+                &track_id,
+                refreshed.proposals[0].id,
+                5_000,
+                25_000,
+                Some(PhraseSectionKind::Drop),
+            )
+            .unwrap_err()
+            .contains("stale"));
     }
 
     #[test]
@@ -4111,39 +4492,83 @@ mod tests {
         let wav = root.join("Phrase source.wav");
         write_click_wav(&wav, 120.0, 40);
         let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
-        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
-        let track_id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let track_id = catalog
+            .list_tracks(&query_all())
+            .unwrap()
+            .items
+            .remove(0)
+            .id;
         let mut cancelled_state = String::new();
-        assert!(catalog.analyze_phrases(&track_id, &AtomicBool::new(true), |progress| {
-            cancelled_state = progress.state;
-        }).unwrap().is_none());
+        assert!(catalog
+            .analyze_phrases(&track_id, &AtomicBool::new(true), |progress| {
+                cancelled_state = progress.state;
+            })
+            .unwrap()
+            .is_none());
         assert_eq!(cancelled_state, "cancelled");
-        assert!(catalog.phrase_preparation(&track_id).unwrap().analysis.is_none());
+        assert!(catalog
+            .phrase_preparation(&track_id)
+            .unwrap()
+            .analysis
+            .is_none());
 
         write_pcm_wav(&wav, 2_000);
-        assert!(catalog.analyze_phrases(&track_id, &AtomicBool::new(false), |_| {}).unwrap_err().contains("file changed since import"));
-        assert!(catalog.phrase_preparation(&track_id).unwrap().analysis.is_none());
+        assert!(catalog
+            .analyze_phrases(&track_id, &AtomicBool::new(false), |_| {})
+            .unwrap_err()
+            .contains("file changed since import"));
+        assert!(catalog
+            .phrase_preparation(&track_id)
+            .unwrap()
+            .analysis
+            .is_none());
     }
 
     #[test]
-    fn schema_v12_to_v13_preserves_existing_track_and_bridge_data() {
+    fn schema_v12_to_v14_preserves_existing_track_and_bridge_data() {
         let fixture = FixtureDirectory::new();
         let root = fixture.path().join("music");
         fs::create_dir(&root).unwrap();
         write_click_wav(&root.join("Preparation.wav"), 120.0, 40);
         let data = fixture.path().join("app-data");
         let catalog = LibraryCatalog::open(&data).unwrap();
-        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
-        let track_id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let track_id = catalog
+            .list_tracks(&query_all())
+            .unwrap()
+            .items
+            .remove(0)
+            .id;
         catalog.set_bpm_correction(&track_id, Some(123.0)).unwrap();
         catalog.set_beatgrid_anchor_ms(&track_id, Some(20)).unwrap();
-        let manual = catalog.add_phrase_section(&track_id, PhraseSectionKind::Intro, 0, 2_000).unwrap();
-        let cue = catalog.add_preparation_cue_point(&track_id, "Intro", 1_000).unwrap();
-        let loop_region = catalog.add_preparation_loop_region(&track_id, "Loop", 2_000, 4_000).unwrap();
-        let grid = catalog.analyze_beatgrid(&track_id, &AtomicBool::new(false), |_| {}).unwrap().unwrap();
-        let key = catalog.analyze_key(&track_id, &AtomicBool::new(false), |_| {}).unwrap().unwrap();
-        let local_collection = catalog.create_collection("Preserved crate", "crate").unwrap();
-        catalog.add_track_to_collection(&local_collection.id, &track_id).unwrap();
+        let manual = catalog
+            .add_phrase_section(&track_id, PhraseSectionKind::Intro, 0, 2_000)
+            .unwrap();
+        let cue = catalog
+            .add_preparation_cue_point(&track_id, "Intro", 1_000)
+            .unwrap();
+        let loop_region = catalog
+            .add_preparation_loop_region(&track_id, "Loop", 2_000, 4_000)
+            .unwrap();
+        let grid = catalog
+            .analyze_beatgrid(&track_id, &AtomicBool::new(false), |_| {})
+            .unwrap()
+            .unwrap();
+        let key = catalog
+            .analyze_key(&track_id, &AtomicBool::new(false), |_| {})
+            .unwrap()
+            .unwrap();
+        let local_collection = catalog
+            .create_collection("Preserved crate", "crate")
+            .unwrap();
+        catalog
+            .add_track_to_collection(&local_collection.id, &track_id)
+            .unwrap();
 
         let export = fixture.path().join("rekordbox.xml");
         fs::write(&export, r#"<DJ_PLAYLISTS><COLLECTION><TRACK TrackID="1" Name="Source" Artist="Artist" TotalTime="40"/></COLLECTION><PLAYLISTS><NODE Type="0" Name="ROOT"><NODE Type="1" Name="Preserved set"><TRACK Key="1"/></NODE></NODE></PLAYLISTS></DJ_PLAYLISTS>"#).unwrap();
@@ -4153,30 +4578,522 @@ mod tests {
         drop(catalog);
 
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
-        database.execute_batch(
-            "DROP TABLE automatic_phrase_proposals;
+        database
+            .execute_batch(
+                "DROP TABLE automatic_marker_suggestions;
+             DROP TABLE track_marker_analyses;
+             DROP TABLE automatic_phrase_proposals;
              DROP TABLE track_phrase_analyses;
              PRAGMA user_version = 12;",
-        ).unwrap();
+            )
+            .unwrap();
         drop(database);
 
         let migrated = LibraryCatalog::open(&data).unwrap();
-        let schema_version: i64 = migrated.connection().unwrap()
-            .query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        let schema_version: i64 = migrated
+            .connection()
+            .unwrap()
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(schema_version, i64::from(SCHEMA_VERSION));
         assert_eq!(migrated.playback_bpm(&track_id).unwrap(), Some(123.0));
         assert_eq!(migrated.beatgrid_anchor_ms(&track_id).unwrap(), Some(20));
-        assert_eq!(migrated.beatgrid_analysis(&track_id).unwrap().unwrap().estimate, grid.estimate);
-        assert_eq!(migrated.key_preparation(&track_id).unwrap().analysis.unwrap().estimate, Some(key));
+        assert_eq!(
+            migrated
+                .beatgrid_analysis(&track_id)
+                .unwrap()
+                .unwrap()
+                .estimate,
+            grid.estimate
+        );
+        assert_eq!(
+            migrated
+                .key_preparation(&track_id)
+                .unwrap()
+                .analysis
+                .unwrap()
+                .estimate,
+            Some(key)
+        );
         assert_eq!(migrated.phrase_sections(&track_id).unwrap(), vec![manual]);
-        assert_eq!(migrated.preparation_cue_points(&track_id).unwrap(), vec![cue]);
-        assert_eq!(migrated.preparation_loop_regions(&track_id).unwrap(), vec![loop_region]);
-        assert_eq!(migrated.list_collections().unwrap().iter().find(|entry| entry.id == local_collection.id).unwrap().item_count, 1);
+        assert_eq!(
+            migrated.preparation_cue_points(&track_id).unwrap(),
+            vec![cue]
+        );
+        assert_eq!(
+            migrated.preparation_loop_regions(&track_id).unwrap(),
+            vec![loop_region]
+        );
+        assert_eq!(
+            migrated
+                .list_collections()
+                .unwrap()
+                .iter()
+                .find(|entry| entry.id == local_collection.id)
+                .unwrap()
+                .item_count,
+            1
+        );
         let bridge_after = migrated.bridge_playlists().unwrap();
         assert_eq!(bridge_after.len(), bridge_before.len());
         assert_eq!(bridge_after[0].id, bridge_before[0].id);
         assert_eq!(bridge_after[0].name, bridge_before[0].name);
         assert_eq!(bridge_after[0].item_count, bridge_before[0].item_count);
+    }
+
+    #[test]
+    fn schema_v13_to_v14_preserves_phrase_proposals_and_manual_markers() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        let wav = root.join("Schema source.wav");
+        write_click_wav(&wav, 120.0, 40);
+        let data = fixture.path().join("app-data");
+        let catalog = LibraryCatalog::open(&data).unwrap();
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let track_id = catalog
+            .list_tracks(&query_all())
+            .unwrap()
+            .items
+            .remove(0)
+            .id;
+        let phrase = catalog
+            .add_phrase_section(&track_id, PhraseSectionKind::Intro, 0, 4_000)
+            .unwrap();
+        let cue = catalog
+            .add_preparation_cue_point(&track_id, "Saved cue", 5_000)
+            .unwrap();
+        let loop_region = catalog
+            .add_preparation_loop_region(&track_id, "Saved loop", 8_000, 12_000)
+            .unwrap();
+        let connection = catalog.connection().unwrap();
+        let source_sha256 = track_id.strip_prefix("sha256:").unwrap();
+        connection
+            .execute(
+                "INSERT INTO track_phrase_analyses(
+                    track_id, source_sha256, algorithm_version, coverage_ms, analyzed_at
+                 ) VALUES (?1, ?2, ?3, 40_000, ?4)",
+                params![
+                    track_id,
+                    source_sha256,
+                    phrase_analysis::VERSION,
+                    unix_time_millis()
+                ],
+            )
+            .unwrap();
+        let phrase_analysis_id = connection.last_insert_rowid();
+        let evidence = PhraseBoundaryEvidence {
+            heuristic_score: 0.5,
+            energy_change: 0.4,
+            spectral_change: 0.4,
+            transient_change: 0.4,
+            flux_change: 0.4,
+            alignment: PhraseAlignment::ElapsedTime,
+        };
+        let evidence_json = serde_json::to_string(&(evidence, evidence)).unwrap();
+        connection
+            .execute(
+                "INSERT INTO automatic_phrase_proposals(
+                    analysis_id, suggested_start_ms, suggested_end_ms, suggested_kind,
+                    start_ms, end_ms, kind, heuristic_score, confidence, evidence_json,
+                    explanation, review_status, review_message, accepted_section_id, modified_at
+                 ) VALUES (?1, 5_000, 10_000, 'build', 5_000, 10_000, 'build', 0.5,
+                           'moderate', ?2, 'Preserve this reviewed proposal.', 'conflict',
+                           'Existing overlap note', NULL, ?3)",
+                params![phrase_analysis_id, evidence_json, unix_time_millis()],
+            )
+            .unwrap();
+        drop(connection);
+        drop(catalog);
+
+        let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
+        database
+            .execute_batch(
+                "DROP TABLE automatic_marker_suggestions;
+                 DROP TABLE track_marker_analyses;
+                 PRAGMA user_version = 13;",
+            )
+            .unwrap();
+        drop(database);
+
+        let migrated = LibraryCatalog::open(&data).unwrap();
+        let schema_version: i64 = migrated
+            .connection()
+            .unwrap()
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(schema_version, 14);
+        assert_eq!(migrated.phrase_sections(&track_id).unwrap(), vec![phrase]);
+        assert_eq!(
+            migrated.preparation_cue_points(&track_id).unwrap(),
+            vec![cue]
+        );
+        assert_eq!(
+            migrated.preparation_loop_regions(&track_id).unwrap(),
+            vec![loop_region]
+        );
+        let proposal = migrated
+            .phrase_preparation(&track_id)
+            .unwrap()
+            .analysis
+            .unwrap()
+            .proposals
+            .remove(0);
+        assert_eq!(proposal.status, PhraseProposalStatus::Conflict);
+        assert_eq!(
+            proposal.review_message.as_deref(),
+            Some("Existing overlap note")
+        );
+    }
+
+    #[test]
+    fn automatic_marker_suggestions_persist_edits_acceptance_conflicts_and_rejection() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        write_click_wav(&root.join("Marker review.wav"), 120.0, 40);
+        let data = fixture.path().join("app-data");
+        let catalog = LibraryCatalog::open(&data).unwrap();
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let track_id = catalog
+            .list_tracks(&query_all())
+            .unwrap()
+            .items
+            .remove(0)
+            .id;
+
+        let mut terminal_state = String::new();
+        let generated = catalog
+            .analyze_markers(&track_id, &AtomicBool::new(false), |progress| {
+                terminal_state = progress.state;
+            })
+            .unwrap()
+            .unwrap();
+        assert_eq!(terminal_state, "complete");
+        assert_eq!(generated.algorithm_version, marker_analysis::VERSION);
+        assert_eq!(generated.coverage_ms, 40_000);
+        assert!(!generated.stale);
+        let detected_loop = generated
+            .suggestions
+            .iter()
+            .find(|suggestion| suggestion.suggestion_type == MarkerSuggestionType::Loop)
+            .expect("repeated click-pattern audio should produce a reviewable loop candidate")
+            .clone();
+        let edited_detected = catalog
+            .edit_marker_suggestion(
+                &track_id,
+                detected_loop.id,
+                "Reviewed repeated region",
+                None,
+                detected_loop.start_ms,
+                detected_loop.end_ms,
+            )
+            .unwrap();
+        assert_eq!(edited_detected.status, MarkerSuggestionStatus::Proposed);
+        let rejected_detected = catalog
+            .reject_marker_suggestion(&track_id, detected_loop.id)
+            .unwrap();
+        let refreshed = catalog
+            .analyze_markers(&track_id, &AtomicBool::new(false), |_| {})
+            .unwrap()
+            .unwrap();
+        let retained_manual_cue = catalog
+            .add_preparation_cue_point(&track_id, "Manual stays", 36_000)
+            .unwrap();
+        let retained_manual_loop = catalog
+            .add_preparation_loop_region(&track_id, "Manual loop stays", 26_000, 30_000)
+            .unwrap();
+        let carried_review = refreshed
+            .suggestions
+            .iter()
+            .find(|suggestion| suggestion.candidate_key == rejected_detected.candidate_key)
+            .expect("same-content candidate should retain its review identity");
+        assert_eq!(carried_review.status, MarkerSuggestionStatus::Rejected);
+        assert_eq!(carried_review.name, "Reviewed repeated region");
+        assert_eq!(carried_review.start_ms, edited_detected.start_ms);
+        assert_eq!(carried_review.end_ms, edited_detected.end_ms);
+
+        let connection = catalog.connection().unwrap();
+        let cue_id = insert_marker_review_fixture(
+            &connection,
+            refreshed.id,
+            "fixture-cue-edit",
+            "cue",
+            Some(8_000),
+            None,
+            None,
+        );
+        let loop_id = insert_marker_review_fixture(
+            &connection,
+            refreshed.id,
+            "fixture-loop",
+            "loop",
+            None,
+            Some(14_000),
+            Some(18_000),
+        );
+        let conflict_id = insert_marker_review_fixture(
+            &connection,
+            refreshed.id,
+            "fixture-cue-conflict",
+            "cue",
+            Some(22_000),
+            None,
+            None,
+        );
+        let rejected_id = insert_marker_review_fixture(
+            &connection,
+            refreshed.id,
+            "fixture-cue-reject",
+            "cue",
+            Some(25_000),
+            None,
+            None,
+        );
+        drop(connection);
+
+        let edited = catalog
+            .edit_marker_suggestion(&track_id, cue_id, "Drop entry", Some(9_000), None, None)
+            .unwrap();
+        assert_eq!(edited.name, "Drop entry");
+        assert_eq!(edited.position_ms, Some(9_000));
+        assert_eq!(edited.status, MarkerSuggestionStatus::Proposed);
+        let accepted_cue = catalog.accept_marker_suggestion(&track_id, cue_id).unwrap();
+        let cue_point = accepted_cue.cue_point.unwrap();
+        assert_eq!(cue_point.name, "Drop entry");
+        assert_eq!(cue_point.position_ms, 9_000);
+        assert_eq!(
+            accepted_cue.suggestion.status,
+            MarkerSuggestionStatus::Accepted
+        );
+        assert_eq!(
+            catalog
+                .accept_marker_suggestion(&track_id, cue_id)
+                .unwrap()
+                .cue_point
+                .unwrap()
+                .id,
+            cue_point.id
+        );
+
+        let accepted_loop = catalog
+            .accept_marker_suggestion(&track_id, loop_id)
+            .unwrap();
+        let loop_region = accepted_loop.loop_region.unwrap();
+        assert_eq!((loop_region.start_ms, loop_region.end_ms), (14_000, 18_000));
+        assert_eq!(
+            accepted_loop.suggestion.status,
+            MarkerSuggestionStatus::Accepted
+        );
+
+        let conflicting_manual = catalog
+            .add_preparation_cue_point(&track_id, "Existing", 22_000)
+            .unwrap();
+        assert!(catalog
+            .accept_marker_suggestion(&track_id, conflict_id)
+            .unwrap_err()
+            .contains("already exists"));
+        let conflict = catalog
+            .marker_preparation(&track_id)
+            .unwrap()
+            .analysis
+            .unwrap()
+            .suggestions
+            .into_iter()
+            .find(|entry| entry.id == conflict_id)
+            .unwrap();
+        assert_eq!(conflict.status, MarkerSuggestionStatus::Conflict);
+        assert!(conflict.review_message.unwrap().contains("already exists"));
+        catalog
+            .remove_preparation_cue_point(&track_id, conflicting_manual.id)
+            .unwrap();
+        let accepted_conflict = catalog
+            .accept_marker_suggestion(&track_id, conflict_id)
+            .unwrap();
+        assert_eq!(
+            accepted_conflict.suggestion.status,
+            MarkerSuggestionStatus::Accepted
+        );
+
+        assert_eq!(
+            catalog
+                .reject_marker_suggestion(&track_id, rejected_id)
+                .unwrap()
+                .status,
+            MarkerSuggestionStatus::Rejected
+        );
+        assert!(catalog
+            .preparation_cue_points(&track_id)
+            .unwrap()
+            .contains(&retained_manual_cue));
+        assert!(catalog
+            .preparation_loop_regions(&track_id)
+            .unwrap()
+            .contains(&retained_manual_loop));
+        drop(catalog);
+        let reopened = LibraryCatalog::open(&data).unwrap();
+        let restored = reopened
+            .marker_preparation(&track_id)
+            .unwrap()
+            .analysis
+            .unwrap();
+        assert!(!restored.stale);
+        assert_eq!(
+            restored
+                .suggestions
+                .iter()
+                .find(|entry| entry.id == cue_id)
+                .unwrap()
+                .status,
+            MarkerSuggestionStatus::Accepted
+        );
+        assert_eq!(
+            restored
+                .suggestions
+                .iter()
+                .find(|entry| entry.id == loop_id)
+                .unwrap()
+                .status,
+            MarkerSuggestionStatus::Accepted
+        );
+        assert_eq!(
+            restored
+                .suggestions
+                .iter()
+                .find(|entry| entry.id == rejected_id)
+                .unwrap()
+                .status,
+            MarkerSuggestionStatus::Rejected
+        );
+        assert_eq!(
+            reopened.preparation_cue_points(&track_id).unwrap(),
+            vec![
+                cue_point.clone(),
+                accepted_conflict.cue_point.clone().unwrap(),
+                retained_manual_cue.clone()
+            ]
+        );
+        assert_eq!(
+            reopened.preparation_loop_regions(&track_id).unwrap(),
+            vec![loop_region.clone(), retained_manual_loop.clone()]
+        );
+
+        reopened
+            .remove_preparation_cue_point(&track_id, cue_point.id)
+            .unwrap();
+        reopened
+            .remove_preparation_loop_region(&track_id, loop_region.id)
+            .unwrap();
+        let after_marker_removal = reopened
+            .marker_preparation(&track_id)
+            .unwrap()
+            .analysis
+            .unwrap();
+        for removed_suggestion in [cue_id, loop_id] {
+            let suggestion = after_marker_removal
+                .suggestions
+                .iter()
+                .find(|entry| entry.id == removed_suggestion)
+                .unwrap();
+            assert_eq!(suggestion.status, MarkerSuggestionStatus::Conflict);
+            assert_eq!(suggestion.accepted_marker_id, None);
+            assert!(suggestion
+                .review_message
+                .as_deref()
+                .unwrap()
+                .contains("was removed"));
+        }
+        assert_eq!(
+            reopened.preparation_cue_points(&track_id).unwrap(),
+            vec![accepted_conflict.cue_point.unwrap(), retained_manual_cue]
+        );
+        assert_eq!(
+            reopened.preparation_loop_regions(&track_id).unwrap(),
+            vec![retained_manual_loop]
+        );
+
+        let connection = reopened.connection().unwrap();
+        connection
+            .execute(
+                "UPDATE track_marker_analyses SET algorithm_version = 'prior-algorithm'
+                 WHERE track_id = ?1",
+                [&track_id],
+            )
+            .unwrap();
+        drop(connection);
+        assert!(
+            reopened
+                .marker_preparation(&track_id)
+                .unwrap()
+                .analysis
+                .unwrap()
+                .stale
+        );
+        let changed_algorithm = reopened
+            .analyze_markers(&track_id, &AtomicBool::new(false), |_| {})
+            .unwrap()
+            .unwrap();
+        let reset_review = changed_algorithm
+            .suggestions
+            .iter()
+            .find(|entry| entry.candidate_key == rejected_detected.candidate_key)
+            .unwrap();
+        assert_eq!(reset_review.status, MarkerSuggestionStatus::Proposed);
+        assert_eq!(reset_review.name, detected_loop.suggested_name);
+    }
+
+    #[test]
+    fn cancelled_or_changed_marker_analysis_does_not_persist_partial_suggestions() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        let wav = root.join("Marker source.wav");
+        write_click_wav(&wav, 120.0, 40);
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let track_id = catalog
+            .list_tracks(&query_all())
+            .unwrap()
+            .items
+            .remove(0)
+            .id;
+        let mut cancelled_state = String::new();
+        assert!(catalog
+            .analyze_markers(&track_id, &AtomicBool::new(true), |progress| {
+                cancelled_state = progress.state;
+            })
+            .unwrap()
+            .is_none());
+        assert_eq!(cancelled_state, "cancelled");
+        assert!(catalog
+            .marker_preparation(&track_id)
+            .unwrap()
+            .analysis
+            .is_none());
+
+        catalog
+            .analyze_markers(&track_id, &AtomicBool::new(false), |_| {})
+            .unwrap()
+            .unwrap();
+        write_pcm_wav(&wav, 2_000);
+        assert!(catalog
+            .analyze_markers(&track_id, &AtomicBool::new(false), |_| {})
+            .unwrap_err()
+            .contains("file changed since import"));
+        assert!(
+            catalog
+                .marker_preparation(&track_id)
+                .unwrap()
+                .analysis
+                .unwrap()
+                .stale
+        );
     }
 
     #[test]
@@ -4187,17 +5104,30 @@ mod tests {
         write_click_wav(&root.join("Tempo.wav"), 120.0, 16);
         let data = fixture.path().join("app-data");
         let catalog = LibraryCatalog::open(&data).unwrap();
-        catalog.scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {}).unwrap();
-        let id = catalog.list_tracks(&query_all()).unwrap().items.remove(0).id;
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let id = catalog
+            .list_tracks(&query_all())
+            .unwrap()
+            .items
+            .remove(0)
+            .id;
         catalog.set_bpm_correction(&id, Some(123.0)).unwrap();
         catalog.set_beatgrid_anchor_ms(&id, Some(20)).unwrap();
-        let phrase = catalog.add_phrase_section(&id, PhraseSectionKind::Intro, 0, 2000).unwrap();
-        let cue = catalog.add_preparation_cue_point(&id, "Intro", 1000).unwrap();
-        let region = catalog.add_preparation_loop_region(&id, "Loop", 2000, 4000).unwrap();
+        let phrase = catalog
+            .add_phrase_section(&id, PhraseSectionKind::Intro, 0, 2000)
+            .unwrap();
+        let cue = catalog
+            .add_preparation_cue_point(&id, "Intro", 1000)
+            .unwrap();
+        let region = catalog
+            .add_preparation_loop_region(&id, "Loop", 2000, 4000)
+            .unwrap();
         drop(catalog);
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database.execute_batch(
-            "DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
+            "DROP TABLE IF EXISTS automatic_marker_suggestions; DROP TABLE IF EXISTS track_marker_analyses; DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
              DROP TABLE track_key_corrections; DROP TABLE track_key_analyses; PRAGMA user_version = 11;"
         ).unwrap();
         drop(database);
@@ -4206,7 +5136,10 @@ mod tests {
         assert_eq!(migrated.beatgrid_anchor_ms(&id).unwrap(), Some(20));
         assert_eq!(migrated.phrase_sections(&id).unwrap(), vec![phrase]);
         assert_eq!(migrated.preparation_cue_points(&id).unwrap(), vec![cue]);
-        assert_eq!(migrated.preparation_loop_regions(&id).unwrap(), vec![region]);
+        assert_eq!(
+            migrated.preparation_loop_regions(&id).unwrap(),
+            vec![region]
+        );
         assert!(migrated.key_preparation(&id).unwrap().analysis.is_none());
     }
 
@@ -4691,7 +5624,7 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
+                "DROP TABLE IF EXISTS automatic_marker_suggestions; DROP TABLE IF EXISTS track_marker_analyses; DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
                  DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
                  DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;
@@ -4761,7 +5694,7 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
+                "DROP TABLE IF EXISTS automatic_marker_suggestions; DROP TABLE IF EXISTS track_marker_analyses; DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
                  DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
                  DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;
@@ -4832,7 +5765,7 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
+                "DROP TABLE IF EXISTS automatic_marker_suggestions; DROP TABLE IF EXISTS track_marker_analyses; DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
                  DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
                  DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;
@@ -4897,7 +5830,7 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
+                "DROP TABLE IF EXISTS automatic_marker_suggestions; DROP TABLE IF EXISTS track_marker_analyses; DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
                  DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
                  DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;
@@ -4985,7 +5918,7 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
+                "DROP TABLE IF EXISTS automatic_marker_suggestions; DROP TABLE IF EXISTS track_marker_analyses; DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
                  DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
                  DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;
@@ -5047,7 +5980,7 @@ mod tests {
         let database = Connection::open(data.join("music-library.sqlite3")).unwrap();
         database
             .execute_batch(
-                "DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
+                "DROP TABLE IF EXISTS automatic_marker_suggestions; DROP TABLE IF EXISTS track_marker_analyses; DROP TABLE IF EXISTS automatic_phrase_proposals; DROP TABLE IF EXISTS track_phrase_analyses;
                  DROP TABLE IF EXISTS track_key_corrections; DROP TABLE IF EXISTS track_key_analyses;
                  DROP TABLE IF EXISTS automatic_beatgrids;
                  DROP TABLE IF EXISTS bridge_source_members;

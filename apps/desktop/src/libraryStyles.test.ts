@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import libraryComponent from "./MusicLibrary.tsx?raw";
+import markerControlsSource from "./AutomaticMarkerControls.tsx?raw";
 import phraseSectionSource from "./libraryPhraseSections.ts?raw";
 import tempoTapSource from "./tempoTap.ts?raw";
 
@@ -78,9 +79,8 @@ describe("library deck load actions", () => {
       'invoke("library_remove_phrase_section"',
     );
     expect(libraryComponent).toContain("MUSICAL STRUCTURE · MANUAL");
-    expect(libraryComponent).toContain(
-      "not infer phrase structure from BPM or waveform data.",
-    );
+    expect(libraryComponent).toContain("MUSICAL STRUCTURE · MANUAL");
+    expect(libraryComponent).toContain("AutomaticMarkerControls");
     expect(libraryStyles).toContain(".library-phrase-list");
     expect(libraryStyles).toContain(".library-phrase-editor");
     expect(libraryStyles).toContain(".library-phrase-validation");
@@ -111,6 +111,21 @@ describe("library deck load actions", () => {
     expect(libraryComponent).toContain("selectedTrackHasKnownDuration");
     expect(libraryComponent).toContain(
       "not applied to deck hot cues or loops.",
+    );
+  });
+
+  it("reloads automatic review state after a saved preparation marker is removed", () => {
+    expect(
+      libraryComponent.match(/setMarkerAnalysisRefreshToken\(/g),
+    ).toHaveLength(2);
+    expect(libraryComponent).toContain(
+      "markerAnalysisRefreshToken={markerAnalysisRefreshToken}",
+    );
+    expect(markerControlsSource).toContain(
+      "previousMarkerAnalysisRefreshToken.current === markerAnalysisRefreshToken",
+    );
+    expect(markerControlsSource).toContain(
+      "void load().catch((cause: unknown)",
     );
   });
 });

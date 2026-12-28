@@ -1,6 +1,6 @@
 # SAYT local music catalog
 
-`sayt-library` indexes local audio selected by the desktop user. It stores a SQLite catalog under app-local data and keeps source audio in place. It does not contact providers or modify music files. Preparation features include BPM, versioned musical-key estimates, automatic beat-phase and conservative downbeat candidates, user-authored phrase sections, and named cue points/loop regions. The shared validated integer PCM WAV decoder supports local analysis outside the audio callback. Key estimates and manual corrections remain separate from file metadata. Cue and loop annotations are keyed to catalog track identity and do not bind to active deck hot cues or loops. Automatic phrase proposals are stored separately from manual sections and require explicit user review before acceptance. Representative-music accuracy and runtime acceptance for automatic estimates remain unverified.
+`sayt-library` indexes local audio selected by the desktop user. It stores a SQLite catalog under app-local data and keeps source audio in place. It does not contact providers or modify music files. Preparation features include BPM, versioned musical-key estimates, automatic beat-phase and conservative downbeat candidates, user-authored phrase sections, named cue points/loop regions, and reviewable automatic cue/loop suggestions. The shared validated integer PCM WAV decoder supports local analysis outside the audio callback. Key estimates and manual corrections remain separate from file metadata. Cue and loop annotations are keyed to catalog track identity and do not bind to active deck hot cues or loops. Automatic phrase and marker suggestions are stored separately from manual annotations and require explicit review before acceptance. Representative-music accuracy and desktop runtime acceptance for automatic analysis remain unverified.
 
 The desktop calls `scan_roots` only with paths returned by Tauri's native folder picker. Recursive traversal does not follow symbolic links. Track identity is SHA-256 of file contents; identical files can have multiple saved locations, while different contents never collapse because their names match. A cancelled or partial scan does not mark unseen files missing. Missing state is reconciled only after a complete scan or an explicit filesystem check.
 
@@ -36,6 +36,37 @@ manual sections are never overwritten, and overlaps are reported as a
 conflict. Source regression tests are present but have not been executed.
 Desktop runtime, representative real-music quality and founder acceptance
 remain unverified.
+
+## Automatic cue and loop suggestions
+
+`pcm-cue-loop-suggestions-v1` reuses the bounded shared PCM feature pass. Cue
+analysis compares RMS, normalized low/mid/high energy, attack and flux across
+2- and 8-second contexts. Reviewed manual phrase sections and explicitly
+accepted automatic phrase sections may label a candidate only when a measured
+transition is nearby; section labels alone do not create cues. Loop analysis
+compares adjacent 2–16-second regions and requires transient correlation,
+spectral and energy similarity, and active non-static audio. Manual anchor,
+estimated downbeat and beat-phase alignment remain distinct; phase is never
+represented as known bar one.
+
+Schema v14 stores marker-analysis identity separately from cue and loop review
+rows. It retains source SHA-256, version, coverage, analysis time, original and
+editable marker values, derived loop duration, evidence, alignment, review
+state and the accepted manual-marker ID. Reanalysis carries a decision only
+for the same source/version and matching candidate identity. Changed content
+or analyzer version marks the saved analysis stale. Cancellation rolls back
+partial writes. The candidate list is bounded to eight cues and eight loops
+per analysis and eight history records per track.
+
+Acceptance uses the same transaction-level manual marker validation as
+user-authored markers: known duration, ordered boundaries, duplicate checks
+and eight saved markers per type. Duplicate or limit errors remain visible as
+conflicts. Accepted catalog markers do not change deck state, playback, pitch,
+Hot Cues or active loops. Targeted regression tests cover synthetic repeated
+and unstable patterns, silence, weak transitions, reviewed-section evidence,
+timing classifications, duplicate suppression, reanalysis review carry-forward,
+edit/reject/accept, conflict recovery, cancellation and v13-to-v14 migration.
+Synthetic fixtures do not demonstrate commercial-music accuracy.
 
 Run the library regression suite from the repository root with `cargo test -p sayt-library`. It uses temporary directories and actual generated audio files for scanner tests; the 10,000-row search test isolates paging behavior and is not a scan-throughput benchmark or a user-library demonstration.
 

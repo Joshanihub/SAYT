@@ -30,7 +30,7 @@ const BREAK_ENERGY_RATIO: f64 = 0.68;
 const DROP_ENERGY_RATIO: f64 = 1.35;
 const BUILD_ENERGY_RATIO: f64 = 1.30;
 const GROOVE_SIMILARITY: f64 = 0.72;
-const GROOVE_ACTIVITY_FLOOR: f64 = 0.025;
+const GROOVE_ACTIVITY_FLOOR: f64 = 0.005;
 const GROOVE_MIN_VARIANCE: f64 = 0.000_1;
 const MAX_ALIGNMENT_DRIFT_MS: f64 = 500.0;
 
@@ -74,7 +74,11 @@ impl PhraseFeatureCollector {
     pub(crate) fn push(&mut self, rms: f64, low: f64, mid: f64, high: f64) {
         let energy = low.max(0.0) + mid.max(0.0) + high.max(0.0);
         let bands = if energy > f64::EPSILON {
-            [low.max(0.0) / energy, mid.max(0.0) / energy, high.max(0.0) / energy]
+            [
+                low.max(0.0) / energy,
+                mid.max(0.0) / energy,
+                high.max(0.0) / energy,
+            ]
         } else {
             [0.0; 3]
         };
@@ -82,19 +86,29 @@ impl PhraseFeatureCollector {
         if let Some(previous) = self.previous_rms {
             self.attack_sum += (normalized_rms - previous).max(0.0)
                 / (normalized_rms + previous + FEATURE_EPSILON);
-            self.flux_sum += bands.iter().zip(self.previous_bands)
-                .map(|(current, previous)| (current - previous).abs()).sum::<f64>() * 0.5;
+            self.flux_sum += bands
+                .iter()
+                .zip(self.previous_bands)
+                .map(|(current, previous)| (current - previous).abs())
+                .sum::<f64>()
+                * 0.5;
         }
         self.previous_rms = Some(normalized_rms);
         self.previous_bands = bands;
         self.energy_sum += normalized_rms * normalized_rms;
-        for band in 0..3 { self.band_sum[band] += bands[band]; }
+        for band in 0..3 {
+            self.band_sum[band] += bands[band];
+        }
         self.count += 1;
-        if self.count == WINDOWS_PER_FEATURE_FRAME { self.flush(); }
+        if self.count == WINDOWS_PER_FEATURE_FRAME {
+            self.flush();
+        }
     }
 
     fn flush(&mut self) {
-        if self.count == 0 { return; }
+        if self.count == 0 {
+            return;
+        }
         if self.frames.len() >= MAX_FEATURE_FRAMES {
             self.count = 0;
             self.energy_sum = 0.0;
@@ -143,7 +157,7 @@ pub enum PhraseConfidence {
     Strong,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PhraseBoundaryEvidence {
     pub heuristic_score: f64,
@@ -184,8 +198,11 @@ struct Components {
 
 impl Components {
     fn score(self) -> f64 {
-        (self.energy * ENERGY_WEIGHT + self.spectral * SPECTRAL_WEIGHT
-            + self.attack * ATTACK_WEIGHT + self.flux * FLUX_WEIGHT).clamp(0.0, 1.0)
+        (self.energy * ENERGY_WEIGHT
+            + self.spectral * SPECTRAL_WEIGHT
+            + self.attack * ATTACK_WEIGHT
+            + self.flux * FLUX_WEIGHT)
+            .clamp(0.0, 1.0)
     }
 }
 
@@ -195,7 +212,9 @@ struct Boundary {
     evidence: PhraseBoundaryEvidence,
 }
 
-fn cancelled(flag: &AtomicBool) -> bool { flag.load(Ordering::Acquire) }
+fn cancelled(flag: &AtomicBool) -> bool {
+    flag.load(Ordering::Acquire)
+}
 
 fn prefix(frames: &[PhraseFrame]) -> Vec<[f64; 6]> {
     let mut sums = Vec::with_capacity(frames.len() + 1);
@@ -221,26 +240,47 @@ fn average(prefix: &[[f64; 6]], start: usize, end: usize) -> [f64; 6] {
 
 fn change(before: [f64; 6], after: [f64; 6]) -> Components {
     let energy = ((before[0] + FEATURE_EPSILON) / (after[0] + FEATURE_EPSILON))
-        .ln().abs().min(ENERGY_LOG_RANGE) / ENERGY_LOG_RANGE;
-    let spectral = ((before[1] - after[1]).abs() + (before[2] - after[2]).abs()
-        + (before[3] - after[3]).abs()) * 0.5;
+        .ln()
+        .abs()
+        .min(ENERGY_LOG_RANGE)
+        / ENERGY_LOG_RANGE;
+    let spectral = ((before[1] - after[1]).abs()
+        + (before[2] - after[2]).abs()
+        + (before[3] - after[3]).abs())
+        * 0.5;
     let attack = (before[4] - after[4]).abs().min(ATTACK_RANGE) / ATTACK_RANGE;
     let flux = (before[5] - after[5]).abs().min(FLUX_RANGE) / FLUX_RANGE;
-    Components { energy, spectral, attack, flux }
+    Components {
+        energy,
+        spectral,
+        attack,
+        flux,
+    }
 }
 
 fn score_boundaries(frames: &[PhraseFrame], flag: &AtomicBool) -> Option<Vec<(f64, Components)>> {
     let sums = prefix(frames);
     let mut result = vec![(0.0, Components::default()); frames.len()];
-    for boundary in 1..frames.len().saturating_sub(1) {
-        if boundary % 256 == 0 && cancelled(flag) { return None; }
+    for (boundary, result_at_boundary) in result
+        .iter_mut()
+        .enumerate()
+        .take(frames.len().saturating_sub(1))
+        .skip(1)
+    {
+        if boundary % 256 == 0 && cancelled(flag) {
+            return None;
+        }
         let mut total = Components::default();
         let mut contexts = 0.0;
         for seconds in CONTEXT_SECONDS {
             let width = seconds * FEATURE_FRAMES_PER_SECOND;
-            if boundary < width || boundary + width > frames.len() { continue; }
-            let current = change(average(&sums, boundary - width, boundary),
-                average(&sums, boundary, boundary + width));
+            if boundary < width || boundary + width > frames.len() {
+                continue;
+            }
+            let current = change(
+                average(&sums, boundary - width, boundary),
+                average(&sums, boundary, boundary + width),
+            );
             total.energy += current.energy;
             total.spectral += current.spectral;
             total.attack += current.attack;
@@ -252,23 +292,27 @@ fn score_boundaries(frames: &[PhraseFrame], flag: &AtomicBool) -> Option<Vec<(f6
             total.spectral /= contexts;
             total.attack /= contexts;
             total.flux /= contexts;
-            result[boundary] = (total.score(), total);
+            *result_at_boundary = (total.score(), total);
         }
     }
     Some(result)
 }
 
 fn smooth_scores(scores: &[(f64, Components)]) -> Vec<f64> {
-    (0..scores.len()).map(|index| {
-        let start = index.saturating_sub(1);
-        let end = (index + 2).min(scores.len());
-        scores[start..end].iter().map(|entry| entry.0).sum::<f64>() / (end - start) as f64
-    }).collect()
+    (0..scores.len())
+        .map(|index| {
+            let start = index.saturating_sub(1);
+            let end = (index + 2).min(scores.len());
+            scores[start..end].iter().map(|entry| entry.0).sum::<f64>() / (end - start) as f64
+        })
+        .collect()
 }
 
 fn align_boundary(position_ms: u64, timing: BeatAlignment) -> Boundary {
     let try_snap = |origin: f64, interval: f64, beats_per_bar: f64, alignment| {
-        if !origin.is_finite() || !interval.is_finite() || interval <= 0.0 { return None; }
+        if !origin.is_finite() || !interval.is_finite() || interval <= 0.0 {
+            return None;
+        }
         let spacing = interval * beats_per_bar;
         let snapped = origin + ((position_ms as f64 - origin) / spacing).round() * spacing;
         let maximum_drift = (interval * 0.20).min(MAX_ALIGNMENT_DRIFT_MS);
@@ -276,24 +320,47 @@ fn align_boundary(position_ms: u64, timing: BeatAlignment) -> Boundary {
             .then_some((snapped.round() as u64, alignment))
     };
     let aligned = timing.interval_ms.and_then(|interval| {
-        timing.manual_anchor_ms.and_then(|origin| try_snap(origin as f64, interval, 4.0,
-            PhraseAlignment::ManualBarAnchor))
-            .or_else(|| timing.estimated_downbeat_ms.and_then(|origin| try_snap(origin, interval, 4.0,
-                PhraseAlignment::EstimatedDownbeat)))
-            .or_else(|| timing.phase_ms.and_then(|origin| try_snap(origin, interval, 1.0,
-                PhraseAlignment::EstimatedBeatPhase)))
+        timing
+            .manual_anchor_ms
+            .and_then(|origin| {
+                try_snap(
+                    origin as f64,
+                    interval,
+                    4.0,
+                    PhraseAlignment::ManualBarAnchor,
+                )
+            })
+            .or_else(|| {
+                timing.estimated_downbeat_ms.and_then(|origin| {
+                    try_snap(origin, interval, 4.0, PhraseAlignment::EstimatedDownbeat)
+                })
+            })
+            .or_else(|| {
+                timing.phase_ms.and_then(|origin| {
+                    try_snap(origin, interval, 1.0, PhraseAlignment::EstimatedBeatPhase)
+                })
+            })
     });
     let (position_ms, alignment) = aligned.unwrap_or((position_ms, PhraseAlignment::ElapsedTime));
     Boundary {
         position_ms,
         evidence: PhraseBoundaryEvidence {
-            heuristic_score: 0.0, energy_change: 0.0, spectral_change: 0.0,
-            transient_change: 0.0, flux_change: 0.0, alignment,
+            heuristic_score: 0.0,
+            energy_change: 0.0,
+            spectral_change: 0.0,
+            transient_change: 0.0,
+            flux_change: 0.0,
+            alignment,
         },
     }
 }
 
-fn boundary_from_score(position_ms: u64, score: f64, components: Components, timing: BeatAlignment) -> Boundary {
+fn boundary_from_score(
+    position_ms: u64,
+    score: f64,
+    components: Components,
+    timing: BeatAlignment,
+) -> Boundary {
     let mut boundary = align_boundary(position_ms, timing);
     boundary.evidence.heuristic_score = score;
     boundary.evidence.energy_change = components.energy;
@@ -305,26 +372,54 @@ fn boundary_from_score(position_ms: u64, score: f64, components: Components, tim
 
 fn mean_rms(frames: &[PhraseFrame], start_ms: u64, end_ms: u64) -> f64 {
     let frames_per_second = FEATURE_FRAMES_PER_SECOND as u64;
-    let start = start_ms.saturating_mul(frames_per_second).saturating_div(1_000) as usize;
-    let end = end_ms.saturating_mul(frames_per_second).saturating_add(999).saturating_div(1_000) as usize;
-    if start >= end || start >= frames.len() { return 0.0; }
-    frames[start..end.min(frames.len())].iter().map(|frame| f64::from(frame.rms)).sum::<f64>()
+    let start = start_ms
+        .saturating_mul(frames_per_second)
+        .saturating_div(1_000) as usize;
+    let end = end_ms
+        .saturating_mul(frames_per_second)
+        .saturating_add(999)
+        .saturating_div(1_000) as usize;
+    if start >= end || start >= frames.len() {
+        return 0.0;
+    }
+    frames[start..end.min(frames.len())]
+        .iter()
+        .map(|frame| f64::from(frame.rms))
+        .sum::<f64>()
         / (end.min(frames.len()) - start) as f64
 }
 
 fn repeated_activity(frames: &[PhraseFrame], start_ms: u64, end_ms: u64) -> Option<f64> {
     let frames_per_second = FEATURE_FRAMES_PER_SECOND as u64;
-    let start = start_ms.saturating_mul(frames_per_second).saturating_div(1_000) as usize;
-    let end = end_ms.saturating_mul(frames_per_second).saturating_add(999).saturating_div(1_000) as usize;
+    let start = start_ms
+        .saturating_mul(frames_per_second)
+        .saturating_div(1_000) as usize;
+    let end = end_ms
+        .saturating_mul(frames_per_second)
+        .saturating_add(999)
+        .saturating_div(1_000) as usize;
     let segment = frames.get(start..end.min(frames.len()))?;
-    if segment.len() < 6 * FEATURE_FRAMES_PER_SECOND { return None; }
-    let accents: Vec<f64> = segment.iter().map(|frame|
-        f64::from(frame.attack) * 0.65 + f64::from(frame.flux) * 0.35).collect();
+    if segment.len() < 6 * FEATURE_FRAMES_PER_SECOND {
+        return None;
+    }
+    let accents: Vec<f64> = segment
+        .iter()
+        .map(|frame| f64::from(frame.attack) * 0.65 + f64::from(frame.flux) * 0.35)
+        .collect();
     let mean = accents.iter().sum::<f64>() / accents.len() as f64;
-    let variance = accents.iter().map(|value| (value - mean).powi(2)).sum::<f64>() / accents.len() as f64;
-    if mean < GROOVE_ACTIVITY_FLOOR || variance < GROOVE_MIN_VARIANCE { return None; }
+    let variance = accents
+        .iter()
+        .map(|value| (value - mean).powi(2))
+        .sum::<f64>()
+        / accents.len() as f64;
+    if mean < GROOVE_ACTIVITY_FLOOR || variance < GROOVE_MIN_VARIANCE {
+        return None;
+    }
     let mut best: f64 = 0.0;
-    for lag in 2..=(16.min(segment.len() / 2)) {
+    // At four observations per second, two to four frames cover beat periods
+    // from roughly 60 to 120 BPM. Longer-lag correlations admitted accidental
+    // pseudo-periodicity in smooth but non-rhythmic material.
+    for lag in 2..=(4.min(segment.len() / 2)) {
         let count = segment.len() - lag;
         let left_mean = accents[..count].iter().sum::<f64>() / count as f64;
         let right_mean = accents[lag..].iter().sum::<f64>() / count as f64;
@@ -339,88 +434,173 @@ fn repeated_activity(frames: &[PhraseFrame], start_ms: u64, end_ms: u64) -> Opti
             right_energy += right * right;
         }
         let norm = (left_energy * right_energy).sqrt();
-        if norm > f64::EPSILON { best = best.max((product / norm).clamp(0.0, 1.0)); }
+        if norm > f64::EPSILON {
+            best = best.max((product / norm).clamp(0.0, 1.0));
+        }
     }
     Some(best)
 }
 
 fn classify_section(
-    frames: &[PhraseFrame], start_ms: u64, end_ms: u64, index: usize,
-    section_count: usize, global_rms: f64,
+    frames: &[PhraseFrame],
+    start_ms: u64,
+    end_ms: u64,
+    index: usize,
+    section_count: usize,
+    global_rms: f64,
 ) -> (Option<PhraseSectionKind>, String) {
     let section_rms = mean_rms(frames, start_ms, end_ms);
-    let before_rms = if start_ms >= 3_000 { mean_rms(frames, start_ms - 3_000, start_ms) } else { section_rms };
+    let before_rms = if start_ms >= 3_000 {
+        mean_rms(frames, start_ms - 3_000, start_ms)
+    } else {
+        section_rms
+    };
     let after_rms = mean_rms(frames, end_ms, end_ms.saturating_add(3_000));
-    if index == 0 && section_rms < global_rms * INTRO_OUTRO_ENERGY_RATIO
-        && section_rms < mean_rms(frames, end_ms, end_ms.saturating_add(8_000)) * INTRO_OUTRO_ENERGY_RATIO {
-        return (Some(PhraseSectionKind::Intro), "The opening section has lower RMS energy than the following passage.".into());
+    if index == 0
+        && section_rms < global_rms * INTRO_OUTRO_ENERGY_RATIO
+        && section_rms
+            < mean_rms(frames, end_ms, end_ms.saturating_add(8_000)) * INTRO_OUTRO_ENERGY_RATIO
+    {
+        return (
+            Some(PhraseSectionKind::Intro),
+            "The opening section has lower RMS energy than the following passage.".into(),
+        );
     }
-    if index + 1 == section_count && section_rms < global_rms * INTRO_OUTRO_ENERGY_RATIO
-        && section_rms < mean_rms(frames, start_ms.saturating_sub(8_000), start_ms) * INTRO_OUTRO_ENERGY_RATIO {
-        return (Some(PhraseSectionKind::Outro), "The ending section has lower RMS energy than the preceding passage.".into());
+    if index + 1 == section_count
+        && section_rms < global_rms * INTRO_OUTRO_ENERGY_RATIO
+        && section_rms
+            < mean_rms(frames, start_ms.saturating_sub(8_000), start_ms) * INTRO_OUTRO_ENERGY_RATIO
+    {
+        return (
+            Some(PhraseSectionKind::Outro),
+            "The ending section has lower RMS energy than the preceding passage.".into(),
+        );
     }
-    if index > 0 && index + 1 < section_count && section_rms < before_rms * BREAK_ENERGY_RATIO
-        && section_rms < after_rms * BREAK_ENERGY_RATIO {
-        return (Some(PhraseSectionKind::Break), "Energy falls between stronger passages on both sides.".into());
+    if index > 0
+        && index + 1 < section_count
+        && section_rms < before_rms * BREAK_ENERGY_RATIO
+        && section_rms < after_rms * BREAK_ENERGY_RATIO
+    {
+        return (
+            Some(PhraseSectionKind::Break),
+            "Energy falls between stronger passages on both sides.".into(),
+        );
     }
     let first_third_end = start_ms + (end_ms - start_ms) / 3;
     let last_third_start = start_ms + (end_ms - start_ms) * 2 / 3;
     let early = mean_rms(frames, start_ms, first_third_end);
     let late = mean_rms(frames, last_third_start, end_ms);
     if late > early * BUILD_ENERGY_RATIO && late - early > 0.03 {
-        return (Some(PhraseSectionKind::Build), "RMS energy rises across the section.".into());
+        return (
+            Some(PhraseSectionKind::Build),
+            "RMS energy rises across the section.".into(),
+        );
     }
     if index > 0 && section_rms > before_rms * DROP_ENERGY_RATIO {
-        return (Some(PhraseSectionKind::Drop), "The section begins with a marked RMS-energy increase.".into());
+        return (
+            Some(PhraseSectionKind::Drop),
+            "The section begins with a marked RMS-energy increase.".into(),
+        );
     }
     if repeated_activity(frames, start_ms, end_ms).is_some_and(|score| score >= GROOVE_SIMILARITY) {
-        return (Some(PhraseSectionKind::Groove), "Transient and spectral-flux activity repeats across multiple seconds.".into());
+        return (
+            Some(PhraseSectionKind::Groove),
+            "Transient and spectral-flux activity repeats across multiple seconds.".into(),
+        );
     }
-    (None, "A multi-scale audio change brackets this passage, but its musical role is unresolved.".into())
+    (
+        None,
+        "A multi-scale audio change brackets this passage, but its musical role is unresolved."
+            .into(),
+    )
 }
 
 fn confidence(score: f64) -> PhraseConfidence {
-    if score >= 0.60 { PhraseConfidence::Strong }
-    else if score >= 0.40 { PhraseConfidence::Moderate }
-    else { PhraseConfidence::Low }
+    if score >= 0.60 {
+        PhraseConfidence::Strong
+    } else if score >= 0.40 {
+        PhraseConfidence::Moderate
+    } else {
+        PhraseConfidence::Low
+    }
 }
 
 /// Detect transitions from complete-track quarter-second features, then propose intervals.
 /// Returns `None` when cancelled. Beat phase never implies bar one.
 pub(crate) fn detect(
-    frames: &[PhraseFrame], coverage_ms: u64, timing: BeatAlignment, flag: &AtomicBool,
+    frames: &[PhraseFrame],
+    coverage_ms: u64,
+    timing: BeatAlignment,
+    flag: &AtomicBool,
 ) -> Option<Vec<DetectedPhraseProposal>> {
-    if cancelled(flag) { return None; }
-    if frames.len() < MIN_ANALYSIS_SECONDS * FEATURE_FRAMES_PER_SECOND { return Some(Vec::new()); }
+    if cancelled(flag) {
+        return None;
+    }
+    if frames.len() < MIN_ANALYSIS_SECONDS * FEATURE_FRAMES_PER_SECOND {
+        return Some(Vec::new());
+    }
     let scored = score_boundaries(frames, flag)?;
     let smoothed = smooth_scores(&scored);
     let mut ranked: Vec<usize> = (1..smoothed.len().saturating_sub(1))
-        .filter(|index| smoothed[*index] >= MIN_BOUNDARY_SCORE
-            && smoothed[*index] >= smoothed[*index - 1]
-            && smoothed[*index] > smoothed[*index + 1])
+        .filter(|index| {
+            smoothed[*index] >= MIN_BOUNDARY_SCORE
+                && smoothed[*index] >= smoothed[*index - 1]
+                && smoothed[*index] > smoothed[*index + 1]
+        })
         .collect();
-    ranked.sort_by(|left, right| smoothed[*right].total_cmp(&smoothed[*left]).then(left.cmp(right)));
+    ranked.sort_by(|left, right| {
+        smoothed[*right]
+            .total_cmp(&smoothed[*left])
+            .then(left.cmp(right))
+    });
     let mut chosen = Vec::new();
     for index in ranked {
-        if cancelled(flag) { return None; }
-        if chosen.iter().all(|other: &usize| other.abs_diff(index) >= MIN_BOUNDARY_SPACING_SECONDS * FEATURE_FRAMES_PER_SECOND) {
+        if cancelled(flag) {
+            return None;
+        }
+        if chosen.iter().all(|other: &usize| {
+            other.abs_diff(index) >= MIN_BOUNDARY_SPACING_SECONDS * FEATURE_FRAMES_PER_SECOND
+        }) {
             chosen.push(index);
-            if chosen.len() == MAX_INTERNAL_BOUNDARIES { break; }
+            if chosen.len() == MAX_INTERNAL_BOUNDARIES {
+                break;
+            }
         }
     }
     chosen.sort_unstable();
     if chosen.is_empty() {
-        if repeated_activity(frames, 0, coverage_ms).is_some_and(|score| score >= GROOVE_SIMILARITY) {
-            let (kind, explanation) = classify_section(frames, 0, coverage_ms, 0, 1,
-                frames.iter().map(|frame| f64::from(frame.rms)).sum::<f64>() / frames.len() as f64);
+        if let Some(repetition_score) =
+            repeated_activity(frames, 0, coverage_ms).filter(|score| *score >= GROOVE_SIMILARITY)
+        {
+            let (kind, mut explanation) = classify_section(
+                frames,
+                0,
+                coverage_ms,
+                0,
+                1,
+                frames.iter().map(|frame| f64::from(frame.rms)).sum::<f64>() / frames.len() as f64,
+            );
+            explanation.push_str(&format!(
+                " Whole-track repeated-activity similarity scored {:.0}% (heuristic).",
+                repetition_score * 100.0
+            ));
             let edge = PhraseBoundaryEvidence {
-                heuristic_score: 0.0, energy_change: 0.0, spectral_change: 0.0,
-                transient_change: 0.0, flux_change: 0.0, alignment: PhraseAlignment::TrackEdge,
+                heuristic_score: 0.0,
+                energy_change: 0.0,
+                spectral_change: 0.0,
+                transient_change: 0.0,
+                flux_change: 0.0,
+                alignment: PhraseAlignment::TrackEdge,
             };
             return Some(vec![DetectedPhraseProposal {
-                start_ms: 0, end_ms: coverage_ms, kind,
-                heuristic_score: 0.0, confidence: PhraseConfidence::Low,
-                start_evidence: edge.clone(), end_evidence: edge, explanation,
+                start_ms: 0,
+                end_ms: coverage_ms,
+                kind,
+                heuristic_score: repetition_score,
+                confidence: confidence(repetition_score),
+                start_evidence: edge,
+                end_evidence: edge,
+                explanation,
             }]);
         }
         return Some(Vec::new());
@@ -428,43 +608,75 @@ pub(crate) fn detect(
     let mut boundaries = vec![Boundary {
         position_ms: 0,
         evidence: PhraseBoundaryEvidence {
-            heuristic_score: 0.0, energy_change: 0.0, spectral_change: 0.0,
-            transient_change: 0.0, flux_change: 0.0, alignment: PhraseAlignment::TrackEdge,
+            heuristic_score: 0.0,
+            energy_change: 0.0,
+            spectral_change: 0.0,
+            transient_change: 0.0,
+            flux_change: 0.0,
+            alignment: PhraseAlignment::TrackEdge,
         },
     }];
     for index in chosen {
-        let raw_position = (index * 1_000 / FEATURE_FRAMES_PER_SECOND).min(coverage_ms as usize) as u64;
+        let raw_position =
+            (index * 1_000 / FEATURE_FRAMES_PER_SECOND).min(coverage_ms as usize) as u64;
         let boundary = boundary_from_score(raw_position, smoothed[index], scored[index].1, timing);
         if boundary.position_ms > boundaries.last().map_or(0, |last| last.position_ms)
-            && boundary.position_ms < coverage_ms {
+            && boundary.position_ms < coverage_ms
+        {
             boundaries.push(boundary);
         }
     }
     boundaries.push(Boundary {
         position_ms: coverage_ms,
         evidence: PhraseBoundaryEvidence {
-            heuristic_score: 0.0, energy_change: 0.0, spectral_change: 0.0,
-            transient_change: 0.0, flux_change: 0.0, alignment: PhraseAlignment::TrackEdge,
+            heuristic_score: 0.0,
+            energy_change: 0.0,
+            spectral_change: 0.0,
+            transient_change: 0.0,
+            flux_change: 0.0,
+            alignment: PhraseAlignment::TrackEdge,
         },
     });
-    let global_rms = frames.iter().map(|frame| f64::from(frame.rms)).sum::<f64>() / frames.len() as f64;
+    let global_rms =
+        frames.iter().map(|frame| f64::from(frame.rms)).sum::<f64>() / frames.len() as f64;
     let segment_count = boundaries.len().saturating_sub(1);
     let mut proposals = Vec::new();
     for index in 0..segment_count {
-        if cancelled(flag) { return None; }
+        if cancelled(flag) {
+            return None;
+        }
         let start = boundaries[index];
         let end = boundaries[index + 1];
-        if end.position_ms.saturating_sub(start.position_ms) < (MIN_SECTION_SECONDS as u64) * 1_000 { continue; }
-        let (kind, explanation) = classify_section(frames, start.position_ms, end.position_ms,
-            index, segment_count, global_rms);
+        if end.position_ms.saturating_sub(start.position_ms) < (MIN_SECTION_SECONDS as u64) * 1_000
+        {
+            continue;
+        }
+        let (kind, explanation) = classify_section(
+            frames,
+            start.position_ms,
+            end.position_ms,
+            index,
+            segment_count,
+            global_rms,
+        );
         let scores: Vec<f64> = [start.evidence.heuristic_score, end.evidence.heuristic_score]
-            .into_iter().filter(|score| *score > 0.0).collect();
-        let heuristic_score = if scores.is_empty() { 0.0 }
-            else { scores.iter().sum::<f64>() / scores.len() as f64 };
+            .into_iter()
+            .filter(|score| *score > 0.0)
+            .collect();
+        let heuristic_score = if scores.is_empty() {
+            0.0
+        } else {
+            scores.iter().sum::<f64>() / scores.len() as f64
+        };
         proposals.push(DetectedPhraseProposal {
-            start_ms: start.position_ms, end_ms: end.position_ms, kind,
-            heuristic_score, confidence: confidence(heuristic_score),
-            start_evidence: start.evidence, end_evidence: end.evidence, explanation,
+            start_ms: start.position_ms,
+            end_ms: end.position_ms,
+            kind,
+            heuristic_score,
+            confidence: confidence(heuristic_score),
+            start_evidence: start.evidence,
+            end_evidence: end.evidence,
+            explanation,
         });
     }
     Some(proposals)
@@ -475,7 +687,14 @@ mod tests {
     use super::*;
 
     fn frame(rms: f32, attack: f32, flux: f32) -> PhraseFrame {
-        PhraseFrame { rms, low: 0.55, mid: 0.30, high: 0.15, attack, flux }
+        PhraseFrame {
+            rms,
+            low: 0.55,
+            mid: 0.30,
+            high: 0.15,
+            attack,
+            flux,
+        }
     }
 
     fn frames_for_seconds(
@@ -483,95 +702,206 @@ mod tests {
         mut make_frame: impl FnMut(usize, usize) -> PhraseFrame,
     ) -> Vec<PhraseFrame> {
         (0..seconds * FEATURE_FRAMES_PER_SECOND)
-            .map(|index| make_frame(index / FEATURE_FRAMES_PER_SECOND, index % FEATURE_FRAMES_PER_SECOND))
+            .map(|index| {
+                make_frame(
+                    index / FEATURE_FRAMES_PER_SECOND,
+                    index % FEATURE_FRAMES_PER_SECOND,
+                )
+            })
             .collect()
     }
 
     fn rhythmic_frame(rms: f32, quarter: usize) -> PhraseFrame {
-        let accent = if quarter % 2 == 0 { 0.45 } else { 0.04 };
-        PhraseFrame { rms, low: 0.48, mid: 0.35, high: 0.17, attack: accent, flux: accent * 0.8 }
+        let accent = if quarter.is_multiple_of(2) {
+            0.45
+        } else {
+            0.04
+        };
+        PhraseFrame {
+            rms,
+            low: 0.48,
+            mid: 0.35,
+            high: 0.17,
+            attack: accent,
+            flux: accent * 0.8,
+        }
     }
 
     #[test]
     fn multiscale_changes_propose_long_opening_and_ending_sections() {
         let frames = frames_for_seconds(44, |second, quarter| {
-            if second < 10 || second >= 34 { frame(0.04, 0.01, 0.01) }
-            else { rhythmic_frame(0.40, quarter) }
+            if !(10..34).contains(&second) {
+                frame(0.04, 0.01, 0.01)
+            } else {
+                rhythmic_frame(0.40, quarter)
+            }
         });
-        let proposals = detect(&frames, 44_000, BeatAlignment::default(), &AtomicBool::new(false)).unwrap();
-        assert!(proposals.iter().any(|proposal| proposal.start_ms == 0 && proposal.end_ms.abs_diff(10_000) < 2_000));
-        assert!(proposals.iter().any(|proposal| proposal.start_ms.abs_diff(34_000) < 2_000 && proposal.end_ms == 44_000));
+        let proposals = detect(
+            &frames,
+            44_000,
+            BeatAlignment::default(),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert!(proposals
+            .iter()
+            .any(|proposal| proposal.start_ms == 0 && proposal.end_ms.abs_diff(10_000) < 2_000));
+        assert!(proposals.iter().any(
+            |proposal| proposal.start_ms.abs_diff(34_000) < 2_000 && proposal.end_ms == 44_000
+        ));
     }
 
     #[test]
     fn gradual_rise_inside_a_structural_section_can_support_build_label() {
         let frames = frames_for_seconds(40, |second, quarter| {
-            if second < 10 { rhythmic_frame(0.08, quarter) }
-            else if second < 30 { rhythmic_frame(0.08 + (second - 10) as f32 * 0.016, quarter) }
-            else { rhythmic_frame(0.45, quarter) }
+            if second < 10 {
+                rhythmic_frame(0.08, quarter)
+            } else if second < 30 {
+                rhythmic_frame(0.08 + (second - 10) as f32 * 0.016, quarter)
+            } else {
+                rhythmic_frame(0.45, quarter)
+            }
         });
-        let proposals = detect(&frames, 40_000, BeatAlignment::default(), &AtomicBool::new(false)).unwrap();
-        assert!(proposals.iter().any(|proposal| proposal.kind == Some(PhraseSectionKind::Build)));
+        let proposals = detect(
+            &frames,
+            40_000,
+            BeatAlignment::default(),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert!(proposals
+            .iter()
+            .any(|proposal| proposal.kind == Some(PhraseSectionKind::Build)));
     }
 
     #[test]
     fn reduced_energy_between_stronger_passages_can_support_break_label() {
         let frames = frames_for_seconds(40, |second, quarter| {
-            if (12..24).contains(&second) { rhythmic_frame(0.06, quarter) }
-            else { rhythmic_frame(0.42, quarter) }
+            if (12..24).contains(&second) {
+                rhythmic_frame(0.06, quarter)
+            } else {
+                rhythmic_frame(0.42, quarter)
+            }
         });
-        let proposals = detect(&frames, 40_000, BeatAlignment::default(), &AtomicBool::new(false)).unwrap();
-        assert!(proposals.iter().any(|proposal| proposal.kind == Some(PhraseSectionKind::Break)));
+        let proposals = detect(
+            &frames,
+            40_000,
+            BeatAlignment::default(),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert!(proposals
+            .iter()
+            .any(|proposal| proposal.kind == Some(PhraseSectionKind::Break)));
     }
 
     #[test]
     fn stable_repeating_activity_can_support_a_groove_proposal() {
         let frames = frames_for_seconds(40, |_, quarter| rhythmic_frame(0.3, quarter));
-        let proposals = detect(&frames, 40_000, BeatAlignment::default(), &AtomicBool::new(false)).unwrap();
+        let proposals = detect(
+            &frames,
+            40_000,
+            BeatAlignment::default(),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
         assert_eq!(proposals.len(), 1);
         assert_eq!(proposals[0].kind, Some(PhraseSectionKind::Groove));
         assert_eq!(proposals[0].start_ms, 0);
         assert_eq!(proposals[0].end_ms, 40_000);
+        assert!(proposals[0].heuristic_score >= GROOVE_SIMILARITY);
+        assert_eq!(proposals[0].confidence, PhraseConfidence::Strong);
+        assert!(proposals[0].explanation.contains("similarity scored"));
+        assert!(proposals[0].explanation.contains("(heuristic)"));
     }
 
     #[test]
     fn silence_and_ambiguous_flat_material_do_not_get_forced_labels() {
         let silence = frames_for_seconds(40, |_, _| PhraseFrame::default());
-        assert!(detect(&silence, 40_000, BeatAlignment::default(), &AtomicBool::new(false)).unwrap().is_empty());
+        assert!(detect(
+            &silence,
+            40_000,
+            BeatAlignment::default(),
+            &AtomicBool::new(false)
+        )
+        .unwrap()
+        .is_empty());
         let ambiguous = frames_for_seconds(40, |second, quarter| {
             let seed = (second * 37 + quarter * 19) as f32;
-            PhraseFrame { rms: 0.2, low: 0.3 + (seed * 0.31).sin().abs() * 0.1,
-                mid: 0.3, high: 0.4, attack: (seed * 0.73).sin().abs() * 0.25,
-                flux: (seed * 1.13).cos().abs() * 0.2 }
+            PhraseFrame {
+                rms: 0.2,
+                low: 0.3 + (seed * 0.31).sin().abs() * 0.1,
+                mid: 0.3,
+                high: 0.4,
+                attack: (seed * 0.73).sin().abs() * 0.25,
+                flux: (seed * 1.13).cos().abs() * 0.2,
+            }
         });
-        let proposals = detect(&ambiguous, 40_000, BeatAlignment::default(), &AtomicBool::new(false)).unwrap();
-        assert!(proposals.iter().all(|proposal| proposal.kind.is_none()));
+        let proposals = detect(
+            &ambiguous,
+            40_000,
+            BeatAlignment::default(),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert!(
+            proposals.iter().all(|proposal| proposal.kind.is_none()),
+            "{proposals:#?}"
+        );
     }
 
     #[test]
     fn beat_phase_never_claims_bar_alignment() {
-        let timing = BeatAlignment { interval_ms: Some(500.0), phase_ms: Some(0.0), ..BeatAlignment::default() };
+        let timing = BeatAlignment {
+            interval_ms: Some(500.0),
+            phase_ms: Some(0.0),
+            ..BeatAlignment::default()
+        };
         let boundary = align_boundary(7_950, timing);
         assert_eq!(boundary.position_ms, 8_000);
-        assert_eq!(boundary.evidence.alignment, PhraseAlignment::EstimatedBeatPhase);
+        assert_eq!(
+            boundary.evidence.alignment,
+            PhraseAlignment::EstimatedBeatPhase
+        );
     }
 
     #[test]
     fn manual_anchor_can_align_a_boundary_to_a_four_beat_bar() {
-        let timing = BeatAlignment { interval_ms: Some(500.0), manual_anchor_ms: Some(0), ..BeatAlignment::default() };
+        let timing = BeatAlignment {
+            interval_ms: Some(500.0),
+            manual_anchor_ms: Some(0),
+            ..BeatAlignment::default()
+        };
         let boundary = align_boundary(7_950, timing);
         assert_eq!(boundary.position_ms, 8_000);
-        assert_eq!(boundary.evidence.alignment, PhraseAlignment::ManualBarAnchor);
+        assert_eq!(
+            boundary.evidence.alignment,
+            PhraseAlignment::ManualBarAnchor
+        );
     }
 
     #[test]
     fn estimated_downbeat_supports_bar_alignment_but_inaccurate_phase_does_not() {
-        let downbeat = BeatAlignment { interval_ms: Some(500.0), estimated_downbeat_ms: Some(100.0), ..BeatAlignment::default() };
+        let downbeat = BeatAlignment {
+            interval_ms: Some(500.0),
+            estimated_downbeat_ms: Some(100.0),
+            ..BeatAlignment::default()
+        };
         let aligned = align_boundary(8_050, downbeat);
         assert_eq!(aligned.position_ms, 8_100);
-        assert_eq!(aligned.evidence.alignment, PhraseAlignment::EstimatedDownbeat);
-        let inaccurate = BeatAlignment { interval_ms: Some(500.0), phase_ms: Some(100.0), ..BeatAlignment::default() };
-        assert_eq!(align_boundary(7_950, inaccurate).evidence.alignment, PhraseAlignment::ElapsedTime);
+        assert_eq!(
+            aligned.evidence.alignment,
+            PhraseAlignment::EstimatedDownbeat
+        );
+        let inaccurate = BeatAlignment {
+            interval_ms: Some(500.0),
+            phase_ms: Some(100.0),
+            ..BeatAlignment::default()
+        };
+        assert_eq!(
+            align_boundary(7_950, inaccurate).evidence.alignment,
+            PhraseAlignment::ElapsedTime
+        );
     }
 
     #[test]
@@ -586,6 +916,12 @@ mod tests {
     #[test]
     fn cancellation_stops_transition_scoring() {
         let frames = vec![frame(0.2, 0.3, 0.2); 100];
-        assert!(detect(&frames, 100_000, BeatAlignment::default(), &AtomicBool::new(true)).is_none());
+        assert!(detect(
+            &frames,
+            100_000,
+            BeatAlignment::default(),
+            &AtomicBool::new(true)
+        )
+        .is_none());
     }
 }

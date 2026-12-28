@@ -7,14 +7,14 @@
     "node": ">=24.16.0 <25"
   },
   "scripts": {
-    "dev": "pnpm --filter @sayt/desktop dev",
-    "build": "pnpm --filter @sayt/desktop build",
-    "typecheck": "pnpm --filter @sayt/desktop typecheck",
-    "lint": "pnpm --filter @sayt/desktop lint",
-    "test": "pnpm --filter @sayt/desktop test",
+    "dev": "corepack pnpm --filter @sayt/desktop dev",
+    "build": "corepack pnpm --filter @sayt/desktop build",
+    "typecheck": "corepack pnpm --filter @sayt/desktop typecheck",
+    "lint": "corepack pnpm --filter @sayt/desktop lint",
+    "test": "corepack pnpm --filter @sayt/desktop test",
     "format:check": "prettier --check .",
     "format": "prettier --write .",
-    "desktop": "pnpm --filter @sayt/desktop tauri"
+    "desktop": "corepack pnpm --filter @sayt/desktop tauri"
   },
   "devDependencies": {
     "prettier": "3.10.1"

@@ -5,8 +5,10 @@ use rusqlite::params;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::{identity_hash, normalized_path, youtube::csv_rows, BridgeImportSummary,
-    LibraryCatalog, SourcePlaylist, SourceTrack, MAX_EXPORT_BYTES, MAX_PAGE_SIZE};
+use super::{
+    identity_hash, normalized_path, youtube::csv_rows, BridgeImportSummary, LibraryCatalog,
+    SourcePlaylist, SourceTrack, MAX_EXPORT_BYTES, MAX_PAGE_SIZE,
+};
 use crate::unix_time_millis;
 
 const MAX_ENTITIES: usize = 200_000;
@@ -86,19 +88,38 @@ fn parse(text: &str, kind: &str) -> Result<Vec<Entity>, String> {
     } else {
         let rows = csv_rows(text)?;
         let (header, rows) = rows.split_first().ok_or("The Soundiiz CSV is empty.")?;
-        let id_column = match singular { "track" => "trackid", "album" => "albumid", _ => "artistid" };
-        let headers: Vec<String> = header.iter().map(|name| name.trim().to_ascii_lowercase()).collect();
-        if !headers.iter().any(|name| name == "platform") || !headers.iter().any(|name| name == id_column) {
-            return Err(format!("This Soundiiz CSV needs platform and {id_column} columns for the selected export."));
+        let id_column = match singular {
+            "track" => "trackid",
+            "album" => "albumid",
+            _ => "artistid",
+        };
+        let headers: Vec<String> = header
+            .iter()
+            .map(|name| name.trim().to_ascii_lowercase())
+            .collect();
+        if !headers.iter().any(|name| name == "platform")
+            || !headers.iter().any(|name| name == id_column)
+        {
+            return Err(format!(
+                "This Soundiiz CSV needs platform and {id_column} columns for the selected export."
+            ));
         }
-        rows.iter().filter(|row| row.iter().any(|cell| !cell.trim().is_empty())).map(|row| {
-            let mut object = Map::new();
-            for (key, value) in headers.iter().zip(row) {
-                if !value.trim().is_empty() { object.insert(key.clone(), Value::String(value.trim().to_owned())); }
-            }
-            object.insert("id".into(), object.get(id_column).cloned().unwrap_or(Value::Null));
-            Value::Object(object)
-        }).collect()
+        rows.iter()
+            .filter(|row| row.iter().any(|cell| !cell.trim().is_empty()))
+            .map(|row| {
+                let mut object = Map::new();
+                for (key, value) in headers.iter().zip(row) {
+                    if !value.trim().is_empty() {
+                        object.insert(key.clone(), Value::String(value.trim().to_owned()));
+                    }
+                }
+                object.insert(
+                    "id".into(),
+                    object.get(id_column).cloned().unwrap_or(Value::Null),
+                );
+                Value::Object(object)
+            })
+            .collect()
     };
     if rows.is_empty() || rows.len() > MAX_ENTITIES {
         return Err("The Soundiiz export is empty or exceeds 200,000 entries.".into());
@@ -106,59 +127,134 @@ fn parse(text: &str, kind: &str) -> Result<Vec<Entity>, String> {
     let mut entities = Vec::with_capacity(rows.len());
     for (index, row) in rows.iter().enumerate() {
         if !field(row, "platform").is_some_and(|platform| platform.eq_ignore_ascii_case("tidal")) {
-            return Err(format!("Soundiiz entry {} is not marked as TIDAL.", index + 1));
+            return Err(format!(
+                "Soundiiz entry {} is not marked as TIDAL.",
+                index + 1
+            ));
         }
         if field(row, "type").is_some_and(|value| !value.eq_ignore_ascii_case(singular)) {
             return Err(format!("Soundiiz entry {} is not a {singular}.", index + 1));
         }
-        let id = field(row, "id").or_else(|| field(row, match singular {
-            "track" => "trackId", "album" => "albumId", _ => "artistId",
-        })).or_else(|| field(row, match singular {
-            "track" => "trackid", "album" => "albumid", _ => "artistid",
-        })).ok_or_else(|| format!("Soundiiz entry {} has no source ID.", index + 1))?;
-        let name = field(row, if singular == "artist" { "name" } else { "title" });
-        let duration_ms = field(row, "duration").and_then(|seconds| seconds.parse::<u64>().ok())
-            .and_then(|seconds| seconds.checked_mul(1000)).filter(|ms| *ms <= 86_400_000).map(|ms| ms as i64);
+        let id = field(row, "id")
+            .or_else(|| {
+                field(
+                    row,
+                    match singular {
+                        "track" => "trackId",
+                        "album" => "albumId",
+                        _ => "artistId",
+                    },
+                )
+            })
+            .or_else(|| {
+                field(
+                    row,
+                    match singular {
+                        "track" => "trackid",
+                        "album" => "albumid",
+                        _ => "artistid",
+                    },
+                )
+            })
+            .ok_or_else(|| format!("Soundiiz entry {} has no source ID.", index + 1))?;
+        let name = field(
+            row,
+            if singular == "artist" {
+                "name"
+            } else {
+                "title"
+            },
+        );
+        let duration_ms = field(row, "duration")
+            .and_then(|seconds| seconds.parse::<u64>().ok())
+            .and_then(|seconds| seconds.checked_mul(1000))
+            .filter(|ms| *ms <= 86_400_000)
+            .map(|ms| ms as i64);
         let mut extra = Map::new();
-        for key in ["upc", "nbTracks", "nbtracks", "releaseDate", "releasedDate", "releaseddate",
-            "fans", "nbFans", "nbfans", "genres", "addedDate", "addeddate", "addedBy", "addedby",
-            "artistLink", "artistlink", "albumLink", "albumlink"] {
-            if let Some(value) = row.get(key) { extra.insert(key.into(), value.clone()); }
+        for key in [
+            "upc",
+            "nbTracks",
+            "nbtracks",
+            "releaseDate",
+            "releasedDate",
+            "releaseddate",
+            "fans",
+            "nbFans",
+            "nbfans",
+            "genres",
+            "addedDate",
+            "addeddate",
+            "addedBy",
+            "addedby",
+            "artistLink",
+            "artistlink",
+            "albumLink",
+            "albumlink",
+        ] {
+            if let Some(value) = row.get(key) {
+                extra.insert(key.into(), value.clone());
+            }
         }
         let mut related = Vec::new();
         for (related_kind, keys, related_name) in [
             ("album", ["albumId", "albumid"], field(row, "album")),
             ("artist", ["artistId", "artistid"], field(row, "artist")),
         ] {
-            if related_kind == singular { continue; }
+            if related_kind == singular {
+                continue;
+            }
             if let Some(related_id) = field(row, keys[0]).or_else(|| field(row, keys[1])) {
                 related.push((related_kind.to_owned(), related_id, related_name));
             }
         }
         entities.push(Entity {
-            id, name, artist: field(row, "artist"), album: field(row, "album"),
-            isrc: field(row, "isrc"), duration_ms,
-            url: field(row, "url").or_else(|| field(row, "trackLink")).or_else(|| field(row, "albumLink")).or_else(|| field(row, "artistLink")),
-            artwork: field(row, "picture"), extra: Value::Object(extra).to_string(), related,
+            id,
+            name,
+            artist: field(row, "artist"),
+            album: field(row, "album"),
+            isrc: field(row, "isrc"),
+            duration_ms,
+            url: field(row, "url")
+                .or_else(|| field(row, "trackLink"))
+                .or_else(|| field(row, "albumLink"))
+                .or_else(|| field(row, "artistLink")),
+            artwork: field(row, "picture"),
+            extra: Value::Object(extra).to_string(),
+            related,
         });
     }
     Ok(entities)
 }
 
-fn db_error(error: rusqlite::Error) -> String { format!("Could not update the Bridge source catalog: {error}") }
+fn db_error(error: rusqlite::Error) -> String {
+    format!("Could not update the Bridge source catalog: {error}")
+}
 
 impl LibraryCatalog {
     pub fn import_soundiiz_tidal(&self, path: &Path, kind: &str) -> Result<(u32, u32), String> {
-        let canonical = path.canonicalize().map_err(|_| "The selected Soundiiz file is unavailable.")?;
+        let canonical = path
+            .canonicalize()
+            .map_err(|_| "The selected Soundiiz file is unavailable.")?;
         let mut bytes = Vec::new();
-        File::open(&canonical).map_err(|_| "Could not open the Soundiiz file.")?
-            .take(MAX_EXPORT_BYTES + 1).read_to_end(&mut bytes).map_err(|_| "Could not read the Soundiiz file.")?;
-        if bytes.len() as u64 > MAX_EXPORT_BYTES { return Err("The Soundiiz export exceeds 32 MiB.".into()); }
+        File::open(&canonical)
+            .map_err(|_| "Could not open the Soundiiz file.")?
+            .take(MAX_EXPORT_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "Could not read the Soundiiz file.")?;
+        if bytes.len() as u64 > MAX_EXPORT_BYTES {
+            return Err("The Soundiiz export exceeds 32 MiB.".into());
+        }
         let text = std::str::from_utf8(&bytes).map_err(|_| "Export Soundiiz data as UTF-8.")?;
         let entities = parse(text.trim_start_matches('\u{feff}'), kind)?;
         let identity = normalized_path(&canonical.to_string_lossy());
-        let file_name = canonical.file_name().and_then(|name| name.to_str()).unwrap_or("Soundiiz export");
-        let name = canonical.file_stem().and_then(|name| name.to_str()).unwrap_or("Soundiiz export");
+        let file_name = canonical
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("Soundiiz export");
+        let name = canonical
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or("Soundiiz export");
         let count = entities.len() as u32;
         if kind == "playlist" {
             let items = entities.into_iter().map(|entity| {
@@ -172,18 +268,41 @@ impl LibraryCatalog {
                 let key = identity_hash(&[&source_id, &occurrence.to_string()]);
                 *occurrence += 1;
                 tracks.push(SourceTrack {
-                    key, source_id, title: entity.name.unwrap_or_else(|| "Unavailable TIDAL track".into()), artist: entity.artist, album: entity.album,
-                    duration_ms: entity.duration_ms, isrc: entity.isrc, location: None,
-                    artwork_url: entity.artwork, source_url: entity.url,
+                    key,
+                    source_id,
+                    title: entity
+                        .name
+                        .unwrap_or_else(|| "Unavailable TIDAL track".into()),
+                    artist: entity.artist,
+                    album: entity.album,
+                    duration_ms: entity.duration_ms,
+                    isrc: entity.isrc,
+                    location: None,
+                    artwork_url: entity.artwork,
+                    source_url: entity.url,
                 });
             }
             let summary: BridgeImportSummary = self.persist_bridge_playlists(
-                "soundiiz tidal", &identity, file_name,
-                vec![SourcePlaylist { key: "playlist".into(), legacy_key: None, name: name.into(), items: tracks, smart: None }], None,
+                "soundiiz tidal",
+                &identity,
+                file_name,
+                vec![SourcePlaylist {
+                    key: "playlist".into(),
+                    legacy_key: None,
+                    name: name.into(),
+                    items: tracks,
+                    smart: None,
+                }],
+                None,
             )?;
             return Ok((summary.playlists, summary.entries));
         }
-        let entity_kind = match kind { "tracks" => "track", "albums" => "album", "artists" => "artist", _ => unreachable!() };
+        let entity_kind = match kind {
+            "tracks" => "track",
+            "albums" => "album",
+            "artists" => "artist",
+            _ => unreachable!(),
+        };
         let collection_id = identity_hash(&["soundiiz tidal", &identity, kind]);
         let mut connection = self.connection()?;
         let transaction = connection.transaction().map_err(db_error)?;
@@ -193,7 +312,12 @@ impl LibraryCatalog {
              ON CONFLICT(id) DO UPDATE SET imported_at = excluded.imported_at, file_name = excluded.file_name",
             params![collection_id, identity, file_name, kind, name, unix_time_millis()],
         ).map_err(db_error)?;
-        transaction.execute("DELETE FROM bridge_source_members WHERE collection_id = ?1", [&collection_id]).map_err(db_error)?;
+        transaction
+            .execute(
+                "DELETE FROM bridge_source_members WHERE collection_id = ?1",
+                [&collection_id],
+            )
+            .map_err(db_error)?;
         for (position, entity) in entities.into_iter().enumerate() {
             transaction.execute(
                 "INSERT INTO bridge_source_entities(provider, kind, source_id, name, artist, album, isrc, duration_ms, source_url, artwork_url, extra_json)
@@ -239,30 +363,71 @@ impl LibraryCatalog {
               (SELECT count(*) FROM bridge_source_members m WHERE m.collection_id = c.id)
              FROM bridge_source_collections c ORDER BY c.kind, coalesce(c.local_name, c.source_name), c.id"
         ).map_err(db_error)?;
-        let rows = statement.query_map([], |row| Ok(SourceCollection {
-            id: row.get(0)?, provider: row.get(1)?, kind: row.get(2)?, name: row.get(3)?,
-            file_name: row.get(4)?, imported_at: row.get(5)?, member_count: row.get(6)?,
-        })).map_err(db_error)?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok(SourceCollection {
+                    id: row.get(0)?,
+                    provider: row.get(1)?,
+                    kind: row.get(2)?,
+                    name: row.get(3)?,
+                    file_name: row.get(4)?,
+                    imported_at: row.get(5)?,
+                    member_count: row.get(6)?,
+                })
+            })
+            .map_err(db_error)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(db_error)
     }
 
-    pub fn bridge_source_members(&self, id: &str, search: &str, offset: u32, limit: u32) -> Result<CollectionPage, String> {
-        if search.chars().count() > 256 { return Err("Search must be 256 characters or fewer.".into()); }
+    pub fn bridge_source_members(
+        &self,
+        id: &str,
+        search: &str,
+        offset: u32,
+        limit: u32,
+    ) -> Result<CollectionPage, String> {
+        if search.chars().count() > 256 {
+            return Err("Search must be 256 characters or fewer.".into());
+        }
         let connection = self.connection()?;
         let from = "FROM bridge_source_members m JOIN bridge_source_entities e
             ON e.provider = m.provider AND e.kind = m.kind AND e.source_id = m.source_id
             WHERE m.collection_id = ?1 AND (?2 = '' OR instr(lower(coalesce(e.name, '') || ' ' ||
               coalesce(e.artist, '') || ' ' || coalesce(e.album, '') || ' ' || e.source_id), lower(?2)) > 0)";
-        let total = connection.query_row(&format!("SELECT count(*) {from}"), params![id, search.trim()], |row| row.get(0)).map_err(db_error)?;
+        let total = connection
+            .query_row(
+                &format!("SELECT count(*) {from}"),
+                params![id, search.trim()],
+                |row| row.get(0),
+            )
+            .map_err(db_error)?;
         let mut statement = connection.prepare(&format!(
             "SELECT e.source_id, e.name, e.artist, e.album, e.isrc, e.duration_ms, e.source_url, e.artwork_url, e.extra_json,
              e.provider, e.kind {from} ORDER BY m.position LIMIT ?3 OFFSET ?4"
         )).map_err(db_error)?;
-        let rows = statement.query_map(params![id, search.trim(), limit.clamp(1, MAX_PAGE_SIZE), offset], |row| {
-            Ok((CollectionMember { source_id: row.get(0)?, name: row.get(1)?, artist: row.get(2)?, album: row.get(3)?,
-                isrc: row.get(4)?, duration_ms: row.get(5)?, source_url: row.get(6)?, artwork_url: row.get(7)?,
-                extra_json: row.get(8)?, related: Vec::new() }, row.get::<_, String>(9)?, row.get::<_, String>(10)?))
-        }).map_err(db_error)?;
+        let rows = statement
+            .query_map(
+                params![id, search.trim(), limit.clamp(1, MAX_PAGE_SIZE), offset],
+                |row| {
+                    Ok((
+                        CollectionMember {
+                            source_id: row.get(0)?,
+                            name: row.get(1)?,
+                            artist: row.get(2)?,
+                            album: row.get(3)?,
+                            isrc: row.get(4)?,
+                            duration_ms: row.get(5)?,
+                            source_url: row.get(6)?,
+                            artwork_url: row.get(7)?,
+                            extra_json: row.get(8)?,
+                            related: Vec::new(),
+                        },
+                        row.get::<_, String>(9)?,
+                        row.get::<_, String>(10)?,
+                    ))
+                },
+            )
+            .map_err(db_error)?;
         let mut items = Vec::new();
         for row in rows {
             let (mut member, provider, kind) = row.map_err(db_error)?;
@@ -271,9 +436,15 @@ impl LibraryCatalog {
                  LEFT JOIN bridge_source_entities e ON e.provider = r.provider AND e.kind = r.to_kind AND e.source_id = r.to_id
                  WHERE r.provider = ?1 AND r.from_kind = ?2 AND r.from_id = ?3 ORDER BY r.to_kind, r.to_id"
             ).map_err(db_error)?;
-            let relations = related.query_map(params![provider, kind, member.source_id], |row| Ok(RelatedEntity {
-                kind: row.get(0)?, source_id: row.get(1)?, name: row.get(2)?,
-            })).map_err(db_error)?;
+            let relations = related
+                .query_map(params![provider, kind, member.source_id], |row| {
+                    Ok(RelatedEntity {
+                        kind: row.get(0)?,
+                        source_id: row.get(1)?,
+                        name: row.get(2)?,
+                    })
+                })
+                .map_err(db_error)?;
             member.related = relations.collect::<Result<Vec<_>, _>>().map_err(db_error)?;
             items.push(member);
         }
@@ -282,10 +453,16 @@ impl LibraryCatalog {
 
     pub fn rename_bridge_source_collection(&self, id: &str, name: &str) -> Result<(), String> {
         let name = crate::validate_collection_name(name)?;
-        let changed = self.connection()?.execute(
-            "UPDATE bridge_source_collections SET local_name = ?2 WHERE id = ?1", params![id, name],
-        ).map_err(db_error)?;
-        if changed == 0 { return Err("This source collection no longer exists.".into()); }
+        let changed = self
+            .connection()?
+            .execute(
+                "UPDATE bridge_source_collections SET local_name = ?2 WHERE id = ?1",
+                params![id, name],
+            )
+            .map_err(db_error)?;
+        if changed == 0 {
+            return Err("This source collection no longer exists.".into());
+        }
         Ok(())
     }
 }
@@ -302,8 +479,15 @@ mod tests {
         assert_eq!(rows[0].duration_ms, Some(42_000));
         assert!(parse(csv, "albums").is_err());
         let artists = r#"[{"platform":"tidal","type":"artist","id":"a1","name":"Example"}]"#;
-        assert_eq!(parse(artists, "artists").unwrap()[0].name.as_deref(), Some("Example"));
+        assert_eq!(
+            parse(artists, "artists").unwrap()[0].name.as_deref(),
+            Some("Example")
+        );
         assert!(parse(artists, "tracks").is_err());
-        assert!(parse(r#"[{"platform":"spotify","type":"artist","id":"a1"}]"#, "artists").is_err());
+        assert!(parse(
+            r#"[{"platform":"spotify","type":"artist","id":"a1"}]"#,
+            "artists"
+        )
+        .is_err());
     }
 }

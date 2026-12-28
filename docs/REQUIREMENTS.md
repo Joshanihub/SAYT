@@ -130,7 +130,7 @@ The first real Track Preparation capability is available both in the selected-tr
 
 1. Analysis is started for a selected catalog track ID; the UI cannot submit an arbitrary filesystem path. The native catalog resolves and canonicalizes the file under its registered root. Missing, unsupported, unreadable, or changed files fail with an actionable message and do not receive a result.
 2. The current analyzer accepts only the existing decoder's 16/24/32-bit integer PCM WAV, mono/stereo, 8,000–192,000 Hz, up to 512 MiB and 32,000,000 frames. It reads and analyzes on a bounded cancellable worker outside the CPAL callback. Only one BPM analysis runs at a time. The file identity is checked before and after processing; cancellation persists no partial result.
-3. The versioned estimator uses a 100 Hz RMS-onset envelope and normalized autocorrelation in the 60–200 BPM range. It stores a candidate, `estimated` or `uncertain` status, algorithm version, and a 0–1 periodicity heuristic. The score is not a probability. Weak/silent/short input and plausible half/double-tempo matches remain uncertain; the UI labels uncertain values as candidates for review.
+3. The versioned estimator uses a 100 Hz RMS-onset envelope and normalized autocorrelation in the 60–200 BPM range. It stores a candidate, `estimated` or `uncertain` status, algorithm version, and a 0–1 periodicity heuristic. Alternative tempo percentages report normalized autocorrelation only; they do not establish phase or bar one. The score is not a probability. Weak/silent/short input and plausible half/double-tempo matches remain uncertain; the UI labels uncertain values as candidates for review.
 4. File-tag BPM remains unchanged. A user correction is stored in a separate SQLite table and accepts finite values from 30 through 300 BPM. Results are cached by content identity and algorithm version. Effective BPM is manual correction, otherwise confident analysis, otherwise an in-range file tag. Uncertain candidates are not sent to deck beat controls. Loading the selected track passes that BPM into the existing deck-local manual BPM control using the loaded deck snapshot's engine `source_track_id`; the catalog file-byte hash and engine decoded-PCM identity are different ID domains. Passing the catalog ID fails the engine's stale-track guard.
 5. The same bounded PCM pass computes 160 normalized waveform peak bins. Peaks are quantized into a 160-byte catalog record with source identity and encoding version, and shown in the selected-track inspector after analysis. Reopening the catalog restores the same peak vector; unsupported or corrupt peak records return no waveform and an actionable error.
 6. No beatgrid, key result, phrase map, loudness result, cue suggestion, loop suggestion, or music-library compatibility score is inferred from BPM or waveform analysis.
@@ -260,3 +260,46 @@ The 0–1 periodicity score and the 60–200 search range are an initial enginee
   preservation. Tests, builds, formatters, launches and CI for this slice are
   NOT RUN. Desktop behavior, owner-selected real music, runtime accuracy and
   founder acceptance remain unverified.
+
+## M3 Screen 04 automatic cue and loop suggestions
+
+- Analyze only the selected, current catalog PCM WAV with the shared bounded
+  decoder and worker. Keep suggestions in separate versioned storage from
+  user-authored cue points, loop regions and phrase sections. Check the source
+  SHA-256 before analysis, after decoding, and before saving. Cancellation or
+  failure must leave no partial analysis record.
+- Algorithm `pcm-cue-loop-suggestions-v1` scores PCM transitions at 2- and
+  8-second contexts. A reviewed manual phrase section or explicitly accepted
+  phrase proposal can supply a tentative name and source reference only when
+  its boundary is near a measured PCM transition; a section label alone never
+  creates a cue. Do not propose existing cue positions or claim musical
+  accuracy from a generated fixture.
+- Loop candidates compare adjacent 2–16-second feature regions for transient,
+  spectral-band and energy similarity. Require the versioned similarity and
+  activity thresholds, reject silence/static material, and suppress duplicate
+  saved ranges. Do not generate standard DJ loop lengths without measured
+  repetition evidence.
+- Prefer a saved manual 4/4 anchor, then a current estimated downbeat, then
+  beat phase. Phase-only alignment must say bar one is unresolved. If snapping
+  exceeds the configured tolerance, keep elapsed time or omit the candidate.
+  Loop duration is the difference between its persisted start and end times.
+- Schema v14 adds analysis identity and separate suggestion rows. Store source
+  digest, algorithm version, coverage, time, type, proposed and edited values,
+  evidence, heuristic score, alignment, review state and accepted marker ID.
+  Keep at most eight candidates of each type per run and eight analysis runs
+  per track. Reanalysis carries a review only for a matching candidate on the
+  same source and algorithm. A source or algorithm change makes the saved
+  analysis stale.
+- Preparation supports progress, cancellation, editing, rejecting, and
+  explicitly accepting each cue or loop. Acceptance calls the existing manual
+  marker validation path, including known duration, millisecond bounds,
+  duplicate checks and eight-marker limits. Limit or duplicate failures remain
+  visible as conflicts. Acceptance never assigns a Hot Cue, seeks a deck,
+  activates a loop, changes tempo, or alters mixer/playback state.
+- Screen 04 source regression coverage includes repeated and unstable PCM,
+  silence and weak transitions, reviewed section evidence, existing-marker
+  suppression, manual/estimated/phase/elapsed alignment, cancellation,
+  same-source review carry-forward, edit/reject/accept, duplicate conflict and
+  schema-v13 preservation. Synthetic fixtures do not establish commercial
+  music quality. Runtime, representative-music evaluation and founder
+  acceptance remain separate gates.

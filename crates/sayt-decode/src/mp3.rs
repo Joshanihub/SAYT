@@ -19,7 +19,11 @@ impl DecodedMp3Frame<'_> {
             .chunks_exact(usize::from(self.channels))
             .map(|samples| crate::StereoFrame {
                 left: samples[0],
-                right: if self.channels == 2 { samples[1] } else { samples[0] },
+                right: if self.channels == 2 {
+                    samples[1]
+                } else {
+                    samples[0]
+                },
             })
     }
 }
@@ -60,7 +64,9 @@ impl<R: Read> Mp3FrameReader<R> {
         match result {
             Ok(Some(info)) => {
                 let channels = u16::from(info.channels.num());
-                let sample_count = info.samples_produced.checked_mul(usize::from(channels))
+                let sample_count = info
+                    .samples_produced
+                    .checked_mul(usize::from(channels))
                     .filter(|count| *count <= self.pcm.len())
                     .ok_or("Invalid MP3 frame sample count.")?;
                 Ok(Some(DecodedMp3Frame {
@@ -85,7 +91,10 @@ impl<R: Read> Mp3FrameReader<R> {
                 self.start = 0;
                 while self.end < self.encoded.len() {
                     match self.input.read(&mut self.encoded[self.end..]) {
-                        Ok(0) => { self.eof = true; break; }
+                        Ok(0) => {
+                            self.eof = true;
+                            break;
+                        }
                         Ok(count) => self.end += count,
                         Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                         Err(error) => return Err(format!("Could not read MP3 audio: {error}")),
@@ -95,7 +104,9 @@ impl<R: Read> Mp3FrameReader<R> {
             if self.start == self.end {
                 return Ok(None);
             }
-            let (consumed, decoded) = self.decoder.decode(&self.encoded[self.start..self.end], &mut self.pcm);
+            let (consumed, decoded) = self
+                .decoder
+                .decode(&self.encoded[self.start..self.end], &mut self.pcm);
             if consumed == 0 || consumed > self.end - self.start {
                 return Err("The MP3 decoder could not advance.".into());
             }
@@ -110,7 +121,9 @@ impl<R: Read> Mp3FrameReader<R> {
                         return Err("Unsupported MP3 audio format.".into());
                     }
                     if self.format.is_some_and(|previous| previous != format) {
-                        return Err("The MP3 changes sample rate or channel count mid-stream.".into());
+                        return Err(
+                            "The MP3 changes sample rate or channel count mid-stream.".into()
+                        );
                     }
                     self.format = Some(format);
                     if info.samples_produced != 0 {

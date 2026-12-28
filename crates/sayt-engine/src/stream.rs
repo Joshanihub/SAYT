@@ -17,13 +17,11 @@ use std::{
 use reqwest::{
     blocking::Client,
     header::{CONTENT_RANGE, RANGE},
-    redirect,
-    StatusCode,
-    Url,
+    redirect, StatusCode, Url,
 };
+use sayt_decode::Mp3FrameReader;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sayt_decode::Mp3FrameReader;
 
 use crate::decoder::StereoFrame;
 
@@ -99,7 +97,8 @@ impl StreamBuffer {
 
     fn set_format(&self, sample_rate: u32, channels: u16) {
         self.sample_rate.store(sample_rate, Ordering::Release);
-        self.channels.store(usize::from(channels), Ordering::Release);
+        self.channels
+            .store(usize::from(channels), Ordering::Release);
     }
 
     // Called by the producer only, including during initial prefill.
@@ -111,15 +110,16 @@ impl StreamBuffer {
         }
         let packed = u64::from(frame.left.to_bits()) | (u64::from(frame.right.to_bits()) << 32);
         self.frames[written & (CAPACITY_FRAMES - 1)].store(packed, Ordering::Relaxed);
-        self.written.store(written.wrapping_add(1), Ordering::Release);
+        self.written
+            .store(written.wrapping_add(1), Ordering::Release);
         true
     }
 
     // Called by the consumer only after checking availability.
     fn peek(&self, offset: usize) -> StereoFrame {
         let read = self.read.load(Ordering::Relaxed);
-        let packed = self.frames[read.wrapping_add(offset) & (CAPACITY_FRAMES - 1)]
-            .load(Ordering::Relaxed);
+        let packed =
+            self.frames[read.wrapping_add(offset) & (CAPACITY_FRAMES - 1)].load(Ordering::Relaxed);
         StereoFrame {
             left: f32::from_bits(packed as u32),
             right: f32::from_bits((packed >> 32) as u32),
@@ -133,19 +133,19 @@ impl StreamBuffer {
 
     fn fail(&self, error: String) {
         let _ = self.error.set(error);
-        let _ = self.terminal.compare_exchange(
-            RUNNING,
-            FAILED,
-            Ordering::Release,
-            Ordering::Relaxed,
-        );
+        let _ =
+            self.terminal
+                .compare_exchange(RUNNING, FAILED, Ordering::Release, Ordering::Relaxed);
     }
 }
 
 #[derive(Clone, Debug)]
 enum StreamOrigin {
     LocalMp3(PathBuf),
-    Provider { provider_id: String, track_id: String },
+    Provider {
+        provider_id: String,
+        track_id: String,
+    },
 }
 
 #[derive(Debug)]
@@ -157,7 +157,8 @@ pub(crate) struct StreamSource {
 
 impl StreamSource {
     pub(crate) fn open(path: &Path) -> Result<(Self, u32, u16), String> {
-        let file = File::open(path).map_err(|error| format!("Could not open MP3 audio: {error}"))?;
+        let file =
+            File::open(path).map_err(|error| format!("Could not open MP3 audio: {error}"))?;
         let mut reader = Mp3FrameReader::new(file);
         let buffer = Arc::new(StreamBuffer::new());
         let cancelled = Arc::new(AtomicBool::new(false));
@@ -192,12 +193,8 @@ impl StreamSource {
 
         // The decoder blocks only on its own worker thread while waiting for network chunks.
         // The callback never observes this channel or performs any waiting.
-        let reader = NetworkChunkReader::new(receiver, Arc::clone(&cancelled));
-        spawn_mp3_reader_worker(
-            reader,
-            Arc::clone(&buffer),
-            Arc::clone(&cancelled),
-        )?;
+        let reader = Mp3FrameReader::new(NetworkChunkReader::new(receiver, Arc::clone(&cancelled)));
+        spawn_mp3_reader_worker(reader, Arc::clone(&buffer), Arc::clone(&cancelled))?;
 
         let worker_buffer = Arc::clone(&buffer);
         let worker_cancelled = Arc::clone(&cancelled);
@@ -209,7 +206,9 @@ impl StreamSource {
             })
             .map_err(|error| {
                 cancelled.store(true, Ordering::Release);
-                buffer.fail(format!("Could not start the Audius network worker: {error}"));
+                buffer.fail(format!(
+                    "Could not start the Audius network worker: {error}"
+                ));
                 format!("Could not start the Audius network worker: {error}")
             })?;
 
@@ -226,9 +225,10 @@ impl StreamSource {
     pub(crate) fn reopen(&self) -> Result<Self, String> {
         match &self.origin {
             StreamOrigin::LocalMp3(path) => Self::open(path).map(|(source, _, _)| source),
-            StreamOrigin::Provider { provider_id, track_id } => {
-                crate::provider::ProviderRegistry::default().open(provider_id, track_id)
-            }
+            StreamOrigin::Provider {
+                provider_id,
+                track_id,
+            } => crate::provider::ProviderRegistry.open(provider_id, track_id),
         }
     }
 
@@ -266,7 +266,8 @@ impl StreamSource {
             FINISHED if self.buffer.available() == 0 => StreamState::Ended,
             FINISHED => StreamState::Ready,
             _ if self.buffer.buffering.load(Ordering::Acquire)
-                && self.buffer.available() < START_FRAMES => {
+                && self.buffer.available() < START_FRAMES =>
+            {
                 if self.buffer.started.load(Ordering::Acquire) {
                     StreamState::Rebuffering
                 } else {
@@ -295,8 +296,7 @@ impl StreamSource {
         let advance = (fraction + increment).floor() as usize;
         let required = advance.max(2);
         let buffering = self.buffer.buffering.load(Ordering::Relaxed);
-        if terminal != FINISHED
-            && (available < required || (buffering && available < START_FRAMES))
+        if terminal != FINISHED && (available < required || (buffering && available < START_FRAMES))
         {
             self.buffer.buffering.store(true, Ordering::Release);
             return StreamSample::Waiting;
@@ -343,7 +343,8 @@ where
                         let format = (decoded.sample_rate, decoded.channels);
                         if let Some(expected) = expected_format {
                             if expected != format {
-                                buffer.fail("The MP3 stream changed sample format mid-track.".into());
+                                buffer
+                                    .fail("The MP3 stream changed sample format mid-track.".into());
                                 return;
                             }
                         } else {
@@ -419,7 +420,10 @@ impl Read for NetworkChunkReader {
         }
         loop {
             if self.cancelled.load(Ordering::Acquire) {
-                return Err(io::Error::new(io::ErrorKind::Interrupted, "Audius stream cancelled"));
+                return Err(io::Error::new(
+                    io::ErrorKind::Interrupted,
+                    "Audius stream cancelled",
+                ));
             }
             if self.offset < self.current.len() {
                 let count = output.len().min(self.current.len() - self.offset);
@@ -441,7 +445,7 @@ impl Read for NetworkChunkReader {
                 }
                 Ok(NetworkChunk::Failed(error)) => {
                     self.ended = true;
-                    return Err(io::Error::new(io::ErrorKind::Other, error));
+                    return Err(io::Error::other(error));
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
@@ -527,7 +531,10 @@ fn run_audius_network_worker(
             &sender,
             &buffer,
             &cancelled,
-            format!("Audius track lookup returned HTTP {}.", metadata_response.status()),
+            format!(
+                "Audius track lookup returned HTTP {}.",
+                metadata_response.status()
+            ),
         );
         return;
     }
@@ -645,9 +652,7 @@ fn run_audius_network_worker(
         }
         // Some Audius content-node/API deployments report the documented
         // vendor partial-content status 216; ordinary HTTP origins use 206.
-        if response.status() != StatusCode::PARTIAL_CONTENT
-            && response.status().as_u16() != 216
-        {
+        if response.status() != StatusCode::PARTIAL_CONTENT && response.status().as_u16() != 216 {
             fail_network_worker(
                 &sender,
                 &buffer,
@@ -787,15 +792,16 @@ fn resolve_audius_stream_url(
     track_id: &str,
     cancelled: &AtomicBool,
 ) -> Result<Url, String> {
-    let endpoint = format!(
-        "https://api.audius.co/v1/tracks/{track_id}/stream?app_name=SAYT&no_redirect=true"
-    );
+    let endpoint =
+        format!("https://api.audius.co/v1/tracks/{track_id}/stream?app_name=SAYT&no_redirect=true");
     let response = client
         .get(endpoint)
         .send()
         .map_err(|error| format!("Audius stream resolution failed: {error}"))?;
     if !is_audius_https_url(response.url()) {
-        return Err("Audius stream resolution redirected outside trusted HTTPS Audius hosts.".into());
+        return Err(
+            "Audius stream resolution redirected outside trusted HTTPS Audius hosts.".into(),
+        );
     }
     if !response.status().is_success() {
         return Err(format!(
@@ -830,8 +836,8 @@ fn resolve_audius_stream_url(
         .or_else(|| data.get("url").and_then(Value::as_str))
         .or_else(|| data.get("stream_url").and_then(Value::as_str))
         .ok_or("Audius did not return a stream URL.")?;
-    let url = Url::parse(raw_url)
-        .map_err(|_| "Audius returned an invalid stream URL.".to_string())?;
+    let url =
+        Url::parse(raw_url).map_err(|_| "Audius returned an invalid stream URL.".to_string())?;
     if !is_audius_https_url(&url) {
         return Err("Audius returned a stream URL outside trusted HTTPS Audius hosts.".into());
     }
@@ -900,17 +906,24 @@ fn validate_audius_track(track: &Value) -> Result<StreamAttribution, String> {
     if flag_value(first_field(track, &["is_unlisted", "isUnlisted"])) {
         return Err("This Audius track is unlisted and requires its designated share key.".into());
     }
-    if first_field(track, &["is_available", "isAvailable"])
-        .and_then(Value::as_bool) == Some(false)
+    if first_field(track, &["is_available", "isAvailable"]).and_then(Value::as_bool) == Some(false)
         || flag_value(first_field(track, &["is_delete", "isDelete"]))
         || flag_value(first_field(track, &["is_private", "isPrivate"]))
-        || flag_value(first_field(track, &["is_scheduled_release", "isScheduledRelease"]))
+        || flag_value(first_field(
+            track,
+            &["is_scheduled_release", "isScheduledRelease"],
+        ))
     {
         return Err("This Audius track is currently unavailable or not yet released.".into());
     }
-    if array_is_nonempty(first_field(track, &["access_authorities", "accessAuthorities"]))
-        || array_is_nonempty(first_field(track, &["allowed_api_keys", "allowedApiKeys"]))
-        || object_is_nonempty(first_field(track, &["stream_conditions", "streamConditions"]))
+    if array_is_nonempty(first_field(
+        track,
+        &["access_authorities", "accessAuthorities"],
+    )) || array_is_nonempty(first_field(track, &["allowed_api_keys", "allowedApiKeys"]))
+        || object_is_nonempty(first_field(
+            track,
+            &["stream_conditions", "streamConditions"],
+        ))
     {
         return Err("This Audius track has restricted stream access that SAYT has not been authorized to satisfy.".into());
     }
@@ -935,7 +948,12 @@ fn validate_audius_track(track: &Value) -> Result<StreamAttribution, String> {
     }
     if first_field(
         track,
-        &["alternative_license_uri", "alternativeLicenseUri", "license_uri", "licenseUri"],
+        &[
+            "alternative_license_uri",
+            "alternativeLicenseUri",
+            "license_uri",
+            "licenseUri",
+        ],
     )
     .and_then(Value::as_str)
     .is_some_and(|uri| !uri.trim().is_empty())
@@ -947,7 +965,10 @@ fn validate_audius_track(track: &Value) -> Result<StreamAttribution, String> {
     let licensor = user
         .and_then(|value| value.get("name"))
         .and_then(Value::as_str)
-        .or_else(|| user.and_then(|value| value.get("handle")).and_then(Value::as_str))
+        .or_else(|| {
+            user.and_then(|value| value.get("handle"))
+                .and_then(Value::as_str)
+        })
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .ok_or("Audius did not provide the track licensor's identity for attribution.")?;
@@ -962,8 +983,10 @@ fn validate_audius_track(track: &Value) -> Result<StreamAttribution, String> {
         return Err("Audius returned a track link outside audius.co.".into());
     }
 
-    let copyright_line =
-        format_copyright_line(first_field(track, &["copyright_line", "copyrightLine"]), licensor);
+    let copyright_line = format_copyright_line(
+        first_field(track, &["copyright_line", "copyrightLine"]),
+        licensor,
+    );
     Ok(StreamAttribution {
         licensor: licensor.to_string(),
         copyright_line,
@@ -983,7 +1006,11 @@ fn is_audius_permalink(url: &Url) -> bool {
 
 fn format_copyright_line(value: Option<&Value>, licensor: &str) -> String {
     if let Some(value) = value {
-        if let Some(text) = value.as_str().map(str::trim).filter(|text| !text.is_empty()) {
+        if let Some(text) = value
+            .as_str()
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+        {
             return text.to_string();
         }
         if let Some(object) = value.as_object() {
@@ -1015,11 +1042,15 @@ fn flag_value(value: Option<&Value>) -> bool {
 }
 
 fn array_is_nonempty(value: Option<&Value>) -> bool {
-    value.and_then(Value::as_array).is_some_and(|rows| !rows.is_empty())
+    value
+        .and_then(Value::as_array)
+        .is_some_and(|rows| !rows.is_empty())
 }
 
 fn object_is_nonempty(value: Option<&Value>) -> bool {
-    value.and_then(Value::as_object).is_some_and(|object| !object.is_empty())
+    value
+        .and_then(Value::as_object)
+        .is_some_and(|object| !object.is_empty())
 }
 
 fn parse_content_range(value: &str) -> Option<(u64, u64, u64)> {

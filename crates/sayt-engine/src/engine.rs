@@ -24,8 +24,8 @@ use crate::{
     dsp::{EqBank, EqCoefficients},
     hot_cue::{empty_hot_cue_slots, validate_hot_cue_slots, HotCueSlots},
     manual_loop::{validate_manual_loop, DEFAULT_MANUAL_LOOP_SIZE_SECONDS},
-    stream::{StreamSample, StreamState},
     provider::ProviderRegistry,
+    stream::{StreamSample, StreamState},
 };
 
 const AUDIO_COMMAND_CAPACITY: usize = 64;
@@ -347,7 +347,9 @@ impl Engine {
     pub fn load_track(&mut self, deck: usize, path: &Path) -> Result<MixerSnapshot, String> {
         validate_deck(deck)?;
         self.ensure_output_selected()?;
-        let is_mp3 = path.extension().and_then(|extension| extension.to_str())
+        let is_mp3 = path
+            .extension()
+            .and_then(|extension| extension.to_str())
             .is_some_and(|extension| extension.eq_ignore_ascii_case("mp3"));
         let track = Arc::new(if is_mp3 {
             open_stream_track(path)?
@@ -375,7 +377,7 @@ impl Engine {
         if title.is_empty() || title.len() > 512 || creator.len() > 256 {
             return Err("Provider track metadata is invalid.".into());
         }
-        let stream = ProviderRegistry::default().open(provider_id, track_id)?;
+        let stream = ProviderRegistry.open(provider_id, track_id)?;
         let filename = if creator.is_empty() {
             title.to_string()
         } else {
@@ -397,11 +399,7 @@ impl Engine {
         self.install_track(deck, track)
     }
 
-    fn install_track(
-        &mut self,
-        deck: usize,
-        track: Arc<Track>,
-    ) -> Result<MixerSnapshot, String> {
+    fn install_track(&mut self, deck: usize, track: Arc<Track>) -> Result<MixerSnapshot, String> {
         validate_deck(deck)?;
         self.ensure_output_selected()?;
         let generation = self.settings.decks[deck].generation.wrapping_add(1);
@@ -411,7 +409,11 @@ impl Engine {
             track: Arc::clone(&track),
         })?;
         let settings = &mut self.settings.decks[deck];
-        if let Some(stream) = settings.track.as_ref().and_then(|track| track.stream.as_ref()) {
+        if let Some(stream) = settings
+            .track
+            .as_ref()
+            .and_then(|track| track.stream.as_ref())
+        {
             stream.cancel();
         }
         settings.track = Some(track);
@@ -459,7 +461,11 @@ impl Engine {
     pub fn stop(&mut self, deck: usize) -> Result<MixerSnapshot, String> {
         validate_deck(deck)?;
         self.enqueue(AudioCommand::Stop { deck })?;
-        if let Some(stream) = self.settings.decks[deck].track.as_ref().and_then(|track| track.stream.as_ref()) {
+        if let Some(stream) = self.settings.decks[deck]
+            .track
+            .as_ref()
+            .and_then(|track| track.stream.as_ref())
+        {
             stream.cancel();
         }
         self.settings.decks[deck].position_seconds = 0.0;
@@ -628,7 +634,7 @@ impl Engine {
         validate_deck(deck)?;
         let settings = &self.settings.decks[deck];
         let Some(track) = &settings.track else {
-            return Err("Load a WAV into this deck before editing hot cues".to_string());
+            return Err("Load audio into this deck before editing hot cues".to_string());
         };
         if track.source_track_id != expected_source_track_id {
             return Err("This deck changed tracks. Select the hot cue again.".to_string());
@@ -659,7 +665,7 @@ impl Engine {
         validate_deck(deck)?;
         let settings = &self.settings.decks[deck];
         let Some(track) = &settings.track else {
-            return Err("Load a WAV into this deck before triggering a hot cue".to_string());
+            return Err("Load audio into this deck before triggering a hot cue".to_string());
         };
         if track.source_track_id != expected_source_track_id {
             return Err("This deck changed tracks. Select the hot cue again.".to_string());
@@ -825,7 +831,7 @@ impl Engine {
         }
         let Some(track) = &self.settings.decks[deck].track else {
             if active_hot_cue_slot.is_some() {
-                return Err("Load a WAV into this deck before triggering a hot cue".to_string());
+                return Err("Load audio into this deck before triggering a hot cue".to_string());
             }
             self.ensure_output_selected()?;
             return Ok(self.snapshot());
@@ -892,7 +898,7 @@ impl Engine {
     ) -> Result<(u64, f64), String> {
         let settings = &self.settings.decks[deck];
         let Some(track) = &settings.track else {
-            return Err("Load a WAV into this deck before using manual loops".to_string());
+            return Err("Load audio into this deck before using manual loops".to_string());
         };
         if track.source_track_id != expected_source_track_id {
             return Err("This deck changed tracks. Select the loop control again.".to_string());
@@ -1020,7 +1026,7 @@ impl Engine {
         let attribution = stream.and_then(|source| source.attribution());
         let source_provider = stream.and_then(|source| source.provider_id());
         let capabilities = match source_provider {
-            Some(id) => ProviderRegistry::default()
+            Some(id) => ProviderRegistry
                 .capabilities(id, track.duration_seconds > 0.0)
                 .unwrap_or_else(|| {
                     let mut capabilities = DeckCapabilities::provider_stream(false);
@@ -1042,8 +1048,12 @@ impl Engine {
                 position_seconds.clamp(0.0, track.duration_seconds)
             },
             playing,
-            sample_rate: stream.and_then(|source| source.sample_rate()).unwrap_or(track.sample_rate),
-            channels: stream.and_then(|source| source.channels()).unwrap_or(track.channels),
+            sample_rate: stream
+                .and_then(|source| source.sample_rate())
+                .unwrap_or(track.sample_rate),
+            channels: stream
+                .and_then(|source| source.channels())
+                .unwrap_or(track.channels),
             gain: settings.gain,
             low: settings.low,
             mid: settings.mid,
@@ -1074,9 +1084,13 @@ impl Engine {
             stream_error: stream.and_then(|source| source.error()),
             source_provider: source_provider.map(str::to_string),
             source_licensor: attribution.as_ref().map(|source| source.licensor.clone()),
-            source_copyright_line: attribution.as_ref().map(|source| source.copyright_line.clone()),
+            source_copyright_line: attribution
+                .as_ref()
+                .map(|source| source.copyright_line.clone()),
             source_url: attribution.as_ref().map(|source| source.permalink.clone()),
-            source_license_notice: attribution.as_ref().map(|source| source.license_notice.clone()),
+            source_license_notice: attribution
+                .as_ref()
+                .map(|source| source.license_notice.clone()),
             loop_roll_active: if observed_generation == settings.generation {
                 self.telemetry.loop_roll_active[deck].load(Ordering::Acquire)
             } else {

@@ -18,8 +18,8 @@ use crate::{
 
 mod apple;
 mod interchange;
-mod opensubsonic;
 mod offline_opensubsonic;
+mod opensubsonic;
 pub use offline_opensubsonic::{OfflineLibrary, OfflinePage, OfflinePlaylist, OfflineTrack};
 mod rekordbox;
 mod serato;
@@ -1078,18 +1078,34 @@ impl LibraryCatalog {
     }
 
     pub fn import_serato_crate(&self, path: &Path) -> Result<BridgeImportSummary, String> {
-        let canonical = path.canonicalize().map_err(|_| "The selected Serato crate is unavailable.")?;
+        let canonical = path
+            .canonicalize()
+            .map_err(|_| "The selected Serato crate is unavailable.")?;
         let mut bytes = Vec::new();
-        File::open(&canonical).map_err(|_| "Could not open the Serato crate.")?
-            .take(MAX_EXPORT_BYTES + 1).read_to_end(&mut bytes)
+        File::open(&canonical)
+            .map_err(|_| "Could not open the Serato crate.")?
+            .take(MAX_EXPORT_BYTES + 1)
+            .read_to_end(&mut bytes)
             .map_err(|_| "Could not read the Serato crate.")?;
         if bytes.len() as u64 > MAX_EXPORT_BYTES {
             return Err("The Serato crate exceeds the 32 MiB import limit.".into());
         }
-        let name = canonical.file_stem().and_then(|name| name.to_str()).unwrap_or("Serato crate");
+        let name = canonical
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or("Serato crate");
         let playlists = serato::parse(&bytes, name)?;
-        let file_name = canonical.file_name().and_then(|name| name.to_str()).unwrap_or("Serato crate");
-        self.persist_bridge_playlists("serato", &normalized_path(&canonical.to_string_lossy()), file_name, playlists, None)
+        let file_name = canonical
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("Serato crate");
+        self.persist_bridge_playlists(
+            "serato",
+            &normalized_path(&canonical.to_string_lossy()),
+            file_name,
+            playlists,
+            None,
+        )
     }
 
     /// Import metadata from a user-selected OpenSubsonic JSON response.
@@ -1270,12 +1286,18 @@ impl LibraryCatalog {
                      source_file_name = excluded.source_file_name, synced_at = excluded.synced_at, source_present = 1",
                 params![id, playlist.key, playlist.name, file_name, unix_time_millis(), provider, file_identity],
             ).map_err(|error| format!("Could not save the imported playlist: {error}"))?;
-            let smart = playlist.smart.as_ref().map(serde_json::to_string).transpose()
+            let smart = playlist
+                .smart
+                .as_ref()
+                .map(serde_json::to_string)
+                .transpose()
                 .map_err(|error| format!("Could not encode the Smartlist definition: {error}"))?;
-            transaction.execute(
-                "UPDATE bridge_playlists SET smart_definition = ?2 WHERE id = ?1",
-                params![id, smart],
-            ).map_err(|error| format!("Could not save the Smartlist definition: {error}"))?;
+            transaction
+                .execute(
+                    "UPDATE bridge_playlists SET smart_definition = ?2 WHERE id = ?1",
+                    params![id, smart],
+                )
+                .map_err(|error| format!("Could not save the Smartlist definition: {error}"))?;
             if let Some(remote) = online {
                 transaction
                     .execute(
@@ -1343,7 +1365,10 @@ impl LibraryCatalog {
                         .map_err(|error| {
                             format!("Could not save online track metadata: {error}")
                         })?;
-                } else if item.isrc.is_some() || item.artwork_url.is_some() || item.source_url.is_some() {
+                } else if item.isrc.is_some()
+                    || item.artwork_url.is_some()
+                    || item.source_url.is_some()
+                {
                     let metadata = OnlineTrackMetadata {
                         id: item.source_id.clone(),
                         title: item.title.clone(),
@@ -1749,10 +1774,15 @@ fn playlist_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<BridgePlaylist
     let file_name: String = row.get(4)?;
     // Serato encodes regular subcrate ancestry in the crate filename.
     let source_hierarchy = if provider == "serato" {
-        let stem = Path::new(&file_name).file_stem().and_then(|name| name.to_str()).unwrap_or("");
+        let stem = Path::new(&file_name)
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or("");
         let parts: Vec<String> = stem.split("%%").map(str::to_owned).collect();
         (parts.len() > 1 && parts.iter().all(|part| !part.is_empty())).then_some(parts)
-    } else { None };
+    } else {
+        None
+    };
     Ok(BridgePlaylist {
         id: row.get(0)?,
         provider,

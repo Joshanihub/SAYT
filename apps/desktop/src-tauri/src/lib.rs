@@ -16,12 +16,14 @@ use sayt_engine::{
     render_studio_wav, DeviceInfo, HotCueColor, MixerSnapshot, StudioRenderClip, StudioRenderReport,
 };
 use sayt_library::{
-    AudiusPlaylistInput, BpmAnalysisProgress, BpmAnalysisStart, BridgeCopySummary,
-    BridgeImportSummary, BridgeMatchCandidate, BridgePlaylist, BridgePlaylistDetail,
-    BeatgridAnalysisRecord, KeyPreparation, MusicalKey, LibraryCatalog, LibraryCollection, LibraryFolder, OfflineLibrary, OfflinePage, OfflinePlaylist,
-    OfflineTrack, OnlineMatch, OnlineTrackMetadata, CollectionPage, SourceCollection,
-    PhrasePreparation, PhraseProposal, PhraseSection, PhraseSectionKind, PreparationCuePoint,
-    PreparationLoopRegion, ScanCancellation, ScanProgress, ScanStart, TrackPage, TrackQuery,
+    AudiusPlaylistInput, BeatgridAnalysisRecord, BpmAnalysisProgress, BpmAnalysisStart,
+    BridgeCopySummary, BridgeImportSummary, BridgeMatchCandidate, BridgePlaylist,
+    BridgePlaylistDetail, CollectionPage, KeyPreparation, LibraryCatalog, LibraryCollection,
+    LibraryFolder, MarkerAcceptance, MarkerAnalysisProgress, MarkerPreparation, MarkerSuggestion,
+    MusicalKey, OfflineLibrary, OfflinePage, OfflinePlaylist, OfflineTrack, OnlineMatch,
+    OnlineTrackMetadata, PhrasePreparation, PhraseProposal, PhraseSection, PhraseSectionKind,
+    PreparationCuePoint, PreparationLoopRegion, ScanCancellation, ScanProgress, ScanStart,
+    SourceCollection, TrackPage, TrackQuery,
 };
 use tauri::{Emitter, Manager};
 use tracing_subscriber::EnvFilter;
@@ -43,6 +45,8 @@ struct LibraryService {
     key_job: Arc<Mutex<Option<String>>>,
     phrase_job: Arc<Mutex<Option<String>>>,
     phrase_progress: Arc<Mutex<Option<BpmAnalysisProgress>>>,
+    marker_job: Arc<Mutex<Option<String>>>,
+    marker_progress: Arc<Mutex<Option<MarkerAnalysisProgress>>>,
     initialized: Arc<OnceLock<Result<(), String>>>,
 }
 
@@ -61,6 +65,8 @@ impl LibraryService {
             key_job: Arc::new(Mutex::new(None)),
             phrase_job: Arc::new(Mutex::new(None)),
             phrase_progress: Arc::new(Mutex::new(None)),
+            marker_job: Arc::new(Mutex::new(None)),
+            marker_progress: Arc::new(Mutex::new(None)),
             initialized: Arc::new(OnceLock::new()),
         }
     }
@@ -113,9 +119,26 @@ impl LibraryService {
     fn bpm_analysis_status(&self) -> BackgroundProgress<BpmAnalysisProgress> {
         BackgroundProgress {
             active: self.bpm_analysis_active.load(Ordering::Acquire)
-                && self.beatgrid_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_none()
-                && self.key_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_none()
-                && self.phrase_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_none(),
+                && self
+                    .beatgrid_job
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .is_none()
+                && self
+                    .key_job
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .is_none()
+                && self
+                    .phrase_job
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .is_none()
+                && self
+                    .marker_job
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .is_none(),
             progress: self
                 .bpm_analysis_progress
                 .lock()
@@ -138,7 +161,7 @@ impl LibraryService {
     fn begin_bpm_analysis(&self) -> Result<(), String> {
         self.bpm_analysis_active
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .map_err(|_| "A track BPM analysis is already running".to_string())?;
+            .map_err(|_| "A local track preparation analysis is already running. Wait for it to finish or cancel it.".to_string())?;
         self.bpm_analysis_cancellation
             .store(false, Ordering::Release);
         Ok(())
@@ -548,10 +571,28 @@ fn library_start_bpm_analysis(
 
 #[tauri::command]
 fn library_cancel_bpm_analysis(library: tauri::State<'_, LibraryService>) -> bool {
-    if library.beatgrid_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_some()
-        || library.key_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_some()
-        || library.phrase_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_some()
-        || !library.bpm_analysis_active.load(Ordering::Acquire) {
+    if library
+        .beatgrid_job
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .is_some()
+        || library
+            .key_job
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some()
+        || library
+            .phrase_job
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some()
+        || library
+            .marker_job
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some()
+        || !library.bpm_analysis_active.load(Ordering::Acquire)
+    {
         return false;
     }
     library
@@ -566,18 +607,27 @@ struct BeatgridJobGuard {
 }
 
 #[tauri::command]
-async fn library_key_preparation(library: tauri::State<'_, LibraryService>, track_id: String) -> Result<KeyPreparation, String> {
+async fn library_key_preparation(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+) -> Result<KeyPreparation, String> {
     let service = library.inner().clone();
     tauri::async_runtime::spawn_blocking(move || service.catalog()?.key_preparation(&track_id))
-        .await.map_err(|_| "Could not read key preparation.".to_string())?
+        .await
+        .map_err(|_| "Could not read key preparation.".to_string())?
 }
 
 #[tauri::command]
 async fn library_analyze_key(
-    app: tauri::AppHandle, library: tauri::State<'_, LibraryService>, track_id: String,
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
 ) -> Result<bool, String> {
     library.begin_bpm_analysis()?;
-    *library.key_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(track_id.clone());
+    *library
+        .key_job
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(track_id.clone());
     let service = library.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = BeatgridJobGuard {
@@ -593,44 +643,74 @@ async fn library_analyze_key(
 }
 
 #[tauri::command]
-fn library_cancel_key_analysis(library: tauri::State<'_, LibraryService>, track_id: String) -> bool {
-    let job = library.key_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if job.as_deref() != Some(track_id.as_str()) { return false; }
-    library.bpm_analysis_cancellation.store(true, Ordering::Release);
+fn library_cancel_key_analysis(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+) -> bool {
+    let job = library
+        .key_job
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if job.as_deref() != Some(track_id.as_str()) {
+        return false;
+    }
+    library
+        .bpm_analysis_cancellation
+        .store(true, Ordering::Release);
     true
 }
 
 #[tauri::command]
 async fn library_set_key_correction(
-    library: tauri::State<'_, LibraryService>, track_id: String, key: Option<MusicalKey>,
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+    key: Option<MusicalKey>,
 ) -> Result<(), String> {
     let service = library.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.catalog()?.set_key_correction(&track_id, key))
-        .await.map_err(|_| "Could not save the key correction.".to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        service.catalog()?.set_key_correction(&track_id, key)
+    })
+    .await
+    .map_err(|_| "Could not save the key correction.".to_string())?
 }
 
 #[tauri::command]
 async fn library_phrase_preparation(
-    library: tauri::State<'_, LibraryService>, track_id: String,
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
 ) -> Result<PhrasePreparation, String> {
     let service = library.inner().clone();
     tauri::async_runtime::spawn_blocking(move || service.catalog()?.phrase_preparation(&track_id))
-        .await.map_err(|_| "Could not read phrase proposals.".to_string())?
+        .await
+        .map_err(|_| "Could not read phrase proposals.".to_string())?
 }
 
 #[tauri::command]
 fn library_start_phrase_analysis(
-    app: tauri::AppHandle, library: tauri::State<'_, LibraryService>, track_id: String,
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
 ) -> Result<BpmAnalysisStart, String> {
     library.begin_bpm_analysis()?;
-    *library.phrase_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(track_id.clone());
-    *library.phrase_progress.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(BpmAnalysisProgress {
-        track_id: track_id.clone(), state: "preparing".into(), processed_frames: 0,
-        total_frames: None, candidate_bpm: None, confidence: None,
+    *library
+        .phrase_job
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(track_id.clone());
+    *library
+        .phrase_progress
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(BpmAnalysisProgress {
+        track_id: track_id.clone(),
+        state: "preparing".into(),
+        processed_frames: 0,
+        total_frames: None,
+        candidate_bpm: None,
+        confidence: None,
         message: "Checking the selected library file".into(),
     });
     let service = library.inner().clone();
     let worker_app = app.clone();
+    let worker_track_id = track_id.clone();
     let spawned = thread::Builder::new().name("sayt-phrase-analysis".into()).spawn(move || {
         let _guard = BeatgridJobGuard {
             active: Arc::clone(&service.bpm_analysis_active), job: Arc::clone(&service.phrase_job),
@@ -642,105 +722,367 @@ fn library_start_phrase_analysis(
             }
         };
         if let Err(error) = service.catalog().and_then(|catalog| {
-            catalog.analyze_phrases(&track_id, &service.bpm_analysis_cancellation, &publish)
+            catalog.analyze_phrases(&worker_track_id, &service.bpm_analysis_cancellation, &publish)
         }) {
             publish(BpmAnalysisProgress {
-                track_id, state: "failed".into(), processed_frames: 0, total_frames: None,
+                track_id: worker_track_id, state: "failed".into(), processed_frames: 0, total_frames: None,
                 candidate_bpm: None, confidence: None, message: error,
             });
         }
     });
     if let Err(error) = spawned {
         let progress = BpmAnalysisProgress {
-            track_id: track_id.clone(), state: "failed".into(), processed_frames: 0,
-            total_frames: None, candidate_bpm: None, confidence: None,
+            track_id: track_id.clone(),
+            state: "failed".into(),
+            processed_frames: 0,
+            total_frames: None,
+            candidate_bpm: None,
+            confidence: None,
             message: format!("Could not start phrase analysis: {error}"),
         };
-        *library.phrase_progress.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(progress.clone());
+        *library
+            .phrase_progress
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(progress.clone());
         if let Err(emit_error) = app.emit("library-phrase-progress", &progress) {
             tracing::warn!(component = "phrase-analysis", error = %emit_error, "Could not publish phrase-worker startup failure");
         }
-        *library.phrase_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        *library
+            .phrase_job
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         library.end_bpm_analysis();
         return Err(format!("Could not start phrase analysis: {error}"));
     }
-    Ok(BpmAnalysisStart { started: true, message: "Phrase analysis started".into() })
+    Ok(BpmAnalysisStart {
+        started: true,
+        message: "Phrase analysis started".into(),
+    })
 }
 
 #[tauri::command]
 fn library_phrase_analysis_status(
-    library: tauri::State<'_, LibraryService>, track_id: String,
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
 ) -> Option<BpmAnalysisProgress> {
-    let job = library.phrase_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let job = library
+        .phrase_job
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let worker_active = job.as_deref() == Some(track_id.as_str())
         && library.bpm_analysis_active.load(Ordering::Acquire);
-    let mut saved = library.phrase_progress.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let progress = saved.as_mut().filter(|progress| progress.track_id == track_id)?;
+    let mut saved = library
+        .phrase_progress
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let progress = saved
+        .as_mut()
+        .filter(|progress| progress.track_id == track_id)?;
     if !worker_active && matches!(progress.state.as_str(), "preparing" | "analyzing") {
         progress.state = "failed".into();
-        progress.message = "Phrase analysis worker stopped before reporting completion. Retry the analysis.".into();
+        progress.message =
+            "Phrase analysis worker stopped before reporting completion. Retry the analysis."
+                .into();
     }
     Some(progress.clone())
 }
 
 #[tauri::command]
-fn library_cancel_phrase_analysis(library: tauri::State<'_, LibraryService>, track_id: String) -> bool {
-    let job = library.phrase_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if job.as_deref() != Some(track_id.as_str()) { return false; }
+fn library_cancel_phrase_analysis(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+) -> bool {
+    let job = library
+        .phrase_job
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if job.as_deref() != Some(track_id.as_str()) {
+        return false;
+    }
     let active = library.bpm_analysis_active.load(Ordering::Acquire);
-    if !active { return false; }
-    library.bpm_analysis_cancellation.store(true, Ordering::Release);
+    if !active {
+        return false;
+    }
+    library
+        .bpm_analysis_cancellation
+        .store(true, Ordering::Release);
     true
 }
 
 #[tauri::command]
+async fn library_marker_preparation(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+) -> Result<MarkerPreparation, String> {
+    let service = library.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || service.catalog()?.marker_preparation(&track_id))
+        .await
+        .map_err(|_| "Could not read cue/loop suggestions.".to_string())?
+}
+
+#[tauri::command]
+fn library_start_marker_analysis(
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+) -> Result<BpmAnalysisStart, String> {
+    library.begin_bpm_analysis()?;
+    *library
+        .marker_job
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(track_id.clone());
+    *library
+        .marker_progress
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(MarkerAnalysisProgress {
+        track_id: track_id.clone(),
+        state: "preparing".into(),
+        processed_frames: 0,
+        total_frames: None,
+        message: "Checking the selected library file".into(),
+    });
+    let service = library.inner().clone();
+    let worker_app = app.clone();
+    let worker_track_id = track_id.clone();
+    let spawned = thread::Builder::new().name("sayt-marker-analysis".into()).spawn(move || {
+        let _guard = BeatgridJobGuard {
+            active: Arc::clone(&service.bpm_analysis_active),
+            job: Arc::clone(&service.marker_job),
+        };
+        let publish = |progress: MarkerAnalysisProgress| {
+            *service.marker_progress.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(progress.clone());
+            if let Err(error) = worker_app.emit("library-marker-progress", &progress) {
+                tracing::warn!(component = "marker-analysis", error = %error, "Could not publish cue/loop analysis progress");
+            }
+        };
+        if let Err(error) = service.catalog().and_then(|catalog| {
+            catalog.analyze_markers(&worker_track_id, &service.bpm_analysis_cancellation, &publish).map(|_| ())
+        }) {
+            publish(MarkerAnalysisProgress {
+                track_id: worker_track_id,
+                state: "failed".into(),
+                processed_frames: 0,
+                total_frames: None,
+                message: error,
+            });
+        }
+    });
+    if let Err(error) = spawned {
+        let progress = MarkerAnalysisProgress {
+            track_id: track_id.clone(),
+            state: "failed".into(),
+            processed_frames: 0,
+            total_frames: None,
+            message: format!("Could not start cue/loop analysis: {error}"),
+        };
+        *library
+            .marker_progress
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(progress.clone());
+        if let Err(emit_error) = app.emit("library-marker-progress", &progress) {
+            tracing::warn!(component = "marker-analysis", error = %emit_error, "Could not publish marker-worker startup failure");
+        }
+        *library
+            .marker_job
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        library.end_bpm_analysis();
+        return Err(format!("Could not start cue/loop analysis: {error}"));
+    }
+    Ok(BpmAnalysisStart {
+        started: true,
+        message: "Cue and loop analysis started".into(),
+    })
+}
+
+#[tauri::command]
+fn library_marker_analysis_status(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+) -> Option<MarkerAnalysisProgress> {
+    let job = library
+        .marker_job
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let worker_active = job.as_deref() == Some(track_id.as_str())
+        && library.bpm_analysis_active.load(Ordering::Acquire);
+    let mut saved = library
+        .marker_progress
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let progress = saved
+        .as_mut()
+        .filter(|progress| progress.track_id == track_id)?;
+    if !worker_active && matches!(progress.state.as_str(), "preparing" | "analyzing") {
+        progress.state = "failed".into();
+        progress.message =
+            "Cue/loop analysis stopped before reporting completion. Retry the analysis.".into();
+    }
+    Some(progress.clone())
+}
+
+#[tauri::command]
+fn library_cancel_marker_analysis(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+) -> bool {
+    let job = library
+        .marker_job
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if job.as_deref() != Some(track_id.as_str())
+        || !library.bpm_analysis_active.load(Ordering::Acquire)
+    {
+        return false;
+    }
+    library
+        .bpm_analysis_cancellation
+        .store(true, Ordering::Release);
+    true
+}
+
+#[tauri::command]
+async fn library_edit_marker_suggestion(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+    suggestion_id: i64,
+    name: String,
+    position_ms: Option<u64>,
+    start_ms: Option<u64>,
+    end_ms: Option<u64>,
+) -> Result<MarkerSuggestion, String> {
+    let service = library.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service.catalog()?.edit_marker_suggestion(
+            &track_id,
+            suggestion_id,
+            &name,
+            position_ms,
+            start_ms,
+            end_ms,
+        )
+    })
+    .await
+    .map_err(|_| "Could not edit the cue/loop suggestion.".to_string())?
+}
+
+#[tauri::command]
+async fn library_accept_marker_suggestion(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+    suggestion_id: i64,
+) -> Result<MarkerAcceptance, String> {
+    let service = library.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service
+            .catalog()?
+            .accept_marker_suggestion(&track_id, suggestion_id)
+    })
+    .await
+    .map_err(|_| "Could not accept the cue/loop suggestion.".to_string())?
+}
+
+#[tauri::command]
+async fn library_reject_marker_suggestion(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+    suggestion_id: i64,
+) -> Result<MarkerSuggestion, String> {
+    let service = library.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service
+            .catalog()?
+            .reject_marker_suggestion(&track_id, suggestion_id)
+    })
+    .await
+    .map_err(|_| "Could not reject the cue/loop suggestion.".to_string())?
+}
+
+#[tauri::command]
 async fn library_edit_phrase_proposal(
-    library: tauri::State<'_, LibraryService>, track_id: String, proposal_id: i64,
-    start_ms: u64, end_ms: u64, kind: Option<PhraseSectionKind>,
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+    proposal_id: i64,
+    start_ms: u64,
+    end_ms: u64,
+    kind: Option<PhraseSectionKind>,
 ) -> Result<PhraseProposal, String> {
     let service = library.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.catalog()?.edit_phrase_proposal(
-        &track_id, proposal_id, start_ms, end_ms, kind,
-    )).await.map_err(|_| "Could not edit the phrase proposal.".to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        service
+            .catalog()?
+            .edit_phrase_proposal(&track_id, proposal_id, start_ms, end_ms, kind)
+    })
+    .await
+    .map_err(|_| "Could not edit the phrase proposal.".to_string())?
 }
 
 #[tauri::command]
 async fn library_accept_phrase_proposal(
-    library: tauri::State<'_, LibraryService>, track_id: String, proposal_id: i64,
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+    proposal_id: i64,
 ) -> Result<PhraseSection, String> {
     let service = library.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.catalog()?.accept_phrase_proposal(&track_id, proposal_id))
-        .await.map_err(|_| "Could not accept the phrase proposal.".to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        service
+            .catalog()?
+            .accept_phrase_proposal(&track_id, proposal_id)
+    })
+    .await
+    .map_err(|_| "Could not accept the phrase proposal.".to_string())?
 }
 
 #[tauri::command]
 async fn library_reject_phrase_proposal(
-    library: tauri::State<'_, LibraryService>, track_id: String, proposal_id: i64,
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+    proposal_id: i64,
 ) -> Result<PhraseProposal, String> {
     let service = library.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.catalog()?.reject_phrase_proposal(&track_id, proposal_id))
-        .await.map_err(|_| "Could not reject the phrase proposal.".to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        service
+            .catalog()?
+            .reject_phrase_proposal(&track_id, proposal_id)
+    })
+    .await
+    .map_err(|_| "Could not reject the phrase proposal.".to_string())?
 }
 
 impl Drop for BeatgridJobGuard {
     fn drop(&mut self) {
-        *self.job.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        *self
+            .job
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         self.active.store(false, Ordering::Release);
     }
 }
 
 #[tauri::command]
 fn library_start_beatgrid_analysis(
-    app: tauri::AppHandle, library: tauri::State<'_, LibraryService>, track_id: String,
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
 ) -> Result<BpmAnalysisStart, String> {
     library.begin_bpm_analysis()?;
-    *library.beatgrid_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(track_id.clone());
+    *library
+        .beatgrid_job
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(track_id.clone());
     let initial = BpmAnalysisProgress {
-        track_id: track_id.clone(), state: "preparing".into(), processed_frames: 0,
-        total_frames: None, candidate_bpm: None, confidence: None,
+        track_id: track_id.clone(),
+        state: "preparing".into(),
+        processed_frames: 0,
+        total_frames: None,
+        candidate_bpm: None,
+        confidence: None,
         message: "Checking the selected library file".into(),
     };
-    *library.beatgrid_progress.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(initial);
+    *library
+        .beatgrid_progress
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(initial);
     let service = library.inner().clone();
     let spawned = thread::Builder::new().name("sayt-beatgrid-analysis".into()).spawn(move || {
         let _guard = BeatgridJobGuard {
@@ -762,59 +1104,107 @@ fn library_start_beatgrid_analysis(
         }
     });
     if let Err(error) = spawned {
-        *library.beatgrid_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        *library
+            .beatgrid_job
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         library.end_bpm_analysis();
         return Err(format!("Could not start beatgrid analysis: {error}"));
     }
-    Ok(BpmAnalysisStart { started: true, message: "Beatgrid analysis started".into() })
+    Ok(BpmAnalysisStart {
+        started: true,
+        message: "Beatgrid analysis started".into(),
+    })
 }
 
 #[tauri::command]
 fn library_beatgrid_status(
-    library: tauri::State<'_, LibraryService>, track_id: String,
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
 ) -> Option<BpmAnalysisProgress> {
-    let job = library.beatgrid_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if job.as_deref() != Some(track_id.as_str()) { return None; }
-    let progress = library.beatgrid_progress.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+    let job = library
+        .beatgrid_job
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if job.as_deref() != Some(track_id.as_str()) {
+        return None;
+    }
+    let progress = library
+        .beatgrid_progress
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
     progress
 }
 
 #[tauri::command]
-fn library_cancel_beatgrid_analysis(library: tauri::State<'_, LibraryService>, track_id: String) -> bool {
-    let job = library.beatgrid_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if job.as_deref() != Some(track_id.as_str()) { return false; }
-    library.bpm_analysis_cancellation.store(true, Ordering::Release);
+fn library_cancel_beatgrid_analysis(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+) -> bool {
+    let job = library
+        .beatgrid_job
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if job.as_deref() != Some(track_id.as_str()) {
+        return false;
+    }
+    library
+        .bpm_analysis_cancellation
+        .store(true, Ordering::Release);
     true
 }
 
 #[tauri::command]
 async fn library_beatgrid_result(
-    library: tauri::State<'_, LibraryService>, track_id: String,
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
 ) -> Result<Option<BeatgridAnalysisRecord>, String> {
     let service = library.inner().clone();
     tauri::async_runtime::spawn_blocking(move || service.catalog()?.beatgrid_analysis(&track_id))
-        .await.map_err(|_| "Could not read the beatgrid candidate.".to_string())?
+        .await
+        .map_err(|_| "Could not read the beatgrid candidate.".to_string())?
 }
 
 #[tauri::command]
-async fn library_apply_beatgrid_tempo(library: tauri::State<'_, LibraryService>, track_id: String) -> Result<(), String> {
+async fn library_apply_beatgrid_tempo(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+) -> Result<(), String> {
     let service = library.inner().clone();
     tauri::async_runtime::spawn_blocking(move || service.catalog()?.apply_beatgrid_tempo(&track_id))
-        .await.map_err(|_| "Could not apply the beatgrid tempo.".to_string())?
+        .await
+        .map_err(|_| "Could not apply the beatgrid tempo.".to_string())?
 }
 
 #[tauri::command]
 async fn library_apply_beatgrid_downbeat(
-    library: tauri::State<'_, LibraryService>, track_id: String, position_ms: u64,
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+    position_ms: u64,
 ) -> Result<(), String> {
     let service = library.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.catalog()?.apply_beatgrid_downbeat(&track_id, position_ms))
-        .await.map_err(|_| "Could not apply the manual downbeat.".to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        service
+            .catalog()?
+            .apply_beatgrid_downbeat(&track_id, position_ms)
+    })
+    .await
+    .map_err(|_| "Could not apply the manual downbeat.".to_string())?
 }
 
 #[tauri::command]
-fn library_clear_beatgrid_candidate(library: tauri::State<'_, LibraryService>, track_id: String) -> Result<(), String> {
-    if library.beatgrid_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_deref() == Some(track_id.as_str()) {
+fn library_clear_beatgrid_candidate(
+    library: tauri::State<'_, LibraryService>,
+    track_id: String,
+) -> Result<(), String> {
+    if library
+        .beatgrid_job
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_deref()
+        == Some(track_id.as_str())
+    {
         return Err("Cancel the active beatgrid analysis first.".into());
     }
     library.catalog()?.clear_beatgrid_analysis(&track_id)
@@ -1035,46 +1425,77 @@ async fn bridge_import_traktor(
 
 #[tauri::command]
 async fn bridge_import_serato(
-    app: tauri::AppHandle, library: tauri::State<'_, LibraryService>,
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
 ) -> Result<Option<BridgeImportSummary>, String> {
     bridge_pick_export(app, library.inner().clone(), "serato").await
 }
 
 #[tauri::command]
 async fn bridge_import_soundiiz_tidal(
-    app: tauri::AppHandle, library: tauri::State<'_, LibraryService>, kind: String,
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+    kind: String,
 ) -> Result<Option<(u32, u32)>, String> {
     use tauri_plugin_dialog::DialogExt;
     let (sender, receiver) = futures_channel::oneshot::channel();
-    app.dialog().file().set_title("Choose a Soundiiz TIDAL JSON or CSV export")
+    app.dialog()
+        .file()
+        .set_title("Choose a Soundiiz TIDAL JSON or CSV export")
         .add_filter("Soundiiz JSON or CSV", &["json", "csv"])
-        .pick_file(move |selection| { let _ = sender.send(selection); });
-    let selection = receiver.await.map_err(|_| "The file picker closed unexpectedly.")?;
-    let Some(file) = selection else { return Ok(None) };
-    let path = file.as_path().ok_or("Choose a file stored on this computer.")?.to_path_buf();
+        .pick_file(move |selection| {
+            let _ = sender.send(selection);
+        });
+    let selection = receiver
+        .await
+        .map_err(|_| "The file picker closed unexpectedly.")?;
+    let Some(file) = selection else {
+        return Ok(None);
+    };
+    let path = file
+        .as_path()
+        .ok_or("Choose a file stored on this computer.")?
+        .to_path_buf();
     let service = library.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        service.catalog()?.import_soundiiz_tidal(&path, &kind).map(Some)
-    }).await.map_err(|_| "The Soundiiz import could not finish.")?
+        service
+            .catalog()?
+            .import_soundiiz_tidal(&path, &kind)
+            .map(Some)
+    })
+    .await
+    .map_err(|_| "The Soundiiz import could not finish.")?
 }
 
 #[tauri::command]
-fn bridge_source_collections(library: tauri::State<'_, LibraryService>) -> Result<Vec<SourceCollection>, String> {
+fn bridge_source_collections(
+    library: tauri::State<'_, LibraryService>,
+) -> Result<Vec<SourceCollection>, String> {
     library.catalog()?.bridge_source_collections()
 }
 
 #[tauri::command]
 fn bridge_source_members(
-    library: tauri::State<'_, LibraryService>, id: String, search: String, offset: u32, limit: u32,
+    library: tauri::State<'_, LibraryService>,
+    id: String,
+    search: String,
+    offset: u32,
+    limit: u32,
 ) -> Result<CollectionPage, String> {
-    library.catalog()?.bridge_source_members(&id, &search, offset, limit)
+    library
+        .catalog()?
+        .bridge_source_members(&id, &search, offset, limit)
 }
 
 #[tauri::command]
 fn bridge_source_collection_rename(
-    library: tauri::State<'_, LibraryService>, id: String, name: String,
+    library: tauri::State<'_, LibraryService>,
+    id: String,
+    name: String,
 ) -> Result<(), String> {
-    library.catalog()?.rename_bridge_source_collection(&id, &name)
+    library
+        .catalog()?
+        .rename_bridge_source_collection(&id, &name)
 }
 
 #[tauri::command]
@@ -1101,42 +1522,76 @@ async fn offline_opensubsonic_import(
 ) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
     let (sender, receiver) = futures_channel::oneshot::channel();
-    app.dialog().file().set_title("Choose an OpenSubsonic JSON response")
+    app.dialog()
+        .file()
+        .set_title("Choose an OpenSubsonic JSON response")
         .add_filter("OpenSubsonic JSON", &["json"])
-        .pick_file(move |selection| { let _ = sender.send(selection); });
-    let selection = receiver.await.map_err(|_| "The file picker closed unexpectedly.")?;
-    let Some(file) = selection else { return Ok(None) };
-    let path = file.as_path().ok_or("Choose a JSON file stored on this computer.")?.to_path_buf();
+        .pick_file(move |selection| {
+            let _ = sender.send(selection);
+        });
+    let selection = receiver
+        .await
+        .map_err(|_| "The file picker closed unexpectedly.")?;
+    let Some(file) = selection else {
+        return Ok(None);
+    };
+    let path = file
+        .as_path()
+        .ok_or("Choose a JSON file stored on this computer.")?
+        .to_path_buf();
     let service = library.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        service.catalog()?.import_offline_opensubsonic(&path, library_id.as_deref()).map(Some)
-    }).await.map_err(|_| "The offline import could not finish.")?
+        service
+            .catalog()?
+            .import_offline_opensubsonic(&path, library_id.as_deref())
+            .map(Some)
+    })
+    .await
+    .map_err(|_| "The offline import could not finish.")?
 }
 
 #[tauri::command]
-fn offline_opensubsonic_libraries(library: tauri::State<'_, LibraryService>) -> Result<Vec<OfflineLibrary>, String> {
+fn offline_opensubsonic_libraries(
+    library: tauri::State<'_, LibraryService>,
+) -> Result<Vec<OfflineLibrary>, String> {
     library.catalog()?.offline_opensubsonic_libraries()
 }
 
 #[tauri::command]
 fn offline_opensubsonic_playlists(
-    library: tauri::State<'_, LibraryService>, library_id: String, offset: u32, limit: u32,
+    library: tauri::State<'_, LibraryService>,
+    library_id: String,
+    offset: u32,
+    limit: u32,
 ) -> Result<OfflinePage<OfflinePlaylist>, String> {
-    library.catalog()?.offline_opensubsonic_playlists(&library_id, offset, limit)
+    library
+        .catalog()?
+        .offline_opensubsonic_playlists(&library_id, offset, limit)
 }
 
 #[tauri::command]
 fn offline_opensubsonic_tracks(
-    library: tauri::State<'_, LibraryService>, library_id: Option<String>, playlist_id: Option<String>,
-    search: String, offset: u32, limit: u32,
+    library: tauri::State<'_, LibraryService>,
+    library_id: Option<String>,
+    playlist_id: Option<String>,
+    search: String,
+    offset: u32,
+    limit: u32,
 ) -> Result<OfflinePage<OfflineTrack>, String> {
     library.catalog()?.offline_opensubsonic_tracks(
-        library_id.as_deref(), playlist_id.as_deref(), &search, offset, limit,
+        library_id.as_deref(),
+        playlist_id.as_deref(),
+        &search,
+        offset,
+        limit,
     )
 }
 
 #[tauri::command]
-fn offline_opensubsonic_remove(library: tauri::State<'_, LibraryService>, id: String) -> Result<(), String> {
+fn offline_opensubsonic_remove(
+    library: tauri::State<'_, LibraryService>,
+    id: String,
+) -> Result<(), String> {
     library.catalog()?.remove_offline_opensubsonic_library(&id)
 }
 
@@ -1678,9 +2133,9 @@ async fn pick_track(app: tauri::AppHandle, deck: usize) -> Result<MixerSnapshot,
     let Some(file) = selection else {
         return app.state::<AudioService>().snapshot();
     };
-    let path = file
-        .as_path()
-        .ok_or_else(|| "The selected audio file does not have a local filesystem path".to_string())?;
+    let path = file.as_path().ok_or_else(|| {
+        "The selected audio file does not have a local filesystem path".to_string()
+    })?;
     app.state::<AudioService>().load_track(deck, path)
 }
 
@@ -1918,6 +2373,13 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             library_start_phrase_analysis,
             library_phrase_analysis_status,
             library_cancel_phrase_analysis,
+            library_marker_preparation,
+            library_start_marker_analysis,
+            library_marker_analysis_status,
+            library_cancel_marker_analysis,
+            library_edit_marker_suggestion,
+            library_accept_marker_suggestion,
+            library_reject_marker_suggestion,
             library_edit_phrase_proposal,
             library_accept_phrase_proposal,
             library_reject_phrase_proposal,

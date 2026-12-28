@@ -1,5 +1,8 @@
 import { buildBeatgridMarkers } from "./libraryBeatgrid";
-import { buildCandidateBeatMarkers, type CandidateGrid } from "./libraryCandidateBeatgrid";
+import {
+  buildCandidateBeatMarkers,
+  type CandidateGrid,
+} from "./libraryCandidateBeatgrid";
 import {
   formatPhraseTime,
   MILLISECONDS_PER_SECOND,
@@ -7,6 +10,7 @@ import {
   type PhraseSection,
 } from "./libraryPhraseSections";
 import type { PhraseProposal } from "./libraryPhraseProposals";
+import type { MarkerSuggestion } from "./libraryMarkerSuggestions";
 import {
   formatPreparationTime,
   type PreparationCuePoint,
@@ -26,6 +30,7 @@ export type LibraryWaveformPreviewProps = {
   candidateGrid?: CandidateGrid | null;
   phraseSections?: PhraseSection[];
   phraseProposals?: readonly PhraseProposal[];
+  markerSuggestions?: readonly MarkerSuggestion[];
   preparationCuePoints?: PreparationCuePoint[];
   preparationLoopRegions?: PreparationLoopRegion[];
 };
@@ -39,6 +44,7 @@ export function LibraryWaveformPreview({
   candidateGrid = null,
   phraseSections = [],
   phraseProposals = [],
+  markerSuggestions = [],
   preparationCuePoints = [],
   preparationLoopRegions = [],
 }: LibraryWaveformPreviewProps) {
@@ -69,9 +75,21 @@ export function LibraryWaveformPreview({
       : "",
   ].join("");
   const phraseProposalLabel = phraseProposals.length
-    ? `; automatic phrase proposals, not saved: ${phraseProposals.map((proposal) =>
-        `${proposal.kind ? PHRASE_SECTION_LABELS[proposal.kind] : "unclassified"} ${formatPhraseTime(proposal.startMs)} to ${formatPhraseTime(proposal.endMs)} (${proposal.status})`,
-      ).join(", ")}`
+    ? `; automatic phrase proposals, not saved: ${phraseProposals
+        .map(
+          (proposal) =>
+            `${proposal.kind ? PHRASE_SECTION_LABELS[proposal.kind] : "unclassified"} ${formatPhraseTime(proposal.startMs)} to ${formatPhraseTime(proposal.endMs)} (${proposal.status})`,
+        )
+        .join(", ")}`
+    : "";
+  const markerSuggestionLabel = markerSuggestions.length
+    ? `; automatic cue/loop suggestions, not saved: ${markerSuggestions
+        .map((suggestion) =>
+          suggestion.suggestionType === "cue"
+            ? `${suggestion.name} at ${formatPreparationTime(suggestion.positionMs ?? 0)} (${suggestion.status})`
+            : `${suggestion.name} from ${formatPreparationTime(suggestion.startMs ?? 0)} to ${formatPreparationTime(suggestion.endMs ?? 0)} (${suggestion.status})`,
+        )
+        .join(", ")}`
     : "";
   return (
     <div className="library-track-waveform-state">
@@ -82,6 +100,7 @@ export function LibraryWaveformPreview({
         candidateGrid ||
         phraseSections.length > 0 ||
         phraseProposals.length > 0 ||
+        markerSuggestions.length > 0 ||
         preparationCuePoints.length > 0 ||
         preparationLoopRegions.length > 0 ? (
         <div
@@ -91,9 +110,13 @@ export function LibraryWaveformPreview({
             beatgrid
               ? `${beatgrid.draft ? "Draft" : "Saved"} manual 4/4 beatgrid for ${trackTitle} at ${beatgrid.bpm.toFixed(1)} BPM, with first downbeat at ${(beatgrid.firstDownbeatMs / MILLISECONDS_PER_SECOND).toFixed(3)} seconds`
               : `Saved waveform for ${trackTitle}`
-          }${candidateGrid ? (candidateGrid.downbeatMs === null
-            ? "; automatic beat phase candidate, bar one unresolved"
-            : "; automatic beat phase and estimated bar-one candidate, not saved") : ""}${phraseMapLabel}${phraseProposalLabel}${preparationMarkerLabel}`}
+          }${
+            candidateGrid
+              ? candidateGrid.downbeatMs === null
+                ? "; automatic beat phase candidate, bar one unresolved"
+                : "; automatic beat phase and estimated bar-one candidate, not saved"
+              : ""
+          }${phraseMapLabel}${phraseProposalLabel}${markerSuggestionLabel}${preparationMarkerLabel}`}
         >
           {peaks === null ? (
             <span
@@ -137,14 +160,107 @@ export function LibraryWaveformPreview({
                 );
               })
             : null}
-          {durationSeconds !== null && Number.isFinite(durationSeconds) && durationSeconds > 0
-            ? phraseProposals.filter((proposal) => proposal.status !== "accepted").map((proposal) => {
-                const left = Math.min(100, Math.max(0, (proposal.startMs / (durationSeconds * MILLISECONDS_PER_SECOND)) * 100));
-                const right = Math.min(100, Math.max(0, (proposal.endMs / (durationSeconds * MILLISECONDS_PER_SECOND)) * 100));
-                if (right <= left) return null;
-                return <span className="library-track-phrase-proposal-region" key={`phrase-proposal-${proposal.id}`}
-                  data-status={proposal.status} aria-hidden="true" style={{ left: `${left}%`, width: `${right - left}%` }} />;
-              })
+          {durationSeconds !== null &&
+          Number.isFinite(durationSeconds) &&
+          durationSeconds > 0
+            ? phraseProposals
+                .filter((proposal) => proposal.status !== "accepted")
+                .map((proposal) => {
+                  const left = Math.min(
+                    100,
+                    Math.max(
+                      0,
+                      (proposal.startMs /
+                        (durationSeconds * MILLISECONDS_PER_SECOND)) *
+                        100,
+                    ),
+                  );
+                  const right = Math.min(
+                    100,
+                    Math.max(
+                      0,
+                      (proposal.endMs /
+                        (durationSeconds * MILLISECONDS_PER_SECOND)) *
+                        100,
+                    ),
+                  );
+                  if (right <= left) return null;
+                  return (
+                    <span
+                      className="library-track-phrase-proposal-region"
+                      key={`phrase-proposal-${proposal.id}`}
+                      data-status={proposal.status}
+                      aria-hidden="true"
+                      style={{ left: `${left}%`, width: `${right - left}%` }}
+                    />
+                  );
+                })
+            : null}
+          {durationSeconds !== null &&
+          Number.isFinite(durationSeconds) &&
+          durationSeconds > 0
+            ? markerSuggestions
+                .filter((suggestion) => suggestion.status !== "accepted")
+                .map((suggestion) => {
+                  if (
+                    suggestion.suggestionType === "cue" &&
+                    suggestion.positionMs !== null
+                  ) {
+                    const left = Math.min(
+                      100,
+                      Math.max(
+                        0,
+                        (suggestion.positionMs /
+                          (durationSeconds * MILLISECONDS_PER_SECOND)) *
+                          100,
+                      ),
+                    );
+                    return (
+                      <span
+                        className="library-track-marker-proposal-cue"
+                        key={`marker-cue-${suggestion.id}`}
+                        data-status={suggestion.status}
+                        aria-hidden="true"
+                        style={{ left: `${left}%` }}
+                      />
+                    );
+                  }
+                  if (
+                    suggestion.suggestionType === "loop" &&
+                    suggestion.startMs !== null &&
+                    suggestion.endMs !== null
+                  ) {
+                    const left = Math.min(
+                      100,
+                      Math.max(
+                        0,
+                        (suggestion.startMs /
+                          (durationSeconds * MILLISECONDS_PER_SECOND)) *
+                          100,
+                      ),
+                    );
+                    const right = Math.min(
+                      100,
+                      Math.max(
+                        0,
+                        (suggestion.endMs /
+                          (durationSeconds * MILLISECONDS_PER_SECOND)) *
+                          100,
+                      ),
+                    );
+                    if (right <= left) return null;
+                    return (
+                      <span
+                        className="library-track-marker-proposal-loop"
+                        key={`marker-loop-${suggestion.id}`}
+                        data-status={suggestion.status}
+                        aria-hidden="true"
+                        style={{ left: `${left}%`, width: `${right - left}%` }}
+                      />
+                    );
+                  }
+                  return null;
+                })
             : null}
           {durationSeconds !== null &&
           Number.isFinite(durationSeconds) &&
@@ -204,11 +320,18 @@ export function LibraryWaveformPreview({
               ))
             : null}
           {candidateGrid && durationSeconds !== null
-            ? buildCandidateBeatMarkers(durationSeconds, candidateGrid).map((marker, index) => (
-                <span className="library-track-beatgrid-marker library-track-candidate-beat"
-                  key={"candidate-" + index} data-downbeat={marker.downbeat} data-draft="true"
-                  aria-hidden="true" style={{ left: marker.positionPercent + "%" }} />
-              ))
+            ? buildCandidateBeatMarkers(durationSeconds, candidateGrid).map(
+                (marker, index) => (
+                  <span
+                    className="library-track-beatgrid-marker library-track-candidate-beat"
+                    key={"candidate-" + index}
+                    data-downbeat={marker.downbeat}
+                    data-draft="true"
+                    aria-hidden="true"
+                    style={{ left: marker.positionPercent + "%" }}
+                  />
+                ),
+              )
             : null}
           {durationSeconds !== null &&
           Number.isFinite(durationSeconds) &&
