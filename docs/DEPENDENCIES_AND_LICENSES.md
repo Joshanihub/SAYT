@@ -13,6 +13,22 @@ The owner has not selected SAYT's project license. No project license grant or p
 
 The direct Rust and npm dependencies, exact pins, recorded license strings, toolchain pins, and sources are listed in [`licensing/third-party.md`](licensing/third-party.md). The pnpm resolved-license output is [`licensing/npm-licenses.txt`](licensing/npm-licenses.txt). These inventories concern third-party components and do not license SAYT. Cargo deny skips workspace crates marked `publish = false` while the project-license decision is pending; it still checks the third-party dependency graph.
 
+## M1 release-candidate packaging
+
+The branch-only packaging workflow pins its GitHub Actions by commit and emits
+an SPDX JSON source-dependency SBOM with each Windows and macOS artifact. Syft
+scans the repository manifests and lockfiles before build outputs are created.
+The workflow also includes SHA-256 checksums, build metadata, package
+inspection output, and the four font/icon notices copied from
+`apps/desktop/public/licenses`. These artifacts support owner review; they do
+not settle third-party compatibility or grant a SAYT project license. The
+project license and distribution decision remain with the owner.
+
+The release-only Tauri configuration uses platform-ready icon sizes and an
+`.icns` generated from the existing `src-tauri/icons/icon.png` with the
+repository-pinned Tauri CLI. The generated files add no new icon source. They
+do not change the unresolved SAYT project-mark or release-license decision.
+
 ## Cargo resolution and local analysis pins — 2026-12-27
 
 The desktop startup repair replaced the yanked exact `sha2 0.11.2` pin with

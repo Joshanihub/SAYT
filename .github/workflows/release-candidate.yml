@@ -1,0 +1,382 @@
+name: M1 Release Candidate
+
+on:
+  # This path-filtered bootstrap permits the workflow to run from this branch
+  # without changing main. Ordinary application commits do not build packages.
+  push:
+    branches:
+      - redesign/stitch-faithful
+    paths:
+      - .github/workflows/release-candidate.yml
+      - apps/desktop/src-tauri/tauri.release.conf.json
+      - apps/desktop/src-tauri/icons/32x32.png
+      - apps/desktop/src-tauri/icons/128x128.png
+      - apps/desktop/src-tauri/icons/128x128@2x.png
+      - apps/desktop/src-tauri/icons/icon.icns
+  workflow_dispatch:
+    inputs:
+      confirm_release_candidate:
+        description: Confirm an intentional M1 release-candidate build
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: sayt-m1-release-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  wait-for-exact-head-ci:
+    name: Wait for exact-head CI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enforce branch and manual confirmation
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SOURCE_REF: ${{ github.ref }}
+          CONFIRM_RELEASE_CANDIDATE: ${{ inputs.confirm_release_candidate }}
+        run: |
+          set -euo pipefail
+          if [[ "$SOURCE_REF" != "refs/heads/redesign/stitch-faithful" ]]; then
+            echo "Release candidates are restricted to redesign/stitch-faithful." >&2
+            exit 1
+          fi
+          if [[ "$EVENT_NAME" == "workflow_dispatch" && "$CONFIRM_RELEASE_CANDIDATE" != "true" ]]; then
+            echo "Set confirm_release_candidate=true to build packages." >&2
+            exit 1
+          fi
+
+      - name: Wait for successful CI on this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 2700))
+          while (( SECONDS < deadline )); do
+            response="$(curl --fail --silent --show-error \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "https://api.github.com/repos/$REPOSITORY/actions/runs?head_sha=$SOURCE_SHA&per_page=100")"
+            ci_run="$(jq -c --arg sha "$SOURCE_SHA" '[.workflow_runs[] | select(.name == "CI" and .event == "push" and .head_sha == $sha)] | first // empty' <<<"$response")"
+            if [[ -n "$ci_run" ]]; then
+              ci_status="$(jq -r '.status' <<<"$ci_run")"
+              ci_conclusion="$(jq -r '.conclusion // empty' <<<"$ci_run")"
+              if [[ "$ci_status" == "completed" ]]; then
+                if [[ "$ci_conclusion" == "success" ]]; then
+                  echo "CI passed for $SOURCE_SHA."
+                  exit 0
+                fi
+                echo "CI for $SOURCE_SHA concluded $ci_conclusion." >&2
+                exit 1
+              fi
+            fi
+            sleep 15
+          done
+          echo "CI for $SOURCE_SHA did not complete successfully within 45 minutes." >&2
+          exit 1
+
+  windows:
+    name: Windows x64 MSI installer
+    needs: wait-for-exact-head-ci
+    runs-on: windows-2025
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Generate source dependency SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: spdx-json
+          output-file: ${{ runner.temp }}/SAYT-SBOM.spdx.json
+          syft-version: v1.58.0
+          upload-artifact: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Install pinned pnpm
+        run: npm install --global pnpm@12.23.0
+
+      - name: Install exact Rust toolchain and target
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup target add x86_64-pc-windows-msvc --toolchain 1.100.0
+          rustc --version
+          cargo --version
+
+      - name: Install locked frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          $tauriLog = Join-Path $env:RUNNER_TEMP 'tauri-build.log'
+          & pnpm --dir apps/desktop exec tauri build --ci --target x86_64-pc-windows-msvc --bundles msi --config src-tauri/tauri.release.conf.json -- --locked *> $tauriLog
+          $buildExitCode = $LASTEXITCODE
+          Get-Content -LiteralPath $tauriLog
+          if ($buildExitCode -ne 0) { exit $buildExitCode }
+
+      - name: Inspect installer and stage release files
+        shell: pwsh
+        run: |
+          $sbomPath = Join-Path $env:RUNNER_TEMP 'SAYT-SBOM.spdx.json'
+          if (-not (Test-Path -LiteralPath $sbomPath -PathType Leaf) -or (Get-Item -LiteralPath $sbomPath).Length -le 0) { throw 'Source dependency SBOM was not generated.' }
+          $targetRoot = Join-Path $env:GITHUB_WORKSPACE 'target/x86_64-pc-windows-msvc/release'
+          $applicationPath = Join-Path $targetRoot 'sayt-desktop.exe'
+          $installerDirectory = Join-Path $targetRoot 'bundle/msi'
+          $frontendDist = Join-Path $env:GITHUB_WORKSPACE 'apps/desktop/dist'
+          $licenseDirectory = Join-Path $frontendDist 'licenses'
+          $installer = Get-ChildItem -LiteralPath $installerDirectory -Filter '*.msi' -File | Select-Object -First 1
+          if (-not (Test-Path -LiteralPath $applicationPath -PathType Leaf)) { throw "Expected x64 application executable was not generated: $applicationPath" }
+          if (-not $installer) { throw "No MSI installer was generated in $installerDirectory" }
+          if ((Get-Item -LiteralPath $applicationPath).Length -le 0 -or $installer.Length -le 0) { throw 'The application executable or MSI installer is empty.' }
+          if (-not (Test-Path -LiteralPath (Join-Path $frontendDist 'index.html') -PathType Leaf)) { throw 'The built frontend entry point is missing.' }
+          $javascriptAssetCount = @(Get-ChildItem -LiteralPath (Join-Path $frontendDist 'assets') -Filter '*.js' -File).Count
+          $styleAssetCount = @(Get-ChildItem -LiteralPath (Join-Path $frontendDist 'assets') -Filter '*.css' -File).Count
+          if ($javascriptAssetCount -lt 1 -or $styleAssetCount -lt 1) { throw 'The built frontend JavaScript or stylesheet assets are missing.' }
+          $requiredNotices = @('Inter-OFL.txt','Space-Grotesk-OFL.txt','JetBrains-Mono-OFL.txt','Material-Design-Icons-Apache-2.0.txt')
+          foreach ($notice in $requiredNotices) { if (-not (Test-Path -LiteralPath (Join-Path $licenseDirectory $notice) -PathType Leaf)) { throw "Required bundled license notice is missing: $notice" } }
+
+          $stream = [System.IO.File]::OpenRead($applicationPath)
+          try {
+            $reader = [System.IO.BinaryReader]::new($stream)
+            if ($reader.ReadUInt16() -ne 0x5a4d) { throw 'The application executable does not have a valid PE DOS header.' }
+            $stream.Position = 0x3c
+            $peOffset = $reader.ReadInt32()
+            $stream.Position = $peOffset
+            if ($reader.ReadUInt32() -ne 0x00004550) { throw 'The application executable does not have a valid PE signature.' }
+            $machine = $reader.ReadUInt16()
+            if ($machine -ne 0x8664) { throw "Expected x64 PE machine 0x8664, got 0x$($machine.ToString('x4'))." }
+          } finally {
+            $stream.Dispose()
+          }
+
+          $extractRoot = Join-Path $env:RUNNER_TEMP "SAYT-MSI-ADMIN-$env:GITHUB_RUN_ID"
+          $msiLog = Join-Path $env:RUNNER_TEMP 'msi-admin-extraction.log'
+          New-Item -ItemType Directory -Path $extractRoot | Out-Null
+          & msiexec.exe /a $installer.FullName /qn "TARGETDIR=$extractRoot" /norestart /l*v $msiLog
+          if ($LASTEXITCODE -ne 0) { throw "Windows Installer administrative extraction failed with exit code $LASTEXITCODE." }
+          $packagedExecutable = Get-ChildItem -LiteralPath $extractRoot -Filter '*.exe' -File -Recurse | Where-Object { $_.Name -match '^(?i)(SAYT|sayt-desktop)\.exe$' } | Select-Object -First 1
+          if (-not $packagedExecutable) { throw 'Administrative extraction did not contain the SAYT application executable.' }
+          $applicationHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $applicationPath).Hash.ToLowerInvariant()
+          $packagedApplicationHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $packagedExecutable.FullName).Hash.ToLowerInvariant()
+          if ($applicationHash -ne $packagedApplicationHash) { throw 'The executable extracted from the MSI does not match the built application.' }
+          $inspectionPath = Join-Path $env:RUNNER_TEMP 'installer-contents.txt'
+          @(
+            "Installer: $($installer.FullName)"
+            "Administrative extraction: $extractRoot"
+            "Application executable: $($packagedExecutable.FullName)"
+            "Application SHA-256: $packagedApplicationHash"
+          ) | Set-Content -LiteralPath $inspectionPath -Encoding utf8
+
+          $signature = Get-AuthenticodeSignature -FilePath $installer.FullName
+          $config = Get-Content -Raw 'apps/desktop/src-tauri/tauri.conf.json' | ConvertFrom-Json
+          $stage = Join-Path $env:RUNNER_TEMP "SAYT-M1-RC-Windows-$env:GITHUB_RUN_ID"
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item -LiteralPath $installer.FullName -Destination $stage
+          Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'SAYT-SBOM.spdx.json') -Destination (Join-Path $stage 'SAYT-SBOM.spdx.json')
+          Copy-Item -LiteralPath $inspectionPath -Destination (Join-Path $stage 'INSTALLER-INSPECTION.txt')
+          Copy-Item -LiteralPath $msiLog -Destination (Join-Path $stage 'MSI-ADMIN-EXTRACTION.txt')
+          $noticeStage = Join-Path $stage 'licenses'
+          New-Item -ItemType Directory -Path $noticeStage | Out-Null
+          foreach ($notice in $requiredNotices) { Copy-Item -LiteralPath (Join-Path $licenseDirectory $notice) -Destination $noticeStage }
+
+          $metadata = [ordered]@{
+            product = $config.productName
+            version = $config.version
+            source_commit = $env:GITHUB_SHA
+            workflow_run_url = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+            runner_os = $env:RUNNER_OS
+            runner_arch = $env:RUNNER_ARCH
+            target = 'x86_64-pc-windows-msvc'
+            package_format = 'Windows Installer MSI'
+            installer_file = $installer.Name
+            installer_authenticode_status = $signature.Status.ToString()
+            application_executable = 'sayt-desktop.exe'
+            application_executable_sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $applicationPath).Hash.ToLowerInvariant()
+            frontend_javascript_assets = $javascriptAssetCount
+            frontend_stylesheet_assets = $styleAssetCount
+            bundled_license_notices = $requiredNotices
+            node_version = (& node --version).Trim()
+            pnpm_version = (& pnpm --version).Trim()
+            rustc_version = (& rustc --version).Trim()
+            cargo_version = (& cargo --version).Trim()
+            signing_note = 'No Windows signing certificate is configured; this is not an Authenticode-signed distribution installer.'
+          }
+          $metadata | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Encoding utf8
+          $checksumLines = Get-ChildItem -LiteralPath $stage -File | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object Name | ForEach-Object { "{0}  {1}" -f (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant(), $_.Name }
+          $checksumLines | Set-Content -LiteralPath (Join-Path $stage 'SHA256SUMS.txt') -Encoding ascii
+          Write-Host "Validated x64 PE executable and MSI administrative extraction: $($installer.FullName)"
+          Write-Host "Release files staged in $stage"
+
+      - name: Upload Windows release candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sayt-m1-rc-windows-x64-${{ github.sha }}
+          path: ${{ runner.temp }}/SAYT-M1-RC-Windows-${{ github.run_id }}
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
+
+      - name: Preserve Windows build log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sayt-m1-rc-windows-build-log-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/tauri-build.log
+          if-no-files-found: ignore
+          retention-days: 90
+          compression-level: 0
+
+  macos:
+    name: macOS universal app and DMG
+    needs: wait-for-exact-head-ci
+    runs-on: macos-latest
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Generate source dependency SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: spdx-json
+          output-file: ${{ runner.temp }}/SAYT-SBOM.spdx.json
+          syft-version: v1.58.0
+          upload-artifact: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Install pinned pnpm
+        run: npm install --global pnpm@12.23.0
+
+      - name: Install exact Rust toolchain and universal targets
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin --toolchain 1.100.0
+          rustc --version
+          cargo --version
+          xcodebuild -version
+
+      - name: Install locked frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build macOS universal app and DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm --dir apps/desktop exec tauri build --ci --target universal-apple-darwin --bundles app,dmg --config src-tauri/tauri.release.conf.json -- --locked 2>&1 | tee "$RUNNER_TEMP/tauri-build.log"
+
+      - name: Inspect app and DMG; stage release files
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -s "$RUNNER_TEMP/SAYT-SBOM.spdx.json" ]]; then echo 'Source dependency SBOM was not generated.' >&2; exit 1; fi
+          target_root="target/universal-apple-darwin/release"
+          bundle_root="$target_root/bundle"
+          app_path="$bundle_root/macos/SAYT.app"
+          dmg_path="$(find "$bundle_root/dmg" -maxdepth 1 -type f -name '*.dmg' -print -quit)"
+          frontend_dist="apps/desktop/dist"
+          license_dir="$frontend_dist/licenses"
+          required_notices=(Inter-OFL.txt Space-Grotesk-OFL.txt JetBrains-Mono-OFL.txt Material-Design-Icons-Apache-2.0.txt)
+          if [[ ! -d "$app_path" ]]; then echo "Expected app bundle was not generated: $app_path" >&2; exit 1; fi
+          if [[ -z "$dmg_path" || ! -s "$dmg_path" ]]; then echo "No non-empty DMG was generated in $bundle_root/dmg" >&2; exit 1; fi
+          plist="$app_path/Contents/Info.plist"
+          if [[ ! -s "$plist" || ! -d "$app_path/Contents/Resources" || ! -s "$app_path/Contents/Resources/app.icns" ]]; then echo "App bundle metadata, Resources directory, or application icon is missing." >&2; exit 1; fi
+          if [[ ! -s "$frontend_dist/index.html" ]]; then echo 'The built frontend entry point is missing.' >&2; exit 1; fi
+          javascript_asset_count="$(find "$frontend_dist/assets" -maxdepth 1 -type f -name '*.js' | wc -l | tr -d ' ')"
+          stylesheet_asset_count="$(find "$frontend_dist/assets" -maxdepth 1 -type f -name '*.css' | wc -l | tr -d ' ')"
+          if [[ "$javascript_asset_count" -lt 1 || "$stylesheet_asset_count" -lt 1 ]]; then echo 'The built frontend JavaScript or stylesheet assets are missing.' >&2; exit 1; fi
+          for notice in "${required_notices[@]}"; do if [[ ! -s "$license_dir/$notice" ]]; then echo "Required bundled license notice is missing: $notice" >&2; exit 1; fi; done
+          bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")"
+          version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
+          executable_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
+          executable_path="$app_path/Contents/MacOS/$executable_name"
+          read -r expected_bundle_id expected_version < <(node -e 'const fs=require("node:fs"); const config=JSON.parse(fs.readFileSync("apps/desktop/src-tauri/tauri.conf.json","utf8")); console.log(config.identifier,config.version)')
+          if [[ "$bundle_id" != "$expected_bundle_id" || "$version" != "$expected_version" ]]; then echo "Unexpected app identity or version: $bundle_id $version" >&2; exit 1; fi
+          if [[ ! -s "$executable_path" ]]; then echo "App executable is missing: $executable_path" >&2; exit 1; fi
+          architectures="$(lipo -archs "$executable_path")"
+          if [[ "$architectures" != *arm64* || "$architectures" != *x86_64* ]]; then echo "Expected universal arm64 and x86_64 slices, got: $architectures" >&2; exit 1; fi
+          hdiutil verify "$dmg_path" 2>&1 | tee "$RUNNER_TEMP/dmg-verify.log"
+
+          mountpoint="$RUNNER_TEMP/SAYT-M1-RC-DMG-$GITHUB_RUN_ID"
+          mkdir -p "$mountpoint"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$dmg_path" > "$RUNNER_TEMP/dmg-mount.log"
+          if [[ ! -d "$mountpoint/SAYT.app" ]]; then hdiutil detach -quiet "$mountpoint"; echo 'The DMG does not contain SAYT.app at its root.' >&2; exit 1; fi
+          hdiutil detach -quiet "$mountpoint"
+          if [[ ! -s "$RUNNER_TEMP/dmg-mount.log" ]]; then echo 'DMG mount inspection did not produce diagnostics.' >&2; exit 1; fi
+
+          stage="$RUNNER_TEMP/SAYT-M1-RC-macOS-$GITHUB_RUN_ID"
+          mkdir -p "$stage"
+          cp "$dmg_path" "$stage/"
+          app_zip="$stage/SAYT-$version-universal.app.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$app_path" "$app_zip"
+          cp "$RUNNER_TEMP/SAYT-SBOM.spdx.json" "$stage/SAYT-SBOM.spdx.json"
+          cp "$RUNNER_TEMP/dmg-verify.log" "$stage/DMG-VERIFY.txt"
+          cp "$RUNNER_TEMP/dmg-mount.log" "$stage/DMG-MOUNT.txt"
+          cp -R "$license_dir" "$stage/licenses"
+
+          signature_details="$(codesign -dv --verbose=4 "$app_path" 2>&1 || true)"
+          if grep -q '^Authority=' <<<"$signature_details"; then
+            signature_status='A certificate authority is present; Developer ID distribution signing is not established'
+          elif grep -qi 'Signature=adhoc' <<<"$signature_details"; then
+            signature_status='Ad-hoc signature only; not valid Developer ID distribution signing'
+          else
+            signature_status='No code signature reported'
+          fi
+          printf '%s\n' "$signature_details" > "$stage/CODE-SIGNATURE-CHECK.txt"
+          if xcrun stapler validate "$dmg_path" > "$RUNNER_TEMP/notarization-check.log" 2>&1; then
+            notarization_status='A stapled notarization ticket validated'
+          else
+            notarization_status='No valid stapled notarization ticket; distribution notarization was not performed'
+          fi
+          cp "$RUNNER_TEMP/notarization-check.log" "$stage/NOTARIZATION-CHECK.txt"
+
+          metadata_path="$stage/BUILD-INFO.json"
+          node_version="$(node --version)"
+          pnpm_version="$(pnpm --version)"
+          rustc_version="$(rustc --version)"
+          cargo_version="$(cargo --version)"
+          xcode_version="$(xcodebuild -version | tr '\n' ' ')"
+          dmg_file="$(basename "$dmg_path")"
+          app_zip_file="$(basename "$app_zip")"
+          METADATA_PATH="$metadata_path" BUILD_ARCHITECTURES="$architectures" BUNDLE_ID="$bundle_id" APP_VERSION="$version" DMG_FILE="$dmg_file" APP_ZIP_FILE="$app_zip_file" SIGNATURE_STATUS="$signature_status" NOTARIZATION_STATUS="$notarization_status" NODE_VERSION="$node_version" PNPM_VERSION="$pnpm_version" RUSTC_VERSION="$rustc_version" CARGO_VERSION="$cargo_version" XCODE_VERSION="$xcode_version" JS_ASSET_COUNT="$javascript_asset_count" CSS_ASSET_COUNT="$stylesheet_asset_count" LICENSE_NOTICES="${required_notices[*]}" node -e 'const fs=require("node:fs"); const output={product:"SAYT",version:process.env.APP_VERSION,source_commit:process.env.GITHUB_SHA,workflow_run_url:`${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`,runner_os:process.env.RUNNER_OS,runner_arch:process.env.RUNNER_ARCH,target:"universal-apple-darwin",architectures:process.env.BUILD_ARCHITECTURES.split(" "),package_format:"macOS .app and .dmg",dmg_file:process.env.DMG_FILE,app_zip_file:process.env.APP_ZIP_FILE,bundle_identifier:process.env.BUNDLE_ID,application_version:process.env.APP_VERSION,signature_status:process.env.SIGNATURE_STATUS,notarization_status:process.env.NOTARIZATION_STATUS,frontend_javascript_assets:Number(process.env.JS_ASSET_COUNT),frontend_stylesheet_assets:Number(process.env.CSS_ASSET_COUNT),bundled_license_notices:process.env.LICENSE_NOTICES.split(" "),node_version:process.env.NODE_VERSION,pnpm_version:process.env.PNPM_VERSION,rustc_version:process.env.RUSTC_VERSION,cargo_version:process.env.CARGO_VERSION,xcode_version:process.env.XCODE_VERSION}; fs.writeFileSync(process.env.METADATA_PATH,JSON.stringify(output,null,2)+"\n")'
+          (cd "$stage" && shasum -a 256 -- * > SHA256SUMS.txt)
+          echo "Validated $bundle_id $version ($architectures) and $dmg_path"
+          echo "Release files staged in $stage"
+
+      - name: Upload macOS release candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sayt-m1-rc-macos-universal-${{ github.sha }}
+          path: ${{ runner.temp }}/SAYT-M1-RC-macOS-${{ github.run_id }}
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
+
+      - name: Preserve macOS build log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sayt-m1-rc-macos-build-log-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/tauri-build.log
+          if-no-files-found: ignore
+          retention-days: 90
+          compression-level: 0

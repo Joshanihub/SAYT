@@ -3,7 +3,33 @@
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-28<br>
-**Version:** 0.5.4
+**Version:** 0.5.5
+
+## M1 release-candidate packaging
+
+The M1 release scope remains the existing local two-deck base application.
+`apps/desktop/src-tauri/tauri.release.conf.json` turns on bundling only for
+release builds. The branch-only
+`.github/workflows/release-candidate.yml` builds a Windows x64 MSI installer
+and a universal macOS `.app`, `.dmg`, and `.app.zip` on native GitHub-hosted
+runners. It is path-filtered for initial setup, manually dispatchable after
+the workflow is registered, restricted to `redesign/stitch-faithful`, and
+waits for successful CI on the exact source commit.
+
+Because the workflow is not on default `main`, its first run is started by
+the path-filtered packaging setup commit. Later builds can be dispatched with
+GitHub's API or CLI against `redesign/stitch-faithful`; the Actions UI's
+**Run workflow** button requires the file to exist on the default branch.
+
+Each candidate artifact carries source and runner metadata, SHA-256 checksums,
+a source dependency SBOM, font/icon notices, and package-inspection output.
+Actions artifact retention is requested for 90 days. Neither package is
+distribution-signed; macOS notarization is not configured. These builds prove
+package generation and inspected contents only. Use the
+[native acceptance runbook](runbook/m1-native-acceptance.md) for owner-run
+installation, device, persistence, and physical listening checks. M1 remains
+IN PROGRESS; the owner has not approved the release or recorded hardware
+acceptance.
 
 ## Stitch redesign — Phase 4 base implementation complete; native verification deferred
 
