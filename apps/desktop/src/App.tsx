@@ -99,7 +99,14 @@ type DeckSnapshot = {
   manual_bpm: number | null;
   loop_roll_active: boolean;
   pitch_percent?: number;
-  stream_state?: "buffering" | "ready" | "rebuffering" | "ended" | "failed" | "cancelled" | null;
+  stream_state?:
+    | "buffering"
+    | "ready"
+    | "rebuffering"
+    | "ended"
+    | "failed"
+    | "cancelled"
+    | null;
   stream_error?: string | null;
   source_provider?: string | null;
   source_licensor?: string | null;
@@ -107,7 +114,8 @@ type DeckSnapshot = {
   source_url?: string | null;
   source_license_notice?: string | null;
   capabilities?: {
-    source_kind: "local_pcm_wav" | "local_mp3" | "audius_stream" | "provider_stream";
+    source_kind:
+      "local_pcm_wav" | "local_mp3" | "audius_stream" | "provider_stream";
     can_play: boolean;
     can_seek: boolean;
     can_jog: boolean;
@@ -709,8 +717,15 @@ export function HotCueControls({
     });
   };
 
-  if (deck.capabilities?.can_cue === false && deck.capabilities?.can_loop === false) {
-    return <p className="hot-cue-track-state">Performance pads are unavailable for this source.</p>;
+  if (
+    deck.capabilities?.can_cue === false &&
+    deck.capabilities?.can_loop === false
+  ) {
+    return (
+      <p className="hot-cue-track-state">
+        Performance pads are unavailable for this source.
+      </p>
+    );
   }
 
   return (
@@ -1097,20 +1112,36 @@ function DeckArtwork({ presentation }: { presentation?: DeckPresentation }) {
 function DeckCapabilityDetails({ deck }: { deck: DeckSnapshot }) {
   const capabilities = deck.capabilities;
   if (!deck.loaded || !capabilities) return null;
-  const unavailable = capabilities.source_kind === "local_mp3"
-    ? "This file exceeds the local PCM cache limit and uses incremental playback."
-    : "This streaming source does not support random access.";
+  const unavailable =
+    capabilities.source_kind === "local_mp3"
+      ? "This file exceeds the local PCM cache limit and uses incremental playback."
+      : "This streaming source does not support random access.";
   return (
     <details className="deck-capability-details">
       <summary>Capabilities</summary>
       <dl>
-        <dt>Seek</dt><dd>{capabilities.can_seek ? "Available" : unavailable}</dd>
-        <dt>Cue</dt><dd>{capabilities.can_cue ? "Available" : unavailable}</dd>
-        <dt>Loop</dt><dd>{capabilities.can_loop ? "Available" : unavailable}</dd>
-        <dt>Jog</dt><dd>{capabilities.can_jog ? "Vinyl or CDJ interaction" : unavailable}</dd>
-        <dt>Scratch</dt><dd>{capabilities.can_scratch ? "Available in Vinyl mode" : unavailable}</dd>
-        <dt>Pitch</dt><dd>{capabilities.can_pitch ? "Varispeed fader available" : "Unavailable for this source"}</dd>
-        <dt>Pitch bend</dt><dd>{capabilities.can_jog ? "Available in CDJ mode" : unavailable}</dd>
+        <dt>Seek</dt>
+        <dd>{capabilities.can_seek ? "Available" : unavailable}</dd>
+        <dt>Cue</dt>
+        <dd>{capabilities.can_cue ? "Available" : unavailable}</dd>
+        <dt>Loop</dt>
+        <dd>{capabilities.can_loop ? "Available" : unavailable}</dd>
+        <dt>Jog</dt>
+        <dd>
+          {capabilities.can_jog ? "Vinyl or CDJ interaction" : unavailable}
+        </dd>
+        <dt>Scratch</dt>
+        <dd>
+          {capabilities.can_scratch ? "Available in Vinyl mode" : unavailable}
+        </dd>
+        <dt>Pitch</dt>
+        <dd>
+          {capabilities.can_pitch
+            ? "Varispeed fader available"
+            : "Unavailable for this source"}
+        </dd>
+        <dt>Pitch bend</dt>
+        <dd>{capabilities.can_jog ? "Available in CDJ mode" : unavailable}</dd>
       </dl>
     </details>
   );
@@ -1143,14 +1174,18 @@ function DeckVisualizer({
     deck: deckIndex,
     sourceTrackId: deck.source_track_id,
     generation: deck.track_generation,
-    enabled: view === "jog" && canSeek && deck.capabilities?.can_scratch === true,
+    enabled:
+      view === "jog" && canSeek && deck.capabilities?.can_scratch === true,
     mode: jogMode,
     position: deck.position_seconds,
     duration: deck.duration_seconds,
     playing: deck.playing,
     prepareAudio: outputSelected
       ? undefined
-      : () => invoke("select_device", { deviceId: "default" }).then(() => undefined),
+      : () =>
+          invoke("select_device", { deviceId: "default" }).then(
+            () => undefined,
+          ),
   });
   const position = jog.preview ?? deck.position_seconds;
   const seek = (next: number) => {
@@ -1276,7 +1311,11 @@ function DeckVisualizer({
           <span className="deck-platter-caption">DECK {label}</span>
         </div>
       )}
-      {jog.error && <p role="status" className="hot-cue-warning">{jog.error}</p>}
+      {jog.error && (
+        <p role="status" className="hot-cue-warning">
+          {jog.error}
+        </p>
+      )}
     </section>
   );
 }
@@ -1378,7 +1417,9 @@ export function DeckPanel({
               id={`deck-${label}-heading`}
               title={currentPresentation?.title || deck.filename || undefined}
             >
-              {currentPresentation?.title || deck.filename || "Waiting for audio"}
+              {currentPresentation?.title ||
+                deck.filename ||
+                "Waiting for audio"}
             </h2>
             <p>
               {deck.loaded
@@ -1388,7 +1429,7 @@ export function DeckPanel({
                     ? (deck.source_provider || "Provider") + " · Stream"
                     : deck.capabilities?.source_kind === "local_mp3"
                       ? "Local audio · MP3"
-                    : "Local audio · PCM WAV"
+                      : "Local audio · PCM WAV"
                 : "Load local or online audio from the crate below"}
             </p>
             <p className="deck-keyboard-hint">
@@ -1411,7 +1452,11 @@ export function DeckPanel({
                   ? "Rebuffering"
                   : deck.playing && deck.stream_state === "buffering"
                     ? "Buffering"
-                    : deck.playing ? "Playing" : deck.loaded ? "Ready" : "Empty"}
+                    : deck.playing
+                      ? "Playing"
+                      : deck.loaded
+                        ? "Ready"
+                        : "Empty"}
         </span>
         <button
           className="deck-load-action"
@@ -1426,17 +1471,23 @@ export function DeckPanel({
         </button>
         {loading && loadProgress && (
           <div className="deck-load-progress" role="status">
-          <span>
-            {loadProgress.stage === "analyzing" ? "Analyzing waveform" : "Decoding audio"}
-          </span>
-          <progress
-            aria-label={`Deck ${label} track loading progress`}
-            max={loadProgress.total || undefined}
-            value={loadProgress.total ? loadProgress.completed : undefined}
-          />
-          <button type="button" onClick={onCancelLoad} disabled={loadProgress.cancelled}>
-            {loadProgress.cancelled ? "Cancelling…" : "Cancel"}
-          </button>
+            <span>
+              {loadProgress.stage === "analyzing"
+                ? "Analyzing waveform"
+                : "Decoding audio"}
+            </span>
+            <progress
+              aria-label={`Deck ${label} track loading progress`}
+              max={loadProgress.total || undefined}
+              value={loadProgress.total ? loadProgress.completed : undefined}
+            />
+            <button
+              type="button"
+              onClick={onCancelLoad}
+              disabled={loadProgress.cancelled}
+            >
+              {loadProgress.cancelled ? "Cancelling…" : "Cancel"}
+            </button>
           </div>
         )}
       </header>
@@ -1458,7 +1509,11 @@ export function DeckPanel({
           {deck.source_url ? (
             <>
               {" · "}
-              <a href={deck.source_url} target="_blank" rel="noopener noreferrer">
+              <a
+                href={deck.source_url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 Open on Audius
               </a>
             </>
@@ -1493,7 +1548,8 @@ export function DeckPanel({
         <span>
           {deck.loaded && deck.capabilities?.duration_known !== false
             ? formatTime(deck.duration_seconds)
-            : "—:—"} duration
+            : "—:—"}{" "}
+          duration
         </span>
         <span>
           {deck.sample_rate
@@ -1535,7 +1591,9 @@ export function DeckPanel({
           aria-label={`Deck ${label} playback position`}
         >
           {formatTime(deck.position_seconds)} <span>/</span>{" "}
-          {deck.capabilities?.duration_known === false ? "—:—" : formatTime(deck.duration_seconds)}
+          {deck.capabilities?.duration_known === false
+            ? "—:—"
+            : formatTime(deck.duration_seconds)}
         </output>
         <TapTempo
           key={`tap-${deck.source_track_id ?? `empty-${deckIndex}`}`}
@@ -1549,12 +1607,27 @@ export function DeckPanel({
         <button
           className="deck-sync-action"
           type="button"
-          disabled={loading || !deck.source_track_id || !referenceDeck?.source_track_id || !deck.manual_bpm || !referenceDeck.manual_bpm || !deck.capabilities?.can_seek || !deck.capabilities?.can_pitch}
+          disabled={
+            loading ||
+            !deck.source_track_id ||
+            !referenceDeck?.source_track_id ||
+            !deck.manual_bpm ||
+            !referenceDeck.manual_bpm ||
+            !deck.capabilities?.can_seek ||
+            !deck.capabilities?.can_pitch
+          }
           title="Align tempo and beat phase once using both decks’ manual BPM grids"
           aria-label={`Sync Deck ${label} to the other deck`}
           onClick={() => {
             if (deck.source_track_id && referenceDeck?.source_track_id) {
-              onCommand({ id: "deck.sync", payload: { deck: deckIndex, sourceTrackId: deck.source_track_id, referenceTrackId: referenceDeck.source_track_id } });
+              onCommand({
+                id: "deck.sync",
+                payload: {
+                  deck: deckIndex,
+                  sourceTrackId: deck.source_track_id,
+                  referenceTrackId: referenceDeck.source_track_id,
+                },
+              });
             }
           }}
         >
@@ -1570,7 +1643,9 @@ export function DeckPanel({
           min="0"
           max={deck.duration_seconds || 1}
           step="0.01"
-          value={deck.capabilities?.can_seek === false ? 0 : deck.position_seconds}
+          value={
+            deck.capabilities?.can_seek === false ? 0 : deck.position_seconds
+          }
           disabled={
             !deck.loaded || loading || deck.capabilities?.can_seek === false
           }
@@ -1586,7 +1661,13 @@ export function DeckPanel({
         />
       </label>
 
-      <DeckVisualizer deck={deck} deckIndex={deckIndex} loading={loading} outputSelected={outputSelected} onCommand={onCommand} />
+      <DeckVisualizer
+        deck={deck}
+        deckIndex={deckIndex}
+        loading={loading}
+        outputSelected={outputSelected}
+        onCommand={onCommand}
+      />
 
       <PitchControl
         key={`pitch-${deck.source_track_id ?? `empty-${deckIndex}`}`}
@@ -1650,7 +1731,11 @@ export function DeckPanel({
         ))}
         <label
           className="channel-control color-filter-control"
-          style={{ "--control-angle": `${(deck.color_filter ?? 0) * 135}deg` } as CSSProperties}
+          style={
+            {
+              "--control-angle": `${(deck.color_filter ?? 0) * 135}deg`,
+            } as CSSProperties
+          }
         >
           <span>Color filter</span>
           <input
@@ -1661,11 +1746,27 @@ export function DeckPanel({
             step="0.01"
             value={deck.color_filter ?? 0}
             disabled={loading}
-            onDoubleClick={() => onCommand({ id: "deck.setColorFilter", payload: { deck: deckIndex, value: 0 } })}
-            onChange={(event) => onCommand({ id: "deck.setColorFilter", payload: { deck: deckIndex, value: Number(event.target.value) } })}
+            onDoubleClick={() =>
+              onCommand({
+                id: "deck.setColorFilter",
+                payload: { deck: deckIndex, value: 0 },
+              })
+            }
+            onChange={(event) =>
+              onCommand({
+                id: "deck.setColorFilter",
+                payload: { deck: deckIndex, value: Number(event.target.value) },
+              })
+            }
           />
           <span className="rotary-display" aria-hidden="true" />
-          <output>{(deck.color_filter ?? 0) < 0 ? "HPF" : (deck.color_filter ?? 0) > 0 ? "LPF" : "Center"}</output>
+          <output>
+            {(deck.color_filter ?? 0) < 0
+              ? "HPF"
+              : (deck.color_filter ?? 0) > 0
+                ? "LPF"
+                : "Center"}
+          </output>
         </label>
       </div>
     </section>
@@ -2059,8 +2160,8 @@ export function AudioSettings({
             value={masterPeak}
           />
           <p className="settings-help">
-            Meter reads the application signal before device output. It does
-            not measure hardware level, latency, or dropouts.
+            Meter reads the application signal before device output. It does not
+            measure hardware level, latency, or dropouts.
           </p>
         </div>
       </div>
@@ -2281,7 +2382,9 @@ function GlobalPlayer({
             min="0"
             max={deck.duration_seconds || 1}
             step="0.01"
-            value={deck.capabilities?.can_seek === false ? 0 : deck.position_seconds}
+            value={
+              deck.capabilities?.can_seek === false ? 0 : deck.position_seconds
+            }
             disabled={unavailable || deck.capabilities?.can_seek === false}
             onChange={(event) =>
               onCommand({
@@ -2290,7 +2393,11 @@ function GlobalPlayer({
               })
             }
           />
-          <span>{deck.capabilities?.duration_known === false ? "—:—" : formatTime(deck.duration_seconds)}</span>
+          <span>
+            {deck.capabilities?.duration_known === false
+              ? "—:—"
+              : formatTime(deck.duration_seconds)}
+          </span>
         </div>
       </div>
       <label className="global-player-volume">
@@ -2551,7 +2658,9 @@ export function App() {
   const [error, setError] = useState("");
   const [outputErrorMessage, setOutputErrorMessage] = useState("");
   const [loadingDeck, setLoadingDeck] = useState<number | null>(null);
-  const [loadProgress, setLoadProgress] = useState<DeckLoadProgress | null>(null);
+  const [loadProgress, setLoadProgress] = useState<DeckLoadProgress | null>(
+    null,
+  );
   const [loadingLibraryTrack, setLoadingLibraryTrack] = useState<{
     trackId: string;
     title: string;
@@ -2723,9 +2832,12 @@ export function App() {
     let timer = 0;
     const poll = async () => {
       try {
-        const progress = await invoke<DeckLoadProgress | null>("deck_load_progress", {
-          deck: loadingDeck,
-        });
+        const progress = await invoke<DeckLoadProgress | null>(
+          "deck_load_progress",
+          {
+            deck: loadingDeck,
+          },
+        );
         if (active) setLoadProgress(progress);
       } catch {
         if (active) setLoadProgress(null);
@@ -2749,10 +2861,14 @@ export function App() {
     const isOutputCommand = command === "select_device";
     setError("");
     if (isOutputCommand) setOutputErrorMessage("");
-    const ready = command === "set_playing" && args.playing === true && !mixer.selected_device
-      ? invoke("select_device", { deviceId: "default" })
-      : Promise.resolve();
-    void ready.then(() => invoke<MixerSnapshot>(command, args))
+    const ready =
+      command === "set_playing" &&
+      args.playing === true &&
+      !mixer.selected_device
+        ? invoke("select_device", { deviceId: "default" })
+        : Promise.resolve();
+    void ready
+      .then(() => invoke<MixerSnapshot>(command, args))
       .then((snapshot) => {
         setMixer(snapshot);
         if (isOutputCommand) {

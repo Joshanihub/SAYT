@@ -45,24 +45,66 @@ const analysis: PhraseAnalysis = {
 
 describe("automatic phrase proposal persistence contract", () => {
   it("validates and orders saved proposal data while retaining source and review state", () => {
-    const saved = validatePhrasePreparation({ analysis: { ...analysis, proposals: [
-      { ...proposal, id: 9, startMs: 5_000, endMs: 10_000, suggestedStartMs: 5_000, suggestedEndMs: 10_000 },
-      proposal,
-    ] } }).analysis;
+    const saved = validatePhrasePreparation({
+      analysis: {
+        ...analysis,
+        proposals: [
+          {
+            ...proposal,
+            id: 9,
+            startMs: 5_000,
+            endMs: 10_000,
+            suggestedStartMs: 5_000,
+            suggestedEndMs: 10_000,
+          },
+          proposal,
+        ],
+      },
+    }).analysis;
     expect(saved?.proposals.map((entry) => entry.id)).toEqual([7, 9]);
     expect(saved?.sourceSha256).toBe(analysis.sourceSha256);
   });
 
   it("rejects malformed identities, evidence, ranges and duplicate proposal IDs", () => {
-    expect(() => validatePhrasePreparation({ analysis: { ...analysis, sourceSha256: "not-a-digest" } })).toThrow("invalid data");
-    expect(() => validatePhrasePreparation({ analysis: { ...analysis, proposals: [{ ...proposal, endMs: 10_001 }] } })).toThrow("invalid data");
-    expect(() => validatePhrasePreparation({ analysis: { ...analysis, proposals: [{ ...proposal, startEvidence: { ...evidence, heuristicScore: 2 } }] } })).toThrow("invalid data");
-    expect(() => validatePhrasePreparation({ analysis: { ...analysis, proposals: [proposal, proposal] } })).toThrow("duplicate identifiers");
+    expect(() =>
+      validatePhrasePreparation({
+        analysis: { ...analysis, sourceSha256: "not-a-digest" },
+      }),
+    ).toThrow("invalid data");
+    expect(() =>
+      validatePhrasePreparation({
+        analysis: { ...analysis, proposals: [{ ...proposal, endMs: 10_001 }] },
+      }),
+    ).toThrow("invalid data");
+    expect(() =>
+      validatePhrasePreparation({
+        analysis: {
+          ...analysis,
+          proposals: [
+            { ...proposal, startEvidence: { ...evidence, heuristicScore: 2 } },
+          ],
+        },
+      }),
+    ).toThrow("invalid data");
+    expect(() =>
+      validatePhrasePreparation({
+        analysis: { ...analysis, proposals: [proposal, proposal] },
+      }),
+    ).toThrow("duplicate identifiers");
   });
 
   it("uses half-open ranges so adjacent manual sections do not conflict", () => {
-    const manual = { id: 2, kind: "drop" as const, startMs: 5_000, endMs: 8_000 };
-    expect(phraseProposalOverlapsManual({ startMs: 0, endMs: 5_000 }, [manual])).toBeNull();
-    expect(phraseProposalOverlapsManual({ startMs: 4_999, endMs: 5_001 }, [manual])).toEqual(manual);
+    const manual = {
+      id: 2,
+      kind: "drop" as const,
+      startMs: 5_000,
+      endMs: 8_000,
+    };
+    expect(
+      phraseProposalOverlapsManual({ startMs: 0, endMs: 5_000 }, [manual]),
+    ).toBeNull();
+    expect(
+      phraseProposalOverlapsManual({ startMs: 4_999, endMs: 5_001 }, [manual]),
+    ).toEqual(manual);
   });
 });
