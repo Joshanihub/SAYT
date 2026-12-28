@@ -5,6 +5,8 @@ import { App } from "./App";
 import "./fonts.css";
 import "./library.css";
 import "./styles.css";
+import "./stitchPhaseOne.css";
+import "./stitchPhaseTwo.css";
 
 const rootElement = document.getElementById("root");
 

@@ -13,6 +13,24 @@ event lifecycle, source capabilities, and user-confirmed actions described
 here. It does not grant permission to merge the redesign branch or alter
 Tauri security controls.
 
+The founder's feature-completeness mandate also requires engineering for
+controls represented in the Stitch screens. Existing capability limits remain
+the current baseline until real state and commands are implemented. Track new
+work and its verification in `docs/STITCH_IMPLEMENTATION_MATRIX.md`.
+
+The DJ view keeps wheel size and display mode in each deck's local UI state.
+Vinyl mode sends deck-specific movement to the engine for sample rendering.
+CDJ mode bends the motor during playback and searches silently while paused.
+Keyboard arrows seek on seekable sources. Catalog loads
+associate their title and existing `library_track_artwork` response with the
+returned engine source identity. A different source cannot display that
+presentation. Direct picker loads without a catalog association use the file
+name and an artwork placeholder. The new `set_deck_color_filter` and
+`sync_deck` commands return the existing mixer snapshot. Sync performs a
+single alignment using manual BPM and a seekable target. Its source identities
+are checked by the engine. The implementation remains uncommitted for
+founder review.
+
 ## Application shape and navigation
 
 `apps/desktop/src/main.tsx` mounts `App` from `App.tsx` under React StrictMode.

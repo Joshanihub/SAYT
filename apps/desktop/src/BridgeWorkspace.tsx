@@ -1,8 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
+import { StagedPlaylistReview } from "./StagedPlaylistReview";
+import { SoundiizHandoff } from "./SoundiizHandoff";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   importAudiusLink,
   searchAudiusTracks,
+  type AudiusPlaylist,
   type OnlineMatch,
   type OnlineTrackMetadata,
 } from "./audiusMetadata";
@@ -11,14 +14,14 @@ import { SourceCollectionsBrowser } from "./SourceCollectionsBrowser";
 import "./bridge.css";
 
 const IMPORT_OPTIONS = [
-  { command: "bridge_import_rekordbox", label: "Import rekordbox XML" },
-  { command: "bridge_import_traktor", label: "Import Traktor NML / Smartlists" },
-  { command: "bridge_import_serato", label: "Import Serato crate" },
-  { command: "bridge_import_apple_music", label: "Import Apple Music XML" },
-  { command: "bridge_import_spotify", label: "Import Spotify JSON" },
-  { command: "bridge_import_youtube_music", label: "Import YouTube Music CSV" },
-  { command: "bridge_import_tidal_csv", label: "SAYT interchange CSV (TIDAL preset)" },
-  { command: "bridge_import_custom_csv", label: "Import other providers CSV" },
+  { provider: "rekordbox", label: "Import rekordbox XML" },
+  { provider: "traktor", label: "Import Traktor NML / Smartlists" },
+  { provider: "serato", label: "Import Serato crate" },
+  { provider: "apple music", label: "Import Apple Music XML" },
+  { provider: "spotify", label: "Import Spotify JSON" },
+  { provider: "youtube music", label: "Import YouTube Music CSV" },
+  { provider: "tidal", label: "SAYT interchange CSV (TIDAL preset)" },
+  { provider: "custom csv", label: "Import other providers CSV" },
 ] as const;
 
 type ProviderDescriptor = {
@@ -44,7 +47,12 @@ type BridgePlaylist = {
   resolvedCount: number;
   sourcePresent: boolean;
   syncedAt: number;
-  smartDefinition: { query: string | null; version: string | null; state: string; detail: string } | null;
+  smartDefinition: {
+    query: string | null;
+    version: string | null;
+    state: string;
+    detail: string;
+  } | null;
 };
 
 type BridgeItem = {
@@ -94,6 +102,24 @@ type MatchCandidate = {
 };
 
 type ImportSummary = { playlists: number; entries: number; resolved: number };
+type FilePreview = {
+  id: number;
+  preview: {
+    fileName: string;
+    sourceServer: string | null;
+    playlists: number;
+    entries: number;
+    existingPlaylists: number;
+    matched: number;
+    possible: number;
+    ambiguous: number;
+    unmatched: number;
+    names: string[];
+  };
+};
+type ImportPreview =
+  | { kind: "file"; file: FilePreview }
+  | { kind: "audius"; playlist: AudiusPlaylist };
 type LibraryPlaylist = { id: string; name: string; kind: "crate" | "playlist" };
 type CopySummary = {
   collectionId: string;
@@ -103,7 +129,10 @@ type CopySummary = {
 };
 type PickerTarget = { kind: "match"; key: string } | { kind: "add" };
 type LoadTrack = (id: string, deck: 0 | 1, title: string) => Promise<boolean>;
-type LoadProviderTrack = (track: OnlineTrackMetadata, deck: 0 | 1) => Promise<boolean>;
+type LoadProviderTrack = (
+  track: OnlineTrackMetadata,
+  deck: 0 | 1,
+) => Promise<boolean>;
 
 const PAGE_SIZE = 100;
 
@@ -123,6 +152,9 @@ function durationLabel(ms: number | null): string {
 
 function matchLabel(item: BridgeItem): string {
   if (item.matchKind === "ignored") return "Ignored for matching";
+  if (item.matchKind === "ambiguous")
+    return "Ambiguous match · review candidates";
+  if (item.matchKind === "possible") return "Possible match · review required";
   if (!item.localTrackId) return "No local match";
   if (item.missing) return "Local file missing";
   if (!item.loadSupported) return "Local format cannot load to decks";
@@ -131,6 +163,21 @@ function matchLabel(item: BridgeItem): string {
     return "Matched by title, artist and album or duration";
   if (item.matchKind === "manual") return "Match selected manually";
   return "Local track";
+}
+
+type ReviewFilter = "all" | "review" | "matched" | "unmatched";
+
+export function matchesReviewFilter(
+  item: BridgeItem,
+  filter: ReviewFilter,
+): boolean {
+  if (filter === "all") return true;
+  const matched = Boolean(
+    item.localTrackId && !item.missing && item.loadSupported,
+  );
+  if (filter === "matched") return matched;
+  if (filter === "unmatched") return !item.localTrackId;
+  return !matched;
 }
 
 function LocalPicker({
@@ -411,6 +458,8 @@ function BridgeRow({
   onAction,
   onReview,
   onReviewOnline,
+  selected,
+  onSelect,
   onLoad,
   onLoadProvider,
   note,
@@ -429,6 +478,8 @@ function BridgeRow({
   ) => Promise<boolean>;
   onReview: () => void;
   onReviewOnline: () => void;
+  selected: boolean;
+  onSelect: () => void;
   onLoad: LoadTrack;
   onLoadProvider: LoadProviderTrack;
   note: string;
@@ -436,13 +487,30 @@ function BridgeRow({
   onNoteSaved: () => void;
 }) {
   const canLoad = Boolean(
-    sourceProvider !== "opensubsonic" && item.localTrackId && item.loadSupported && !item.missing && !item.hidden,
+    sourceProvider !== "opensubsonic" &&
+    item.localTrackId &&
+    item.loadSupported &&
+    !item.missing &&
+    !item.hidden,
   );
   return (
-    <li className={"bridge-row" + (item.hidden ? " bridge-row-hidden" : "")}>
+    <li
+      className={
+        "bridge-row" +
+        (item.hidden ? " bridge-row-hidden" : "") +
+        (selected ? " bridge-row-selected" : "")
+      }
+    >
       <span className="bridge-number">{index + 1}</span>
       <div className="bridge-row-copy">
-        <strong>{item.title}</strong>
+        <button
+          className="bridge-select-entry"
+          type="button"
+          aria-pressed={selected}
+          onClick={onSelect}
+        >
+          {item.title}
+        </button>
         <span>
           {item.artist || "Artist unknown"} · {item.album || "Album unknown"} ·{" "}
           {durationLabel(item.durationMs)}
@@ -470,7 +538,10 @@ function BridgeRow({
           <small>Serato source path · {item.sourceLocation}</small>
         )}
         {sourceProvider === "opensubsonic" && (
-          <small>OpenSubsonic playback is unavailable. Imported metadata cannot load to a deck.</small>
+          <small>
+            OpenSubsonic playback is unavailable. Imported metadata cannot load
+            to a deck.
+          </small>
         )}
         {sourceProvider !== "opensubsonic" && item.onlineMatch && (
           <small>
@@ -586,7 +657,10 @@ function BridgeRow({
             Deck {deck === 0 ? "A" : "B"}
           </button>
         ))}
-        {sourceProvider !== "opensubsonic" && item.onlineMatch && item.sourcePresent && !item.hidden &&
+        {sourceProvider !== "opensubsonic" &&
+          item.onlineMatch &&
+          item.sourcePresent &&
+          !item.hidden &&
           ([0, 1] as const).map((deck) => (
             <button
               key={`audius-${deck}`}
@@ -618,6 +692,8 @@ export function BridgeWorkspace({
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<BridgeDetail | null>(null);
   const [detailError, setDetailError] = useState("");
+  const [reviewKey, setReviewKey] = useState<string | null>(null);
+  const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("all");
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
@@ -634,9 +710,24 @@ export function BridgeWorkspace({
   const [audiusLink, setAudiusLink] = useState("");
   const [onlineProgress, setOnlineProgress] = useState("");
   const [onlineItem, setOnlineItem] = useState<BridgeItem | null>(null);
+  const [importPreview, setImportPreview] = useState<ImportPreview | null>(
+    null,
+  );
+  const previewId = useRef<number | null>(null);
   const importController = useRef<AbortController | null>(null);
+  const reviewedItem = detail?.items.find((item) => item.key === reviewKey);
 
-  useEffect(() => () => importController.current?.abort(), []);
+  useEffect(
+    () => () => {
+      importController.current?.abort();
+      if (previewId.current !== null) {
+        void invoke("bridge_cancel_export", { id: previewId.current }).catch(
+          () => undefined,
+        );
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     let active = true;
@@ -670,24 +761,8 @@ export function BridgeWorkspace({
         setOnlineProgress,
       );
       if (controller.signal.aborted) return;
-      setOnlineProgress("Saving playlist metadata…");
-      const summary = await invoke<ImportSummary>("bridge_import_audius", {
-        playlist,
-      });
-      const rows = await invoke<BridgePlaylist[]>("bridge_playlists");
-      const imported = rows.find(
-        (row) => row.provider === "audius" && row.sourceKey === playlist.id,
-      );
-      if (imported) {
-        setSelected(imported.id);
-        setDetail(null);
-        setOffset(0);
-      }
-      setMessage(
-        `Imported ${summary.entries} Audius entries. Audio was not downloaded.`,
-      );
-      setRevision((value) => value + 1);
-      setAudiusLink("");
+      await cancelImportPreview();
+      setImportPreview({ kind: "audius", playlist });
     } catch (cause) {
       if (controller.signal.aborted) setMessage("Playlist import cancelled.");
       else setError(errorMessage(cause));
@@ -859,7 +934,10 @@ export function BridgeWorkspace({
         creator: track.artist ?? "",
         durationMs: track.durationMs,
       });
-      const state = deck === 0 ? snapshot.deck_a.stream_state : snapshot.deck_b.stream_state;
+      const state =
+        deck === 0
+          ? snapshot.deck_a.stream_state
+          : snapshot.deck_b.stream_state;
       setMessage(
         `Deck ${deck === 0 ? "A" : "B"} is resolving ${track.title} from Audius (${state ?? "starting"}). The native stream worker will reject tracks that are gated or not eligible for public playback.`,
       );
@@ -873,28 +951,76 @@ export function BridgeWorkspace({
   }
 
   async function importFile(
-    command: (typeof IMPORT_OPTIONS)[number]["command"],
+    provider: (typeof IMPORT_OPTIONS)[number]["provider"],
   ) {
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      const summary = await invoke<ImportSummary | null>(command);
-      if (summary) {
-        setMessage(
-          "Refreshed " +
-            summary.playlists +
-            " playlists and " +
-            summary.entries +
-            " source entries. " +
-            summary.resolved +
-            " have local matches.",
-        );
-        setRevision((value) => value + 1);
+      const file = await invoke<FilePreview | null>("bridge_preview_export", {
+        provider,
+      });
+      if (file) {
+        await cancelImportPreview();
+        previewId.current = file.id;
+        setImportPreview({ kind: "file", file });
       }
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelImportPreview() {
+    const id = previewId.current;
+    previewId.current = null;
+    setImportPreview(null);
+    if (id !== null)
+      await invoke("bridge_cancel_export", { id }).catch(() => undefined);
+  }
+
+  async function confirmImport() {
+    if (!importPreview || busy) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const summary =
+        importPreview.kind === "file"
+          ? await invoke<ImportSummary>("bridge_confirm_export", {
+              id: importPreview.file.id,
+            })
+          : await invoke<ImportSummary>("bridge_import_audius", {
+              playlist: importPreview.playlist,
+            });
+      if (importPreview.kind === "audius") {
+        const rows = await invoke<BridgePlaylist[]>("bridge_playlists");
+        const playlistId = importPreview.playlist.id;
+        const imported = rows.find(
+          (row) => row.provider === "audius" && row.sourceKey === playlistId,
+        );
+        if (imported) {
+          setSelected(imported.id);
+          setDetail(null);
+          setOffset(0);
+        }
+        setAudiusLink("");
+      }
+      setMessage(
+        "Imported " +
+          summary.playlists +
+          " playlists and " +
+          summary.entries +
+          " entries. " +
+          summary.resolved +
+          " have local matches.",
+      );
+      setRevision((value) => value + 1);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      await cancelImportPreview();
       setBusy(false);
     }
   }
@@ -975,96 +1101,172 @@ export function BridgeWorkspace({
           </p>
           <p>
             Playlist imports retain source metadata and local organization. The
-            offline OpenSubsonic browser below reads JSON files without connecting
-            to a server.
+            offline OpenSubsonic browser below reads JSON files without
+            connecting to a server.
           </p>
         </div>
         <div className="bridge-row-actions">
-          {IMPORT_OPTIONS.map(({ command, label }, index) => (
+          {IMPORT_OPTIONS.map(({ provider, label }, index) => (
             <button
-              key={command}
+              key={provider}
               className={index === 0 ? "bridge-primary" : undefined}
               type="button"
               disabled={busy}
-              onClick={() => void importFile(command)}
+              onClick={() => void importFile(provider)}
             >
               {label}
             </button>
           ))}
         </div>
       </header>
-      <OfflineOpenSubsonicBrowser />
-      <SourceCollectionsBrowser onChanged={() => setRevision((value) => value + 1)} />
-      <section aria-label="Built-in audio providers">
-        <h3>Built-in audio providers</h3>
-        {providersLoading && <p role="status">Loading provider information…</p>}
-        {providerError && <p role="alert">{providerError}</p>}
-        {!providersLoading && !providerError && providers.length === 0 && (
-          <p>No audio providers are installed.</p>
-        )}
-        {providers.map((provider) => (
-          <article key={provider.id}>
-            <strong>{provider.display_name}</strong>
-            <p>{provider.description}</p>
-            <small>
-              {[
-                provider.features.metadata_search && "Metadata search",
-                provider.features.playlist_import && "Playlist import",
-                provider.features.deck_playback && "Deck playback",
-              ].filter(Boolean).join(" · ")}
-            </small>
-          </article>
-        ))}
-      </section>
-      <form
-        className="bridge-note"
-        onSubmit={(event) => void importLink(event)}
-      >
-        <label>
-          Public Audius playlist or album link
-          <input
-            type="url"
-            value={audiusLink}
-            onChange={(event) => setAudiusLink(event.target.value)}
-            placeholder="https://audius.co/…"
-            disabled={busy}
-          />
-        </label>
-        <button type="submit" disabled={busy || !audiusLink.trim()}>
-          Import link
-        </button>
-        {onlineProgress && <span role="status">{onlineProgress}</span>}
-        {onlineProgress && onlineProgress !== "Saving playlist metadata…" && (
-          <button
-            type="button"
-            onClick={() => importController.current?.abort()}
-          >
-            Cancel operation
+      <details className="bridge-source-tools">
+        <summary>Source browsers and import formats</summary>
+        <OfflineOpenSubsonicBrowser />
+        <SourceCollectionsBrowser
+          onChanged={() => setRevision((value) => value + 1)}
+        />
+        <section aria-label="Built-in audio providers">
+          <h3>Built-in audio providers</h3>
+          {providersLoading && (
+            <p role="status">Loading provider information…</p>
+          )}
+          {providerError && <p role="alert">{providerError}</p>}
+          {!providersLoading && !providerError && providers.length === 0 && (
+            <p>No audio providers are installed.</p>
+          )}
+          {providers.map((provider) => (
+            <article key={provider.id}>
+              <strong>{provider.display_name}</strong>
+              <p>{provider.description}</p>
+              <small>
+                {[
+                  provider.features.metadata_search && "Metadata search",
+                  provider.features.playlist_import && "Playlist import",
+                  provider.features.deck_playback && "Deck playback",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </small>
+            </article>
+          ))}
+        </section>
+        <form
+          className="bridge-note"
+          onSubmit={(event) => void importLink(event)}
+        >
+          <label>
+            Public Audius playlist or album link
+            <input
+              type="url"
+              value={audiusLink}
+              onChange={(event) => setAudiusLink(event.target.value)}
+              placeholder="https://audius.co/…"
+              disabled={busy}
+            />
+          </label>
+          <button type="submit" disabled={busy || !audiusLink.trim()}>
+            Import link
           </button>
-        )}
-      </form>
-      <details className="bridge-note">
-        <summary>SAYT interchange CSV format</summary>
-        <p>
-          Use a UTF-8 SAYT interchange CSV with playlist_name and title columns.
-          Include provider for the generic importer. The TIDAL preset uses the
-          same interchange format. For Soundiiz exports, use the Soundiiz controls above. Optional columns are playlist_id,
-          track_id, artist, album and duration_ms. Rows retain their order.
-          Convert your export to this format before importing.
-        </p>
-        <pre>
-          {
-            "playlist_name,title,artist,album,duration_ms,playlist_id,track_id\nMy playlist,Track title,Artist,Album,180000,playlist-1,track-1"
-          }
-        </pre>
+          {onlineProgress && <span role="status">{onlineProgress}</span>}
+          {onlineProgress && onlineProgress !== "Saving playlist metadata…" && (
+            <button
+              type="button"
+              onClick={() => importController.current?.abort()}
+            >
+              Cancel operation
+            </button>
+          )}
+        </form>
+        <details className="bridge-note">
+          <summary>SAYT interchange CSV format</summary>
+          <p>
+            Use a UTF-8 SAYT interchange CSV with playlist_name and title
+            columns. Include provider for the generic importer. The TIDAL preset
+            uses the same interchange format. For Soundiiz exports, use the
+            Soundiiz controls above. Optional columns are playlist_id, track_id,
+            artist, album and duration_ms. Rows retain their order. Convert your
+            export to this format before importing.
+          </p>
+          <pre>
+            {
+              "playlist_name,title,artist,album,duration_ms,playlist_id,track_id\nMy playlist,Track title,Artist,Album,180000,playlist-1,track-1"
+            }
+          </pre>
+        </details>
       </details>
+      {importPreview && (
+        <section
+          className="bridge-import-review"
+          aria-label="Review playlist import"
+        >
+          <p className="bridge-kicker">IMPORT REVIEW</p>
+          <h3>Confirm playlist import</h3>
+          {importPreview.kind === "file" ? (
+            <>
+              <p>
+                {importPreview.file.preview.fileName} ·{" "}
+                {importPreview.file.preview.playlists} playlists ·{" "}
+                {importPreview.file.preview.entries} entries
+              </p>
+              {importPreview.file.preview.sourceServer && (
+                <p>Source server · {importPreview.file.preview.sourceServer}</p>
+              )}
+              <p>
+                {importPreview.file.preview.matched} matched ·{" "}
+                {importPreview.file.preview.possible} possible ·{" "}
+                {importPreview.file.preview.ambiguous} ambiguous ·{" "}
+                {importPreview.file.preview.unmatched} unmatched
+              </p>
+              {importPreview.file.preview.names.length > 0 && (
+                <p>
+                  {importPreview.file.preview.names.join(" · ")}
+                  {importPreview.file.preview.playlists > 20 ? " · …" : ""}
+                </p>
+              )}
+              {importPreview.file.preview.existingPlaylists > 0 && (
+                <p>
+                  {importPreview.file.preview.existingPlaylists} playlists from
+                  this source were imported before. Confirming refreshes the
+                  source snapshot while retaining local organization.
+                </p>
+              )}
+              <StagedPlaylistReview id={importPreview.file.id} />
+            </>
+          ) : (
+            <p>
+              {importPreview.playlist.name} ·{" "}
+              {importPreview.playlist.tracks.length} entries. Existing imports
+              of this playlist will be refreshed.
+            </p>
+          )}
+          <div className="bridge-row-actions">
+            <button
+              type="button"
+              className="bridge-primary"
+              disabled={busy}
+              onClick={() => void confirmImport()}
+            >
+              Confirm import
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void cancelImportPreview()}
+            >
+              Cancel
+            </button>
+          </div>
+        </section>
+      )}
       {error && (
         <p className="bridge-error" role="alert">
           {error}
         </p>
       )}
       {message && <p role="status">{message}</p>}
-      {busy && !onlineProgress && <p role="status">Updating the Bridge catalog…</p>}
+      {busy && !onlineProgress && (
+        <p role="status">Updating the Bridge catalog…</p>
+      )}
       {loading ? (
         <p role="status">Loading imported playlists…</p>
       ) : (
@@ -1083,6 +1285,8 @@ export function BridgeWorkspace({
                   setSelected(playlist.id);
                   setDetail(null);
                   setOffset(0);
+                  setReviewKey(null);
+                  setReviewFilter("all");
                   setPicker(null);
                   setRename(null);
                   setCopyOpen(false);
@@ -1091,7 +1295,10 @@ export function BridgeWorkspace({
               >
                 <strong>{playlist.name}</strong>
                 <small>
-                  {playlist.sourceHierarchy ? playlist.sourceHierarchy.join(" / ") : playlist.provider} · {playlist.itemCount} entries
+                  {playlist.sourceHierarchy
+                    ? playlist.sourceHierarchy.join(" / ")
+                    : playlist.provider}{" "}
+                  · {playlist.itemCount} entries
                   {!playlist.sourcePresent ? " · Removed from source" : ""}
                 </small>
               </button>
@@ -1123,16 +1330,32 @@ export function BridgeWorkspace({
                 <div className="bridge-line">
                   <div>
                     <h3>{detail.playlist.name}</h3>
+                    <SoundiizHandoff
+                      playlistId={detail.playlist.id}
+                      name={detail.playlist.name}
+                    />
                     <p>
                       Source: {detail.playlist.sourceName} ·{" "}
                       {detail.playlist.sourceFileName}
                     </p>
                     {detail.playlist.smartDefinition && (
                       <details open>
-                        <summary>Traktor Smartlist · {detail.playlist.smartDefinition.state.replaceAll("_", " ")}</summary>
+                        <summary>
+                          Traktor Smartlist ·{" "}
+                          {detail.playlist.smartDefinition.state.replaceAll(
+                            "_",
+                            " ",
+                          )}
+                        </summary>
                         <p>{detail.playlist.smartDefinition.detail}</p>
-                        <p>Expression version · {detail.playlist.smartDefinition.version || "Unknown"}</p>
-                        <pre>{detail.playlist.smartDefinition.query || "No expression in export"}</pre>
+                        <p>
+                          Expression version ·{" "}
+                          {detail.playlist.smartDefinition.version || "Unknown"}
+                        </p>
+                        <pre>
+                          {detail.playlist.smartDefinition.query ||
+                            "No expression in export"}
+                        </pre>
                       </details>
                     )}
                     {!detail.playlist.sourcePresent && (
@@ -1250,9 +1473,9 @@ export function BridgeWorkspace({
                     </button>
                   </form>
                 )}
-                {picker && (
+                {picker?.kind === "add" && (
                   <LocalPicker
-                    key={picker.kind === "match" ? picker.key : "add"}
+                    key="add"
                     playlistId={detail.playlist.id}
                     target={picker}
                     busy={busy}
@@ -1272,48 +1495,90 @@ export function BridgeWorkspace({
                     }}
                   />
                 )}
+                <div
+                  className="bridge-review-filters"
+                  role="group"
+                  aria-label="Filter entries on this page"
+                >
+                  {(
+                    [
+                      ["all", "All"],
+                      ["review", "Needs review"],
+                      ["matched", "Matched"],
+                      ["unmatched", "Unmatched"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={reviewFilter === value}
+                      onClick={() => {
+                        setReviewFilter(value);
+                        setReviewKey(null);
+                        if (picker?.kind === "match") setPicker(null);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
                 {detail.total === 0 ? (
                   <p>This playlist has no entries.</p>
+                ) : !detail.items.some((item) =>
+                    matchesReviewFilter(item, reviewFilter),
+                  ) ? (
+                  <p>No entries on this page match the selected filter.</p>
                 ) : (
                   <ol className="bridge-list" start={offset + 1}>
-                    {detail.items.map((item, index) => (
-                      <BridgeRow
-                        key={item.key}
-                        item={item}
-                        sourceProvider={detail.playlist.provider}
-                        index={offset + index}
-                        total={detail.total}
-                        busy={busy}
-                        loadingDeck={loadingDeck}
-                        onLoad={onLoadTrack}
-                        onLoadProvider={loadOnlineTrack}
-                        note={
-                          noteDrafts[detail.playlist.id + ":" + item.key] ??
-                          item.note
-                        }
-                        onNoteChange={(note) =>
-                          setNoteDrafts((drafts) => ({
-                            ...drafts,
-                            [detail.playlist.id + ":" + item.key]: note,
-                          }))
-                        }
-                        onNoteSaved={() =>
-                          setNoteDrafts((drafts) => {
-                            const updated = { ...drafts };
-                            delete updated[detail.playlist.id + ":" + item.key];
-                            return updated;
-                          })
-                        }
-                        onAction={action}
-                        onReviewOnline={() => {
-                          setPicker(null);
-                          setOnlineItem(item);
-                        }}
-                        onReview={() =>
-                          setPicker({ kind: "match", key: item.key })
-                        }
-                      />
-                    ))}
+                    {detail.items.map(
+                      (item, index) =>
+                        matchesReviewFilter(item, reviewFilter) && (
+                          <BridgeRow
+                            key={item.key}
+                            item={item}
+                            sourceProvider={detail.playlist.provider}
+                            index={offset + index}
+                            total={detail.total}
+                            busy={busy}
+                            loadingDeck={loadingDeck}
+                            selected={reviewKey === item.key}
+                            onSelect={() => {
+                              setReviewKey(item.key);
+                              if (picker?.kind === "match") setPicker(null);
+                            }}
+                            onLoad={onLoadTrack}
+                            onLoadProvider={loadOnlineTrack}
+                            note={
+                              noteDrafts[detail.playlist.id + ":" + item.key] ??
+                              item.note
+                            }
+                            onNoteChange={(note) =>
+                              setNoteDrafts((drafts) => ({
+                                ...drafts,
+                                [detail.playlist.id + ":" + item.key]: note,
+                              }))
+                            }
+                            onNoteSaved={() =>
+                              setNoteDrafts((drafts) => {
+                                const updated = { ...drafts };
+                                delete updated[
+                                  detail.playlist.id + ":" + item.key
+                                ];
+                                return updated;
+                              })
+                            }
+                            onAction={action}
+                            onReviewOnline={() => {
+                              setPicker(null);
+                              setOnlineItem(item);
+                            }}
+                            onReview={() => {
+                              setReviewKey(item.key);
+                              setPicker({ kind: "match", key: item.key });
+                            }}
+                          />
+                        ),
+                    )}
                   </ol>
                 )}
                 <div className="bridge-line">
@@ -1322,6 +1587,8 @@ export function BridgeWorkspace({
                     disabled={offset === 0 || busy}
                     onClick={() => {
                       setDetail(null);
+                      setReviewKey(null);
+                      if (picker?.kind === "match") setPicker(null);
                       setOffset(Math.max(0, offset - PAGE_SIZE));
                     }}
                   >
@@ -1337,6 +1604,8 @@ export function BridgeWorkspace({
                     disabled={offset + PAGE_SIZE >= detail.total || busy}
                     onClick={() => {
                       setDetail(null);
+                      setReviewKey(null);
+                      if (picker?.kind === "match") setPicker(null);
                       setOffset(offset + PAGE_SIZE);
                     }}
                   >
@@ -1346,6 +1615,52 @@ export function BridgeWorkspace({
               </>
             )}
           </div>
+          <aside className="bridge-inspector" aria-label="Match inspector">
+            <h3>Match inspector</h3>
+            {reviewedItem && detail ? (
+              <>
+                <p className="bridge-kicker">SOURCE ENTRY</p>
+                <strong>{reviewedItem.title}</strong>
+                <p>
+                  {reviewedItem.artist || "Artist unknown"} ·{" "}
+                  {reviewedItem.album || "Album unknown"}
+                </p>
+                <p>{durationLabel(reviewedItem.durationMs)}</p>
+                <p className="bridge-match-status">
+                  {matchLabel(reviewedItem)}
+                </p>
+                {reviewedItem.origin === "source" &&
+                  detail.playlist.provider !== "opensubsonic" && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          setPicker({ kind: "match", key: reviewedItem.key })
+                        }
+                      >
+                        Review local match
+                      </button>
+                      {picker?.kind === "match" &&
+                        picker.key === reviewedItem.key && (
+                          <LocalPicker
+                            key={picker.key}
+                            playlistId={detail.playlist.id}
+                            target={picker}
+                            busy={busy}
+                            onPick={(trackId) => void pickTrack(trackId)}
+                            onClose={() => setPicker(null)}
+                          />
+                        )}
+                    </>
+                  )}
+              </>
+            ) : (
+              <p>
+                Select an entry to inspect its source and review a local match.
+              </p>
+            )}
+          </aside>
         </div>
       )}
     </section>

@@ -6,7 +6,8 @@ use rusqlite::params;
 use serde::Serialize;
 
 use super::{
-    identity_hash, normalized_path, opensubsonic, LibraryCatalog, MAX_EXPORT_BYTES, MAX_PAGE_SIZE,
+    identity_hash, normalized_path, opensubsonic, selected_file_digest, source_bytes_digest,
+    LibraryCatalog, MAX_EXPORT_BYTES, MAX_PAGE_SIZE,
 };
 use crate::unix_time_millis;
 
@@ -55,26 +56,172 @@ fn catalog_error(error: rusqlite::Error) -> String {
     format!("Could not update or read the offline OpenSubsonic catalog: {error}")
 }
 
+pub struct PreparedOfflineImport {
+    identity: String,
+    name: String,
+    imported: opensubsonic::OfflineImport,
+    source_path: std::path::PathBuf,
+    source_digest: [u8; 32],
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfflineImportPreview {
+    pub name: String,
+    pub server_type: Option<String>,
+    pub tracks: u32,
+    pub playlists: Vec<String>,
+    pub rows: Vec<OfflineReviewRow>,
+    pub total: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfflineReviewRow {
+    pub playlist: String,
+    pub playlist_id: Option<String>,
+    pub position: usize,
+    pub id: Option<String>,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub duplicate: bool,
+    pub issue: Option<String>,
+}
+
+impl PreparedOfflineImport {
+    pub fn preview(&self, offset: usize, limit: usize) -> OfflineImportPreview {
+        let songs: std::collections::HashMap<_, _> = self
+            .imported
+            .tracks
+            .iter()
+            .map(|t| (t.id.as_str(), t))
+            .collect();
+        let mut rows = Vec::new();
+        let mut total = 0;
+        for playlist in &self.imported.playlists {
+            let mut seen = std::collections::HashSet::new();
+            if let Some(entries) = &playlist.entries {
+                for (position, id) in entries.iter().enumerate() {
+                    let duplicate = id.as_ref().is_some_and(|id| !seen.insert(id.as_str()));
+                    if total >= offset && rows.len() < limit.clamp(1, MAX_PAGE_SIZE as usize) {
+                        let song = id.as_deref().and_then(|id| songs.get(id));
+                        rows.push(OfflineReviewRow {
+                            playlist: playlist.name.clone(),
+                            playlist_id: Some(playlist.id.clone()),
+                            position,
+                            id: id.clone(),
+                            title: song.and_then(|t| t.title.clone()),
+                            artist: song.and_then(|t| t.artist.clone()),
+                            album: song.and_then(|t| t.album.clone()),
+                            duplicate,
+                            issue: playlist
+                                .issues
+                                .as_ref()
+                                .and_then(|issues| issues.get(position))
+                                .cloned()
+                                .flatten(),
+                        });
+                    }
+                    total += 1;
+                }
+            }
+        }
+        if self.imported.playlists.is_empty() {
+            total = self.imported.tracks.len();
+            rows = self
+                .imported
+                .tracks
+                .iter()
+                .enumerate()
+                .skip(offset)
+                .take(limit.clamp(1, MAX_PAGE_SIZE as usize))
+                .map(|(position, t)| OfflineReviewRow {
+                    playlist: "Tracks".into(),
+                    playlist_id: None,
+                    position,
+                    id: Some(t.id.clone()),
+                    title: t.title.clone(),
+                    artist: t.artist.clone(),
+                    album: t.album.clone(),
+                    duplicate: false,
+                    issue: None,
+                })
+                .collect();
+        }
+        OfflineImportPreview {
+            name: self.name.clone(),
+            server_type: self.imported.server_type.clone(),
+            tracks: self.imported.tracks.len() as u32,
+            playlists: self
+                .imported
+                .playlists
+                .iter()
+                .map(|p| p.name.clone())
+                .collect(),
+            rows,
+            total,
+        }
+    }
+}
+
+pub fn prepare_offline_opensubsonic(path: &Path) -> Result<PreparedOfflineImport, String> {
+    let canonical = path
+        .canonicalize()
+        .map_err(|_| "The selected JSON file is unavailable.")?;
+    let mut bytes = Vec::new();
+    File::open(&canonical)
+        .map_err(|_| "Could not open the selected JSON file.")?
+        .take(MAX_EXPORT_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "Could not read the selected JSON file.")?;
+    if bytes.len() as u64 > MAX_EXPORT_BYTES {
+        return Err("The JSON file exceeds the 32 MiB import limit.".into());
+    }
+    let json = std::str::from_utf8(&bytes).map_err(|_| "Export the JSON as UTF-8.")?;
+    let imported = opensubsonic::parse_offline(json.trim_start_matches('\u{feff}'))?;
+    let identity = identity_hash(&[
+        "offline-opensubsonic",
+        &normalized_path(&canonical.to_string_lossy()),
+    ]);
+    let name = canonical
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or("OpenSubsonic import")
+        .to_owned();
+    Ok(PreparedOfflineImport {
+        identity,
+        name,
+        imported,
+        source_path: canonical,
+        source_digest: source_bytes_digest(&bytes),
+    })
+}
+
 impl LibraryCatalog {
     pub fn import_offline_opensubsonic(
         &self,
         path: &Path,
         library_id: Option<&str>,
     ) -> Result<String, String> {
-        let canonical = path
-            .canonicalize()
-            .map_err(|_| "The selected JSON file is unavailable.")?;
-        let mut bytes = Vec::new();
-        File::open(&canonical)
-            .map_err(|_| "Could not open the selected JSON file.")?
-            .take(MAX_EXPORT_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| "Could not read the selected JSON file.")?;
-        if bytes.len() as u64 > MAX_EXPORT_BYTES {
-            return Err("The JSON file exceeds the 32 MiB import limit.".into());
+        self.commit_offline_opensubsonic(prepare_offline_opensubsonic(path)?, library_id)
+    }
+
+    pub fn commit_offline_opensubsonic(
+        &self,
+        prepared: PreparedOfflineImport,
+        library_id: Option<&str>,
+    ) -> Result<String, String> {
+        let PreparedOfflineImport {
+            identity,
+            name,
+            imported,
+            source_path,
+            source_digest,
+        } = prepared;
+        if selected_file_digest(&source_path, "OpenSubsonic")? != source_digest {
+            return Err("The OpenSubsonic snapshot changed after review. Select it again before confirming.".into());
         }
-        let json = std::str::from_utf8(&bytes).map_err(|_| "Export the JSON as UTF-8.")?;
-        let imported = opensubsonic::parse_offline(json.trim_start_matches('\u{feff}'))?;
         let mut connection = self.connection()?;
         let transaction = connection.transaction().map_err(catalog_error)?;
         let id = if let Some(id) = library_id {
@@ -90,15 +237,8 @@ impl LibraryCatalog {
             }
             id.to_owned()
         } else {
-            identity_hash(&[
-                "offline-opensubsonic",
-                &normalized_path(&canonical.to_string_lossy()),
-            ])
+            identity
         };
-        let name = canonical
-            .file_stem()
-            .and_then(|name| name.to_str())
-            .unwrap_or("OpenSubsonic import");
         transaction
             .execute(
                 "INSERT INTO offline_subsonic_libraries(id, name, imported_at) VALUES (?1, ?2, ?3)
@@ -290,5 +430,52 @@ impl LibraryCatalog {
             return Err("This offline library no longer exists.".into());
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod staged_review_tests {
+    use super::*;
+
+    #[test]
+    fn preview_keeps_playlist_order_duplicates_and_missing_references() {
+        let json = r#"{"subsonic-response":{"status":"ok","type":"Demo server","playlist":{"id":"p1","name":"Road set","songCount":4,"entry":[{"id":"s1","title":"First","artist":"A"},{"id":"s1","title":"First","artist":"A"},{},{"id":"v1","title":"Video","isVideo":true}]}}}"#;
+        let imported = opensubsonic::parse_offline(json).unwrap();
+        let prepared = PreparedOfflineImport {
+            identity: "fixture".into(),
+            name: "snapshot".into(),
+            imported,
+            source_path: std::path::PathBuf::new(),
+            source_digest: [0; 32],
+        };
+        let preview = prepared.preview(0, 50);
+        assert_eq!(preview.server_type.as_deref(), Some("Demo server"));
+        assert_eq!(preview.rows.len(), 4);
+        assert_eq!(preview.rows[0].position, 0);
+        assert_eq!(preview.rows[1].position, 1);
+        assert!(preview.rows[1].duplicate);
+        assert_eq!(preview.rows[2].id, None);
+        assert!(preview.rows[2]
+            .issue
+            .as_deref()
+            .unwrap()
+            .contains("no song ID"));
+        assert!(preview.rows[3].issue.as_deref().unwrap().contains("video"));
+    }
+
+    #[test]
+    fn preview_paginates_without_changing_source_positions() {
+        let json = r#"{"subsonic-response":{"status":"ok","playlist":{"id":"p1","name":"Set","songCount":2,"entry":[{"id":"s1","title":"One"},{"id":"s2","title":"Two"}]}}}"#;
+        let prepared = PreparedOfflineImport {
+            identity: "fixture".into(),
+            name: "snapshot".into(),
+            imported: opensubsonic::parse_offline(json).unwrap(),
+            source_path: std::path::PathBuf::new(),
+            source_digest: [0; 32],
+        };
+        let page = prepared.preview(1, 1);
+        assert_eq!(page.total, 2);
+        assert_eq!(page.rows[0].position, 1);
+        assert_eq!(page.rows[0].title.as_deref(), Some("Two"));
     }
 }

@@ -458,8 +458,8 @@ export function AutomaticMarkerControls({
       </div>
       {!available && (
         <p role="status">
-          Cue and loop analysis requires an available, supported local integer
-          PCM WAV track.
+          Cue and loop analysis requires an available, supported local WAV or
+          MP3 track.
         </p>
       )}
       {loading && <p role="status">Loading saved cue and loop suggestions…</p>}

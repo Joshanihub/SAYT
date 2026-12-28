@@ -407,7 +407,7 @@ export function AutomaticPhraseControls({
       </div>
       {!available && (
         <p role="status">
-          Phrase analysis requires an available, supported local integer PCM WAV
+          Phrase analysis requires an available, supported local WAV or MP3
           track.
         </p>
       )}
@@ -625,7 +625,7 @@ export function AutomaticPhraseControls({
         </ol>
       )}
       <small>
-        Analysis uses the complete supported PCM WAV up to the repository
+        Analysis uses the complete supported WAV or MP3 up to the repository
         frame/file limits. Beat phase is shown as beat timing only unless a
         manual anchor or estimated bar-one candidate exists.
       </small>

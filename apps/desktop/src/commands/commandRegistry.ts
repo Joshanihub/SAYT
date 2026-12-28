@@ -52,6 +52,12 @@ export type CommandPayloadMap = {
     control: DeckControlId;
     value: number;
   };
+  "deck.setColorFilter": { deck: DeckId; value: number };
+  "deck.sync": {
+    deck: DeckId;
+    sourceTrackId: string;
+    referenceTrackId: string;
+  };
   "deck.adjustControl": {
     deck: DeckId;
     control: DeckControlId;

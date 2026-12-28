@@ -14,6 +14,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+mod analysis_pcm;
 mod beatgrid_analysis;
 mod beatgrid_catalog;
 mod bpm_analysis;
@@ -29,10 +30,12 @@ pub use beatgrid_analysis::{
 };
 pub use beatgrid_catalog::BeatgridAnalysisRecord;
 pub use bridge::{
-    AudiusPlaylistInput, BridgeCopySummary, BridgeImportSummary, BridgeItem, BridgeMatchCandidate,
-    BridgePlaylist, BridgePlaylistDetail, CollectionMember, CollectionPage, OfflineLibrary,
-    OfflinePage, OfflinePlaylist, OfflineTrack, OnlineMatch, OnlineTrackMetadata, RelatedEntity,
-    SmartDefinition, SourceCollection,
+    prepare_offline_opensubsonic, AudiusPlaylistInput, BridgeCopySummary, BridgeImportPreview,
+    BridgeImportSummary, BridgeItem, BridgeMatchCandidate, BridgePlaylist, BridgePlaylistDetail,
+    BridgeReviewPage, BridgeReviewRow, CollectionMember, CollectionPage, OfflineImportPreview,
+    OfflineLibrary, OfflinePage, OfflinePlaylist, OfflineTrack, OnlineMatch, OnlineTrackMetadata,
+    PreparedBridgeImport, PreparedOfflineImport, PreparedSoundiizCollection, RelatedEntity,
+    SmartDefinition, SoundiizCollectionPreview, SourceCollection,
 };
 pub use key_analysis::{KeyAlternative, KeyEstimate, KeyMode, MusicalKey};
 pub use key_catalog::{KeyAnalysisRecord, KeyPreparation};
@@ -1244,7 +1247,7 @@ impl LibraryCatalog {
         })
     }
 
-    /// Analyze a catalog-owned PCM WAV file outside the real-time audio path.
+    /// Analyze a catalog-owned WAV or MP3 file outside the real-time audio path.
     /// BPM and waveform results are cached by content identity and version.
     pub fn analyze_bpm(
         &self,
@@ -2640,7 +2643,7 @@ fn index_file(
         .map(|stem| stem.to_string_lossy().into_owned())
         .filter(|stem| !stem.trim().is_empty())
         .unwrap_or_else(|| "Untitled track".to_string());
-    let loadability = wav_loadability(path, file_size);
+    let loadability = local_loadability(path, file_size);
     let now = unix_time_millis();
     let (title, artist, album, duration, format, bpm, key, import_state) = match details {
         Ok(details) => (
@@ -2768,11 +2771,35 @@ fn extract_metadata(path: &Path) -> Result<ExtractedMetadata, (String, String)> 
     })
 }
 
-fn wav_loadability(path: &Path, file_size: u64) -> (bool, String) {
+fn local_loadability(path: &Path, file_size: u64) -> (bool, String) {
+    if file_format(path) == "MP3" {
+        if file_size > MAX_PCM_FILE_BYTES {
+            return (
+                false,
+                "This MP3 exceeds the local analysis size limit.".into(),
+            );
+        }
+        let Ok(file) = File::open(path) else {
+            return (false, "The MP3 could not be opened.".into());
+        };
+        let mut reader = sayt_decode::Mp3FrameReader::new(std::io::BufReader::new(file));
+        return match reader.next_frame() {
+            Ok(Some(frame))
+                if (MIN_PCM_SAMPLE_RATE_HZ..=MAX_PCM_SAMPLE_RATE_HZ)
+                    .contains(&frame.sample_rate) =>
+            {
+                (
+                    true,
+                    "MP3 candidate; the deck validates the decoded audio when loaded.".into(),
+                )
+            }
+            _ => (false, "The MP3 contains no supported decoded audio.".into()),
+        };
+    }
     if file_format(path) != "WAV" {
         return (
             false,
-            "This format is indexed, but the current deck decoder only loads validated PCM WAV files.".to_string(),
+            "This format is indexed, but the deck loads local PCM WAV and MP3 files.".to_string(),
         );
     }
     if file_size > MAX_PCM_FILE_BYTES {
@@ -2809,7 +2836,7 @@ fn wav_loadability(path: &Path, file_size: u64) -> (bool, String) {
             "The WAV sample rate is outside the deck decoder's supported range.".to_string(),
         );
     }
-    let frames = u64::from(reader.duration()) / u64::from(spec.channels);
+    let frames = u64::from(reader.duration());
     if frames == 0 || frames > MAX_PCM_FRAMES {
         return (
             false,
@@ -3409,7 +3436,7 @@ mod tests {
     }
 
     #[test]
-    fn bridge_matches_unique_minimal_metadata_but_rejects_new_ambiguity() {
+    fn bridge_requires_review_for_minimal_metadata_and_ambiguity() {
         let fixture = FixtureDirectory::new();
         let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
         let connection = catalog.connection().unwrap();
@@ -3428,7 +3455,8 @@ mod tests {
         catalog.import_rekordbox(&export).unwrap();
         let id = catalog.bridge_playlists().unwrap()[0].id.clone();
         let item = catalog.bridge_playlist(&id, 0, 10).unwrap().items.remove(0);
-        assert_eq!(item.local_track_id.as_deref(), Some("local"));
+        assert!(item.local_track_id.is_none());
+        assert_eq!(item.match_kind, "possible");
         let connection = catalog.connection().unwrap();
         connection.execute(
             "INSERT INTO tracks(id, title, artist, format, file_size, import_state, load_supported,
@@ -3440,6 +3468,7 @@ mod tests {
         catalog.import_rekordbox(&export).unwrap();
         let item = catalog.bridge_playlist(&id, 0, 10).unwrap().items.remove(0);
         assert!(item.local_track_id.is_none());
+        assert_eq!(item.match_kind, "ambiguous");
     }
 
     #[test]
@@ -3692,7 +3721,7 @@ mod tests {
         let id = catalog.bridge_playlists().unwrap()[0].id.clone();
         let items = catalog.bridge_playlist(&id, 0, 100).unwrap().items;
         assert_eq!(items[0].local_track_id.as_deref(), Some("local-one"));
-        assert_eq!(items[1].match_kind, "unresolved");
+        assert_eq!(items[1].match_kind, "ambiguous");
         assert_eq!(
             catalog
                 .bridge_match_candidates(&id, &items[1].key)
@@ -5141,6 +5170,219 @@ mod tests {
             vec![region]
         );
         assert!(migrated.key_preparation(&id).unwrap().analysis.is_none());
+    }
+
+    #[test]
+    fn mp3_preparation_is_persisted_for_each_encoding() {
+        let fixture = FixtureDirectory::new();
+        let root = fixture.path().join("music");
+        fs::create_dir(&root).unwrap();
+        for name in ["synthetic-cbr.mp3", "synthetic-vbr.mp3"] {
+            fs::copy(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/fixtures")
+                    .join(name),
+                root.join(name),
+            )
+            .unwrap();
+        }
+        let data = fixture.path().join("app-data");
+        let catalog = LibraryCatalog::open(&data).unwrap();
+        catalog
+            .scan_roots(std::slice::from_ref(&root), &AtomicBool::new(false), |_| {})
+            .unwrap();
+        let tracks = catalog.list_tracks(&query_all()).unwrap().items;
+        assert_eq!(tracks.len(), 2);
+        for track in &tracks {
+            assert!(track.load_supported);
+            assert!(catalog
+                .analyze_bpm(&track.id, &AtomicBool::new(false), |_| {})
+                .unwrap()
+                .is_some());
+            assert!(catalog
+                .analyze_beatgrid(&track.id, &AtomicBool::new(false), |_| {})
+                .unwrap()
+                .is_some());
+            assert!(catalog
+                .analyze_key(&track.id, &AtomicBool::new(false), |_| {})
+                .unwrap()
+                .is_some());
+            assert!(catalog
+                .analyze_phrases(&track.id, &AtomicBool::new(false), |_| {})
+                .unwrap()
+                .is_some());
+            assert!(catalog
+                .analyze_markers(&track.id, &AtomicBool::new(false), |_| {})
+                .unwrap()
+                .is_some());
+        }
+        drop(catalog);
+        let reopened = LibraryCatalog::open(&data).unwrap();
+        for track in tracks {
+            let peaks = reopened.waveform_peaks(&track.id).unwrap().unwrap();
+            assert!(peaks.iter().any(|peak| *peak > 0.01));
+            assert!(reopened.beatgrid_analysis(&track.id).unwrap().is_some());
+            assert!(reopened
+                .key_preparation(&track.id)
+                .unwrap()
+                .analysis
+                .is_some());
+            assert!(reopened
+                .phrase_preparation(&track.id)
+                .unwrap()
+                .analysis
+                .is_some());
+            assert!(reopened
+                .marker_preparation(&track.id)
+                .unwrap()
+                .analysis
+                .is_some());
+        }
+    }
+
+    #[test]
+    fn bridge_preview_does_not_import_until_confirmed() {
+        let fixture = FixtureDirectory::new();
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        let export = fixture.path().join("set.csv");
+        fs::write(
+            &export,
+            "playlist_name,title,artist\nSet,One,Artist\nSet,Two,Artist\n",
+        )
+        .unwrap();
+        let prepared = catalog.prepare_bridge_import(&export, "tidal").unwrap();
+        let preview = catalog.bridge_import_preview(&prepared).unwrap();
+        assert_eq!(
+            (
+                preview.playlists,
+                preview.entries,
+                preview.existing_playlists
+            ),
+            (1, 2, 0)
+        );
+        assert!(catalog.bridge_playlists().unwrap().is_empty());
+        catalog.commit_bridge_import(prepared).unwrap();
+        let refreshed = catalog.prepare_bridge_import(&export, "tidal").unwrap();
+        assert_eq!(
+            catalog
+                .bridge_import_preview(&refreshed)
+                .unwrap()
+                .existing_playlists,
+            1
+        );
+        let playlist = catalog.bridge_playlists().unwrap().remove(0);
+        let items = catalog.bridge_playlist(&playlist.id, 0, 100).unwrap().items;
+        assert_eq!(
+            items
+                .iter()
+                .map(|item| item.title.as_str())
+                .collect::<Vec<_>>(),
+            ["One", "Two"]
+        );
+    }
+
+    #[test]
+    fn soundiiz_playlist_preview_keeps_repeats_and_writes_only_after_commit() {
+        let fixture = FixtureDirectory::new();
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        let export = fixture.path().join("mix.json");
+        fs::write(&export, r#"[{"platform":"tidal","type":"track","id":"x","title":"One","artist":"A"},{"platform":"tidal","type":"track","id":"x","title":"One","artist":"A"}]"#).unwrap();
+        let prepared = catalog
+            .prepare_bridge_import(&export, "soundiiz tidal")
+            .unwrap();
+        let preview = catalog.bridge_review_page(&prepared, 0, 50).unwrap();
+        assert_eq!(preview.total, 2);
+        assert!(preview.items[1].duplicate);
+        assert!(catalog.bridge_playlists().unwrap().is_empty());
+        let summary = catalog.commit_bridge_import(prepared).unwrap();
+        assert_eq!(summary.entries, 2);
+        assert_eq!(catalog.bridge_playlists().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn soundiiz_collection_preview_writes_only_after_confirmation() {
+        let fixture = FixtureDirectory::new();
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        let export = fixture.path().join("liked.json");
+        fs::write(&export, r#"[{"platform":"tidal","type":"track","id":"x","title":"One","artist":"A"},{"platform":"tidal","type":"track","id":"x","title":"One","artist":"A"}]"#).unwrap();
+        let prepared = catalog
+            .prepare_soundiiz_collection(&export, "tracks")
+            .unwrap();
+        assert!(prepared.preview(0, 50).rows[1].duplicate);
+        assert!(catalog.bridge_source_collections().unwrap().is_empty());
+        assert_eq!(catalog.commit_soundiiz_collection(prepared).unwrap().1, 2);
+        assert_eq!(catalog.bridge_source_collections().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn bridge_import_rejects_a_source_changed_after_preview() {
+        let fixture = FixtureDirectory::new();
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        let export = fixture.path().join("set.csv");
+        fs::write(&export, "playlist_name,title,artist\nSet,One,Artist\n").unwrap();
+        let prepared = catalog.prepare_bridge_import(&export, "tidal").unwrap();
+        fs::write(&export, "playlist_name,title,artist\nSet,Changed,Artist\n").unwrap();
+        assert!(catalog.commit_bridge_import(prepared).is_err());
+        assert!(catalog.bridge_playlists().unwrap().is_empty());
+    }
+
+    #[test]
+    fn soundiiz_import_rejects_a_source_changed_after_preview() {
+        let fixture = FixtureDirectory::new();
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        let export = fixture.path().join("liked.json");
+        fs::write(
+            &export,
+            r#"[{"platform":"tidal","type":"track","id":"x","title":"One"}]"#,
+        )
+        .unwrap();
+        let prepared = catalog
+            .prepare_soundiiz_collection(&export, "tracks")
+            .unwrap();
+        fs::write(
+            &export,
+            r#"[{"platform":"tidal","type":"track","id":"y","title":"Two"}]"#,
+        )
+        .unwrap();
+        assert!(catalog.commit_soundiiz_collection(prepared).is_err());
+        assert!(catalog.bridge_source_collections().unwrap().is_empty());
+    }
+
+    #[test]
+    fn offline_opensubsonic_import_rejects_a_source_changed_after_preview() {
+        let fixture = FixtureDirectory::new();
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        let export = fixture.path().join("playlist.json");
+        fs::write(&export, r#"{"subsonic-response":{"status":"ok","playlist":{"id":"p","name":"Set","songCount":0,"entry":[]}}}"#).unwrap();
+        let prepared = prepare_offline_opensubsonic(&export).unwrap();
+        fs::write(&export, r#"{"subsonic-response":{"status":"ok","playlist":{"id":"p","name":"Changed","songCount":0,"entry":[]}}}"#).unwrap();
+        assert!(catalog.commit_offline_opensubsonic(prepared, None).is_err());
+        assert!(catalog.offline_opensubsonic_libraries().unwrap().is_empty());
+    }
+
+    #[test]
+    fn offline_opensubsonic_preview_writes_only_after_commit() {
+        let fixture = FixtureDirectory::new();
+        let catalog = LibraryCatalog::open(fixture.path().join("app-data")).unwrap();
+        let export = fixture.path().join("playlist.json");
+        fs::write(&export, r#"{"subsonic-response":{"status":"ok","playlist":{"id":"p1","name":"Road set","songCount":1,"entry":[{"id":"s1","title":"One","artist":"A"}]}}}"#).unwrap();
+        let prepared = prepare_offline_opensubsonic(&export).unwrap();
+        let preview = prepared.preview(0, 50);
+        assert_eq!(preview.total, 1);
+        assert!(catalog.offline_opensubsonic_libraries().unwrap().is_empty());
+        catalog.commit_offline_opensubsonic(prepared, None).unwrap();
+        assert_eq!(catalog.offline_opensubsonic_libraries().unwrap().len(), 1);
+        assert_eq!(
+            catalog
+                .offline_opensubsonic_playlists(
+                    &catalog.offline_opensubsonic_libraries().unwrap()[0].id,
+                    0,
+                    10
+                )
+                .unwrap()
+                .total,
+            1
+        );
     }
 
     #[test]

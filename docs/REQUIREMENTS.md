@@ -5,6 +5,21 @@
 **Date:** 2026-12-26<br>
 **Version:** 0.1.22
 
+## Stitch redesign — DJ performance workspace
+
+Each deck must offer a switchable jog-wheel and waveform view in the same
+visual area. The jog-wheel size must be adjustable per deck and constrained to
+the available space. Switching between Hot Cue, Loop and Roll / Jump must
+preserve the selected wheel size and its displayed dimensions at a fixed
+window size. Performance controls must remain reachable in their own scrolling
+region when space is limited. On locally decoded sources, Vinyl mode renders
+the movement of the platter while playing or paused. CDJ mode bends playback
+or searches silently while paused. Keyboard arrows seek on seekable sources. The color filter must
+process the selected deck's audio, with a bypass at center. Tap tempo sets the
+manual source BPM, accounting for the current pitch. Sync aligns one deck once
+to the other deck's manual BPM and beat phase when the target is seekable and
+the required pitch is within range. Continuous sync remains outstanding.
+
 ## Functional requirements
 
 1. Launch a desktop application with a two-deck workspace and output-device selection.
@@ -28,18 +43,17 @@
 
 The configured maximum is a safety bound, not a promise that every machine can comfortably hold two maximum-size tracks in memory. Two 32-million-frame stereo tracks require about 512 MiB for frame samples alone, before vector capacity and application overhead.
 
-## Incremental local MP3 playback
+## Local MP3 playback
 
-The native deck picker also accepts MPEG Layer III files. Each deck decodes its
-selected file on a separate worker into a fixed-capacity PCM buffer consumed by
-the existing mixer. Pausing leaves the worker bounded by that buffer. Stopping or
-replacing the source cancels the worker, and playing a stopped source reopens it.
-
-MP3 duration and waveform are currently unknown. Pitch uses varispeed.
-Seeking, cues, loops, jog, scratch and time stretching are unavailable for this
-source. The WAV path remains unchanged. This source-level implementation has not
-been built or exercised in this change. External streaming providers are not
-connected to this path.
+The native deck picker accepts MPEG Layer III files. Local files up to 512 MiB
+are decoded off the control thread and analyzed for waveform peaks. After
+32 million stereo frames, MP3 PCM spills into a temporary disk cache capped at
+2 GiB. A worker fills a bounded random-access cache for the callback. Loading
+can be cancelled during decoding and analysis. The temporary file is removed
+when the track is retired normally. Files over the encoded-size limit retain
+the incremental playback path with no waveform or random-access controls.
+Pitch uses varispeed. Time stretching remains unavailable. Online streams
+retain their separate capability restrictions.
 
 ## Verification matrix
 
@@ -169,8 +183,27 @@ The 0–1 periodicity score and the 60–200 search range are an initial enginee
   Keep source entities separate from ordered collection membership and local
   names. Store supplied identifiers, metadata and explicit relationships.
   The SAYT interchange CSV remains a separate format.
+- Review Soundiiz exports before writing the local source catalog. Playlist
+  imports use Bridge matching and preserve the export order, repeated source
+  entries and available metadata. Album, artist and liked-track exports show
+  their available metadata and duplicate source IDs before confirmation.
+- A Bridge playlist can be reviewed as a Soundiiz handoff. Send only after the
+  user confirms the playlist title and track list. The public endpoint accepts
+  1–200 tracks and returns a temporary review link; SAYT reports link creation
+  separately from the user's transfer in Soundiiz. Importing a private
+  Soundiiz account playlist remains unsupported by this local export workflow.
+  Soundiiz documents its account User API as a Creator-subscription feature in
+  preview; SAYT does not call it. See https://soundiiz.com/api and
+  https://soundiiz.com/api/doc/public_import.
 - Preserve existing Bridge snapshots, offline OpenSubsonic data and playback
   behavior across the catalog migration. Imports never modify source files.
+- Review user-selected OpenSubsonic JSON snapshots before storing them in the
+  separate offline metadata catalog. A selected getPlaylist response can also
+  be reviewed in Bridge for local matches. Preserve source order, repeated and
+  incomplete entries, and require confirmation before either persistence
+  action. SAYT does not query an OpenSubsonic server in this offline workflow.
+  Live browsing through getPlaylists/getPlaylist remains unsupported. See
+  https://opensubsonic.github.io/docs/api-reference/.
 
 ## M3 Screen 04 automatic beatgrid
 
@@ -303,3 +336,18 @@ The 0–1 periodicity score and the 60–200 search range are an initial enginee
   schema-v13 preservation. Synthetic fixtures do not establish commercial
   music quality. Runtime, representative-music evaluation and founder
   acceptance remain separate gates.
+
+### Phase 2 Library, Preparation and Bridge
+
+- Browse the local catalog with search, sorting, filters, collections, folder
+  navigation, track details and deck-specific load actions. Render a bounded
+  row window and request artwork for visible rows.
+- Analyze supported WAV and MP3 using shared offline decoded samples. Keep
+  content identity, cancellation, manual annotations and live deck state
+  separate. Analysis is limited to 512 MiB and 32,000,000 frames.
+- Stage supported file imports for review before persistence. Show existing
+  source imports and match counts. Require manual review for ambiguous or
+  title-and-artist-only matches. Preserve source order and local organization
+  on refresh.
+- Native visual and artwork verification remains a founder review prerequisite.
+  Automated catalog tests do not establish native rendering or listening quality.

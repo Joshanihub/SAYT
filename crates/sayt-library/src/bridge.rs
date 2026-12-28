@@ -5,7 +5,7 @@ use std::{
     fmt::Write,
     fs::File,
     io::Read,
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use rusqlite::{params, Connection, OptionalExtension};
@@ -20,11 +20,17 @@ mod apple;
 mod interchange;
 mod offline_opensubsonic;
 mod opensubsonic;
-pub use offline_opensubsonic::{OfflineLibrary, OfflinePage, OfflinePlaylist, OfflineTrack};
+pub use offline_opensubsonic::{
+    prepare_offline_opensubsonic, OfflineImportPreview, OfflineLibrary, OfflinePage,
+    OfflinePlaylist, OfflineTrack, PreparedOfflineImport,
+};
 mod rekordbox;
 mod serato;
 mod soundiiz;
-pub use soundiiz::{CollectionMember, CollectionPage, RelatedEntity, SourceCollection};
+pub use soundiiz::{
+    CollectionMember, CollectionPage, PreparedSoundiizCollection, RelatedEntity,
+    SoundiizCollectionPreview, SourceCollection,
+};
 mod spotify;
 mod traktor;
 mod youtube;
@@ -161,6 +167,83 @@ pub struct BridgeImportSummary {
     pub playlists: u32,
     pub entries: u32,
     pub resolved: u32,
+}
+
+/// Parsed source snapshot held until the user confirms an import.
+pub struct PreparedBridgeImport {
+    provider: String,
+    file_identity: String,
+    file_name: String,
+    source_server: Option<String>,
+    source_path: PathBuf,
+    source_digest: [u8; 32],
+    playlists: Vec<SourcePlaylist>,
+    manual_matches: HashMap<(String, String), String>,
+}
+
+pub(super) fn selected_file_digest(path: &Path, provider: &str) -> Result<[u8; 32], String> {
+    let mut bytes = Vec::new();
+    File::open(path)
+        .map_err(|_| {
+            format!("The selected {provider} export changed or is unavailable. Select it again.")
+        })?
+        .take(MAX_EXPORT_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| {
+            format!("Could not recheck the selected {provider} export. Select it again.")
+        })?;
+    if bytes.len() as u64 > MAX_EXPORT_BYTES {
+        return Err(format!(
+            "The selected {provider} export exceeds the 32 MiB import limit."
+        ));
+    }
+    Ok(Sha256::digest(&bytes).into())
+}
+
+pub(super) fn source_bytes_digest(bytes: &[u8]) -> [u8; 32] {
+    Sha256::digest(bytes).into()
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BridgeReviewRow {
+    pub playlist_key: String,
+    pub source_playlist_key: String,
+    pub playlist_name: String,
+    pub item_key: String,
+    pub position: u32,
+    pub title: String,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub isrc: Option<String>,
+    pub match_kind: String,
+    pub local_track_id: Option<String>,
+    pub local_load_supported: Option<bool>,
+    pub duplicate: bool,
+    pub incomplete: bool,
+    pub issue: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BridgeReviewPage {
+    pub items: Vec<BridgeReviewRow>,
+    pub total: u32,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BridgeImportPreview {
+    pub file_name: String,
+    pub source_server: Option<String>,
+    pub playlists: u32,
+    pub entries: u32,
+    pub existing_playlists: u32,
+    pub matched: u32,
+    pub possible: u32,
+    pub ambiguous: u32,
+    pub unmatched: u32,
+    pub names: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -817,10 +900,13 @@ impl LocalIndex {
                     }
             });
         let first = candidates.next();
-        if let (Some(track), None) = (first, candidates.next()) {
-            (Some(track.id.clone()), "metadata")
-        } else {
-            (None, "unresolved")
+        match (first, candidates.next()) {
+            (Some(_), Some(_)) => (None, "ambiguous"),
+            (Some(_), None) if source.album.is_none() && source.duration_ms.is_none() => {
+                (None, "possible")
+            }
+            (Some(track), None) => (Some(track.id.clone()), "metadata"),
+            (None, _) => (None, "unresolved"),
         }
     }
 }
@@ -1078,6 +1164,10 @@ impl LibraryCatalog {
     }
 
     pub fn import_serato_crate(&self, path: &Path) -> Result<BridgeImportSummary, String> {
+        self.commit_bridge_import(self.prepare_bridge_import(path, "serato")?)
+    }
+
+    fn prepare_serato_import(&self, path: &Path) -> Result<PreparedBridgeImport, String> {
         let canonical = path
             .canonicalize()
             .map_err(|_| "The selected Serato crate is unavailable.")?;
@@ -1099,13 +1189,16 @@ impl LibraryCatalog {
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or("Serato crate");
-        self.persist_bridge_playlists(
-            "serato",
-            &normalized_path(&canonical.to_string_lossy()),
-            file_name,
+        Ok(PreparedBridgeImport {
+            provider: "serato".into(),
+            file_identity: normalized_path(&canonical.to_string_lossy()),
+            file_name: file_name.into(),
+            source_server: None,
+            source_path: canonical,
+            source_digest: Sha256::digest(&bytes).into(),
             playlists,
-            None,
-        )
+            manual_matches: HashMap::new(),
+        })
     }
 
     /// Import metadata from a user-selected OpenSubsonic JSON response.
@@ -1135,6 +1228,15 @@ impl LibraryCatalog {
         provider: &str,
         parse: fn(&str) -> Result<Vec<SourcePlaylist>, String>,
     ) -> Result<BridgeImportSummary, String> {
+        self.commit_bridge_import(self.prepare_playlist_export(path, provider, parse)?)
+    }
+
+    fn prepare_playlist_export(
+        &self,
+        path: &Path,
+        provider: &str,
+        parse: fn(&str) -> Result<Vec<SourcePlaylist>, String>,
+    ) -> Result<PreparedBridgeImport, String> {
         let canonical = path
             .canonicalize()
             .map_err(|_| format!("The selected {provider} export is unavailable."))?;
@@ -1168,7 +1270,224 @@ impl LibraryCatalog {
                 }
             }
         }
-        self.persist_bridge_playlists(provider, &file_identity, file_name, playlists, None)
+        if provider == "soundiiz tidal" {
+            if let Some(playlist) = playlists.first_mut() {
+                playlist.name = canonical
+                    .file_stem()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("Soundiiz playlist")
+                    .to_owned();
+            }
+        }
+        let source_server = (provider == "opensubsonic")
+            .then(|| opensubsonic::server_type(xml))
+            .flatten();
+        Ok(PreparedBridgeImport {
+            provider: provider.into(),
+            file_identity,
+            file_name: file_name.into(),
+            source_server,
+            source_path: canonical,
+            source_digest: Sha256::digest(&bytes).into(),
+            playlists,
+            manual_matches: HashMap::new(),
+        })
+    }
+
+    pub fn prepare_bridge_import(
+        &self,
+        path: &Path,
+        provider: &str,
+    ) -> Result<PreparedBridgeImport, String> {
+        let parse: fn(&str) -> Result<Vec<SourcePlaylist>, String> = match provider {
+            "serato" => return self.prepare_serato_import(path),
+            "rekordbox" => rekordbox::parse,
+            "traktor" => traktor::parse,
+            "apple music" => apple::parse,
+            "opensubsonic" => opensubsonic::parse,
+            "soundiiz tidal" => soundiiz::parse_playlist,
+            "spotify" => spotify::parse,
+            "youtube music" => youtube::parse,
+            "tidal" => interchange::parse_tidal,
+            "custom csv" => interchange::parse_custom,
+            _ => return Err("Choose a supported playlist export format.".into()),
+        };
+        self.prepare_playlist_export(path, provider, parse)
+    }
+
+    pub fn bridge_import_preview(
+        &self,
+        prepared: &PreparedBridgeImport,
+    ) -> Result<BridgeImportPreview, String> {
+        let connection = self.connection()?;
+        let existing_playlists = connection
+            .query_row(
+                "SELECT count(*) FROM bridge_playlists WHERE provider = ?1 AND source_file_key = ?2",
+                params![prepared.provider, prepared.file_identity],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("Could not inspect existing imports: {error}"))?;
+        let local = LocalIndex::read(&connection)?;
+        let mut matched = 0;
+        let mut possible = 0;
+        let mut ambiguous = 0;
+        let mut unmatched = 0;
+        for item in prepared
+            .playlists
+            .iter()
+            .flat_map(|playlist| &playlist.items)
+        {
+            match local.resolve(item).1 {
+                "path" | "metadata" => matched += 1,
+                "possible" => possible += 1,
+                "ambiguous" => ambiguous += 1,
+                _ => unmatched += 1,
+            }
+        }
+        Ok(BridgeImportPreview {
+            file_name: prepared.file_name.clone(),
+            source_server: prepared.source_server.clone(),
+            playlists: prepared.playlists.len() as u32,
+            entries: prepared
+                .playlists
+                .iter()
+                .map(|playlist| playlist.items.len() as u32)
+                .sum(),
+            existing_playlists,
+            matched,
+            possible,
+            ambiguous,
+            unmatched,
+            names: prepared
+                .playlists
+                .iter()
+                .take(20)
+                .map(|playlist| playlist.name.clone())
+                .collect(),
+        })
+    }
+
+    pub fn bridge_review_page(
+        &self,
+        prepared: &PreparedBridgeImport,
+        offset: u32,
+        limit: u32,
+    ) -> Result<BridgeReviewPage, String> {
+        let connection = self.connection()?;
+        let local = LocalIndex::read(&connection)?;
+        let total = prepared
+            .playlists
+            .iter()
+            .map(|p| p.items.len())
+            .sum::<usize>();
+        let mut seen = HashSet::new();
+        let mut items = Vec::new();
+        let mut index = 0usize;
+        for playlist in &prepared.playlists {
+            seen.clear();
+            for (position, item) in playlist.items.iter().enumerate() {
+                let duplicate = !seen.insert(item.source_id.as_str());
+                if index >= offset as usize && items.len() < limit.clamp(1, MAX_PAGE_SIZE) as usize
+                {
+                    let manual = prepared
+                        .manual_matches
+                        .get(&(playlist.key.clone(), item.key.clone()));
+                    let (local_track_id, kind) = match manual {
+                        Some(id) => (Some(id.clone()), "manual"),
+                        None => local.resolve(item),
+                    };
+                    let local_load_supported = local_track_id.as_ref().and_then(|id| {
+                        local
+                            .tracks
+                            .iter()
+                            .find(|track| track.id == *id)
+                            .map(|track| track.load_supported)
+                    });
+                    items.push(BridgeReviewRow {
+                        playlist_key: playlist.key.clone(),
+                        source_playlist_key: playlist.key.clone(),
+                        playlist_name: playlist.name.clone(),
+                        item_key: item.key.clone(),
+                        position: position as u32,
+                        title: item.title.clone(),
+                        artist: item.artist.clone(),
+                        album: item.album.clone(),
+                        isrc: item.isrc.clone(),
+                        match_kind: kind.into(),
+                        local_track_id,
+                        local_load_supported,
+                        duplicate,
+                        incomplete: item.artist.is_none() || item.title.starts_with("Unavailable "),
+                        issue: if item.source_id.starts_with("invalid:") {
+                            Some(item.title.clone())
+                        } else {
+                            None
+                        },
+                    });
+                }
+                index += 1;
+            }
+        }
+        Ok(BridgeReviewPage {
+            items,
+            total: total as u32,
+        })
+    }
+
+    pub fn bridge_review_match(
+        &self,
+        prepared: &mut PreparedBridgeImport,
+        playlist_key: &str,
+        item_key: &str,
+        track_id: Option<&str>,
+    ) -> Result<(), String> {
+        if !prepared
+            .playlists
+            .iter()
+            .any(|p| p.key == playlist_key && p.items.iter().any(|i| i.key == item_key))
+        {
+            return Err("This entry is no longer in the preview.".into());
+        }
+        let key = (playlist_key.to_owned(), item_key.to_owned());
+        if let Some(id) = track_id {
+            let connection = self.connection()?;
+            let exists: bool = connection
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM tracks WHERE id = ?1 AND missing = 0)",
+                    [id],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("Could not check the selected local track: {error}"))?;
+            if !exists {
+                return Err("The selected local track is unavailable.".into());
+            }
+            prepared.manual_matches.insert(key, id.to_owned());
+        } else {
+            prepared.manual_matches.remove(&key);
+        }
+        Ok(())
+    }
+
+    pub fn commit_bridge_import(
+        &self,
+        prepared: PreparedBridgeImport,
+    ) -> Result<BridgeImportSummary, String> {
+        if selected_file_digest(&prepared.source_path, &prepared.provider)?
+            != prepared.source_digest
+        {
+            return Err(
+                "The selected source changed after review. Select it again before confirming."
+                    .into(),
+            );
+        }
+        self.persist_bridge_playlists(
+            &prepared.provider,
+            &prepared.file_identity,
+            &prepared.file_name,
+            prepared.playlists,
+            None,
+            &prepared.manual_matches,
+        )
     }
 
     pub fn import_audius_playlist(
@@ -1218,6 +1537,7 @@ impl LibraryCatalog {
             playlist.permalink.as_deref().unwrap_or("Audius"),
             vec![source],
             Some(&playlist),
+            &HashMap::new(),
         )
     }
 
@@ -1228,6 +1548,7 @@ impl LibraryCatalog {
         file_name: &str,
         playlists: Vec<SourcePlaylist>,
         online: Option<&AudiusPlaylistInput>,
+        manual_matches: &HashMap<(String, String), String>,
     ) -> Result<BridgeImportSummary, String> {
         let mut connection = self.connection()?;
         let transaction = connection
@@ -1330,7 +1651,18 @@ impl LibraryCatalog {
                         item.duration_ms = *duration;
                     }
                 }
-                let (track_id, match_kind) = local.resolve(&item);
+                let (track_id, match_kind) =
+                    match manual_matches.get(&(playlist.key.clone(), item.key.clone())) {
+                        Some(id) if local.tracks.iter().any(|track| track.id == *id) => {
+                            (Some(id.clone()), "manual")
+                        }
+                        Some(_) => {
+                            return Err(
+                                "A selected local track changed. Review the import again.".into()
+                            )
+                        }
+                        None => local.resolve(&item),
+                    };
                 transaction.execute(
                     "INSERT INTO bridge_items(playlist_id, item_key, origin, source_track_id,
                          source_location, title, artist, album, duration_ms, source_position,

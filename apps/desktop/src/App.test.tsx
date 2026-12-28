@@ -36,6 +36,19 @@ import { ShortcutOverlay } from "./ShortcutOverlay";
 import { StudioWorkspace } from "./StudioWorkspace";
 import { BridgeWorkspace } from "./BridgeWorkspace";
 
+function renderBrowseView(
+  props: Parameters<typeof LibraryBrowseView>[0],
+): ReactElement {
+  let tree: ReactElement | undefined;
+  function CaptureBrowseView() {
+    tree = LibraryBrowseView(props);
+    return null;
+  }
+  renderToStaticMarkup(<CaptureBrowseView />);
+  if (!tree) throw new Error("Browse view did not render");
+  return tree;
+}
+
 type TestElementProps = {
   children?: ReactNode;
   "aria-label"?: string;
@@ -165,6 +178,8 @@ function createBrowseViewProps(
     collections: [],
     collectionId: null,
     selectedFolderName: null,
+    folderOptions: [],
+    selectedFolderId: null,
     hasFolders: true,
     selectedTrackId: null,
     loadingTrack: null,
@@ -174,6 +189,8 @@ function createBrowseViewProps(
     loadingDeck: null,
     onSelectFilter: () => undefined,
     onSelectCollection: () => undefined,
+    onSelectFolder: () => undefined,
+    onManageCollections: () => undefined,
     onSelectTrack: () => undefined,
     onInspectTrack: () => undefined,
     onArtworkError: () => undefined,
@@ -339,9 +356,7 @@ describe("M1 desktop workspace", () => {
 
   it("loads a real local catalog track to the requested browse deck", () => {
     const onLoadTrack = vi.fn(async () => true);
-    const browseTree = LibraryBrowseView(
-      createBrowseViewProps({ onLoadTrack }),
-    );
+    const browseTree = renderBrowseView(createBrowseViewProps({ onLoadTrack }));
     const controls = findElements(browseTree);
 
     findByLabel(controls, "Load Local Test Track to Deck A").props.onClick?.();
@@ -367,7 +382,7 @@ describe("M1 desktop workspace", () => {
       id: "local-track-selected",
       title: "Currently Selected Track",
     };
-    const loadingTree = LibraryBrowseView(
+    const loadingTree = renderBrowseView(
       createBrowseViewProps({
         tracks: {
           items: [localBrowseTrack, selectedTrack],
@@ -405,7 +420,7 @@ describe("M1 desktop workspace", () => {
     const onSelectTrack = vi.fn();
     const onInspectTrack = vi.fn();
     const markup = renderToStaticMarkup(
-      LibraryBrowseView(
+      renderBrowseView(
         createBrowseViewProps({
           onSelectTrack,
           selectedTrackId: localBrowseTrack.id,
@@ -419,7 +434,7 @@ describe("M1 desktop workspace", () => {
       ),
     );
     const selectedControls = findElements(
-      LibraryBrowseView(
+      renderBrowseView(
         createBrowseViewProps({
           onSelectTrack,
           selectedTrackId: localBrowseTrack.id,
@@ -433,7 +448,7 @@ describe("M1 desktop workspace", () => {
       ),
     );
     const selectionControls = findElements(
-      LibraryBrowseView(
+      renderBrowseView(
         createBrowseViewProps({
           onSelectTrack,
           onInspectTrack,
@@ -468,7 +483,7 @@ describe("M1 desktop workspace", () => {
     const onSetFavorite = vi.fn();
     const selectedTrackId = localBrowseTrack.id;
     const unstarredControls = findElements(
-      LibraryBrowseView(
+      renderBrowseView(
         createBrowseViewProps({ selectedTrackId, onSetFavorite }),
       ),
     );
@@ -484,7 +499,7 @@ describe("M1 desktop workspace", () => {
 
     const favoriteTrack = { ...localBrowseTrack, favorite: true };
     const favoriteControls = findElements(
-      LibraryBrowseView(
+      renderBrowseView(
         createBrowseViewProps({
           selectedTrackId,
           onSetFavorite,
@@ -509,7 +524,7 @@ describe("M1 desktop workspace", () => {
 
   it("disables favorite changes while the catalog update is pending", () => {
     const controls = findElements(
-      LibraryBrowseView(
+      renderBrowseView(
         createBrowseViewProps({
           selectedTrackId: localBrowseTrack.id,
           favoriteBusy: true,
@@ -525,12 +540,12 @@ describe("M1 desktop workspace", () => {
   it("shows artwork loading and failure states with an explicit retry", () => {
     const onRetryArtwork = vi.fn();
     const unavailableMarkup = renderToStaticMarkup(
-      LibraryBrowseView(
+      renderBrowseView(
         createBrowseViewProps({ selectedTrackId: localBrowseTrack.id }),
       ),
     );
     const loadingMarkup = renderToStaticMarkup(
-      LibraryBrowseView(
+      renderBrowseView(
         createBrowseViewProps({
           selectedTrackId: localBrowseTrack.id,
           tracks: {
@@ -542,7 +557,7 @@ describe("M1 desktop workspace", () => {
         }),
       ),
     );
-    const failedTree = LibraryBrowseView(
+    const failedTree = renderBrowseView(
       createBrowseViewProps({
         selectedTrackId: localBrowseTrack.id,
         tracks: {
@@ -584,7 +599,7 @@ describe("M1 desktop workspace", () => {
       { missing: false, load_supported: false },
     ]) {
       const controls = findElements(
-        LibraryBrowseView(
+        renderBrowseView(
           createBrowseViewProps({
             tracks: {
               items: [{ ...unavailableTrack, ...overrides }],
@@ -611,7 +626,7 @@ describe("M1 desktop workspace", () => {
 
   it("hides stale browse results and offers a retry after catalog failure", () => {
     const onRetry = vi.fn();
-    const failedTree = LibraryBrowseView(
+    const failedTree = renderBrowseView(
       createBrowseViewProps({
         tracks: { items: [], total: 0, offset: 0, limit: 100 },
         catalogError: "Local catalog unavailable.",
@@ -757,6 +772,27 @@ describe("M1 desktop workspace", () => {
     expect(emptyMarkup.match(/disabled=""/g)).toHaveLength(8);
     expect(loadedMarkup).toContain("Saved with track");
     expect(loadedMarkup).toContain("Hot Cue 8");
+  });
+
+  it("keeps the performance mode switch outside the scrollable controls region", () => {
+    const markup = renderToStaticMarkup(
+      <HotCueControls
+        deck={loadedDeck}
+        deckIndex={1}
+        loading={false}
+        shortcutText={testShortcutText}
+        onCommand={() => undefined}
+      />,
+    );
+
+    const switchPosition = markup.indexOf('class="performance-mode-switch"');
+    const regionPosition = markup.indexOf('class="performance-content"');
+    const padsPosition = markup.indexOf('class="hot-cue-grid"');
+    expect(switchPosition).toBeGreaterThanOrEqual(0);
+    expect(regionPosition).toBeGreaterThan(switchPosition);
+    expect(padsPosition).toBeGreaterThan(regionPosition);
+    expect(markup).toContain('aria-label="Deck B hot cue controls"');
+    expect(markup).toContain('tabindex="0"');
   });
 
   it("renders persisted cue labels, colors, positions, active feedback and editor controls", () => {
@@ -939,6 +975,183 @@ describe("M1 desktop workspace", () => {
     expect(markup).not.toContain(">Selected<");
   });
 
+  it("keeps loaded deck controls uniquely keyed across engine updates", () => {
+    const tree = DeckPanel({
+      deck: loadedDeck,
+      deckIndex: 0,
+      loading: false,
+      focused: true,
+      shortcutText: testShortcutText,
+      onCommand: () => undefined,
+    });
+    const children = findElements(tree)[0].props.children;
+    if (!Array.isArray(children)) throw new Error("Expected deck children");
+    const keys = children
+      .filter(isValidElement)
+      .map((child) => child.key)
+      .filter((key) => key !== null);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("offers independent jog sizes and a waveform view on each deck", () => {
+    for (const deckIndex of [0, 1] as const) {
+      const label = deckIndex === 0 ? "A" : "B";
+      const markup = renderToStaticMarkup(
+        <DeckPanel
+          deck={loadedDeck}
+          deckIndex={deckIndex}
+          loading={false}
+          focused={false}
+          shortcutText={testShortcutText}
+          onCommand={() => undefined}
+        />,
+      );
+      expect(markup).toContain(`aria-label="Deck ${label} jog wheel size"`);
+      expect(markup).toContain(
+        '<option value="large" selected="">Large</option>',
+      );
+      expect(markup).toContain('aria-pressed="true">Jog wheel</button>');
+      expect(markup).toContain('aria-pressed="false">Waveform</button>');
+      expect(markup).not.toContain(`aria-label="Deck ${label} waveform"`);
+    }
+  });
+
+  it("only displays catalog presentation for the currently loaded audio identity", () => {
+    const presentation = {
+      sourceTrackId: loadedDeck.source_track_id!,
+      trackId: "catalog-track",
+      title: "Catalog title",
+    };
+    const renderDeck = (sourceTrackId: string) =>
+      renderToStaticMarkup(
+        <DeckPanel
+          deck={{ ...loadedDeck, source_track_id: sourceTrackId }}
+          presentation={presentation}
+          deckIndex={0}
+          loading={false}
+          focused={false}
+          shortcutText={testShortcutText}
+          onCommand={() => undefined}
+        />,
+      );
+    expect(renderDeck(presentation.sourceTrackId)).toContain(
+      ">Catalog title</h2>",
+    );
+    const replaced = renderDeck("different-audio");
+    expect(replaced).not.toContain(">Catalog title</h2>");
+    expect(replaced).toContain('aria-label="No artwork available"');
+  });
+
+  it("syncs only when both decks have a manual tempo and stable identities", () => {
+    const onCommand = vi.fn<CommandDispatcher>();
+    const tree = DeckPanel({
+      deck: {
+        ...loadedDeck,
+        manual_bpm: 120,
+        capabilities: {
+          source_kind: "local_pcm_wav",
+          can_play: true,
+          can_seek: true,
+          can_jog: false,
+          can_scratch: false,
+          can_pitch: true,
+          can_time_stretch: false,
+          can_cue: true,
+          can_loop: true,
+          duration_known: true,
+        },
+      },
+      referenceDeck: {
+        ...loadedDeck,
+        source_track_id: "reference",
+        manual_bpm: 125,
+      },
+      deckIndex: 0,
+      loading: false,
+      focused: true,
+      shortcutText: testShortcutText,
+      onCommand,
+    });
+    const sync = findByLabel(
+      findElements(tree),
+      "Sync Deck A to the other deck",
+    );
+    expect(sync.props.disabled).toBe(false);
+    sync.props.onClick?.();
+    expect(onCommand).toHaveBeenCalledWith({
+      id: "deck.sync",
+      payload: {
+        deck: 0,
+        sourceTrackId: loadedDeck.source_track_id,
+        referenceTrackId: "reference",
+      },
+    });
+  });
+
+  it("routes each color filter adjustment to the matching deck", () => {
+    const onCommand = vi.fn<CommandDispatcher>();
+    const tree = DeckPanel({
+      deck: { ...loadedDeck, color_filter: -0.5 },
+      deckIndex: 1,
+      loading: false,
+      focused: false,
+      shortcutText: testShortcutText,
+      onCommand,
+    });
+    const filter = findByLabel(findElements(tree), "Deck B color filter");
+    filter.props.onChange?.({ target: { value: "0.6" } });
+    expect(onCommand).toHaveBeenCalledWith({
+      id: "deck.setColorFilter",
+      payload: { deck: 1, value: 0.6 },
+    });
+  });
+
+  it("renders one pitch control per loaded deck as the position changes", () => {
+    for (const position of [0, 2, 5]) {
+      const markup = renderToStaticMarkup(
+        <DeckPanel
+          deck={{ ...loadedDeck, position_seconds: position }}
+          deckIndex={0}
+          loading={false}
+          focused
+          shortcutText={testShortcutText}
+          onCommand={() => undefined}
+        />,
+      );
+      expect(markup.match(/aria-label="Deck A pitch and tempo"/g)).toHaveLength(
+        1,
+      );
+      expect(
+        markup.match(/class="channel-control pitch-control"/g),
+      ).toHaveLength(1);
+      expect(markup).toContain('aria-label="Deck A performance pads"');
+    }
+  });
+
+  it("preserves full track and cue names for long loaded-deck labels", () => {
+    const title = "Long track title ".repeat(20).trim();
+    const cueName = "LongCueName".repeat(5);
+    const markup = renderToStaticMarkup(
+      <DeckPanel
+        deck={{
+          ...loadedDeck,
+          filename: title,
+          hot_cues: [
+            { name: cueName, color: "lime", position_seconds: 2 },
+            ...Array(7).fill(null),
+          ],
+        }}
+        deckIndex={0}
+        loading={false}
+        focused={false}
+        shortcutText={testShortcutText}
+        onCommand={() => undefined}
+      />,
+    );
+    expect(markup).toContain(`title="${title}"`);
+    expect(markup).toContain(`Trigger Deck A hot cue 1, ${cueName}`);
+  });
+
   it("keeps empty deck transport and seek controls disabled", () => {
     const tree = DeckPanel({
       deck: emptyDeck,
@@ -952,9 +1165,17 @@ describe("M1 desktop workspace", () => {
 
     expect(
       controls
-        .filter((element) => element.type === "button")
+        .filter(
+          (element) =>
+            element.type === "button" &&
+            element.props.className !== "deck-load-action",
+        )
         .every((element) => element.props.disabled === true),
     ).toBe(true);
+    expect(
+      controls.find((element) => element.props.className === "deck-load-action")
+        ?.props.disabled,
+    ).toBe(false);
     expect(findByLabel(controls, "Deck A position").props.disabled).toBe(true);
   });
 
@@ -969,7 +1190,11 @@ describe("M1 desktop workspace", () => {
       onCommand,
     });
     const buttons = findElements(tree).filter(
-      (element) => element.type === "button",
+      (element) =>
+        element.type === "button" &&
+        ["transport-primary", "transport-secondary"].some((name) =>
+          element.props.className?.includes(name),
+        ),
     );
 
     buttons[0]?.props.onClick?.();
@@ -1021,7 +1246,11 @@ describe("M1 desktop workspace", () => {
     });
 
     findElements(tree)
-      .filter((element) => element.type === "button")[0]
+      .filter(
+        (element) =>
+          element.type === "button" &&
+          element.props.className?.includes("transport-primary"),
+      )[0]
       ?.props.onClick?.();
     expect(onCommand).toHaveBeenCalledWith({
       id: "deck.playPause",

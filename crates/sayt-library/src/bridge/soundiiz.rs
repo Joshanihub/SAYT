@@ -6,8 +6,8 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::{
-    identity_hash, normalized_path, youtube::csv_rows, BridgeImportSummary, LibraryCatalog,
-    SourcePlaylist, SourceTrack, MAX_EXPORT_BYTES, MAX_PAGE_SIZE,
+    identity_hash, normalized_path, selected_file_digest, source_bytes_digest, youtube::csv_rows,
+    LibraryCatalog, SourcePlaylist, SourceTrack, MAX_EXPORT_BYTES, MAX_PAGE_SIZE,
 };
 use crate::unix_time_millis;
 
@@ -24,6 +24,62 @@ struct Entity {
     artwork: Option<String>,
     extra: String,
     related: Vec<(String, String, Option<String>)>,
+}
+
+pub struct PreparedSoundiizCollection {
+    identity: String,
+    file_name: String,
+    name: String,
+    kind: String,
+    entities: Vec<Entity>,
+    source_path: std::path::PathBuf,
+    source_digest: [u8; 32],
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SoundiizCollectionPreview {
+    pub name: String,
+    pub kind: String,
+    pub total: usize,
+    pub rows: Vec<SoundiizReviewRow>,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SoundiizReviewRow {
+    pub name: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub isrc: Option<String>,
+    pub duplicate: bool,
+}
+impl PreparedSoundiizCollection {
+    pub fn preview(&self, offset: usize, limit: usize) -> SoundiizCollectionPreview {
+        let mut seen = std::collections::HashSet::new();
+        let rows = self
+            .entities
+            .iter()
+            .enumerate()
+            .filter_map(|(index, entity)| {
+                let duplicate = !seen.insert(entity.id.as_str());
+                (index >= offset
+                    && index < offset.saturating_add(limit.clamp(1, MAX_PAGE_SIZE as usize)))
+                .then(|| SoundiizReviewRow {
+                    name: entity.name.clone(),
+                    artist: entity.artist.clone(),
+                    album: entity.album.clone(),
+                    isrc: entity.isrc.clone(),
+                    duplicate,
+                })
+            })
+            .collect();
+        SoundiizCollectionPreview {
+            name: self.name.clone(),
+            kind: self.kind.clone(),
+            total: self.entities.len(),
+            rows,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -230,8 +286,57 @@ fn db_error(error: rusqlite::Error) -> String {
     format!("Could not update the Bridge source catalog: {error}")
 }
 
+pub(super) fn parse_playlist(text: &str) -> Result<Vec<SourcePlaylist>, String> {
+    let entities = parse(text, "playlist")?;
+    let mut occurrences = std::collections::HashMap::<String, usize>::new();
+    let mut tracks = Vec::with_capacity(entities.len());
+    for entity in entities {
+        let source_id = format!("tidal:track:{}", entity.id);
+        let occurrence = occurrences.entry(source_id.clone()).or_default();
+        let key = identity_hash(&[&source_id, &occurrence.to_string()]);
+        *occurrence += 1;
+        tracks.push(SourceTrack {
+            key,
+            source_id,
+            title: entity
+                .name
+                .unwrap_or_else(|| "Unavailable TIDAL track".into()),
+            artist: entity.artist,
+            album: entity.album,
+            duration_ms: entity.duration_ms,
+            isrc: entity.isrc,
+            location: None,
+            artwork_url: entity.artwork,
+            source_url: entity.url,
+        });
+    }
+    Ok(vec![SourcePlaylist {
+        key: "playlist".into(),
+        legacy_key: None,
+        name: "Soundiiz playlist".into(),
+        items: tracks,
+        smart: None,
+    }])
+}
+
 impl LibraryCatalog {
     pub fn import_soundiiz_tidal(&self, path: &Path, kind: &str) -> Result<(u32, u32), String> {
+        if kind == "playlist" {
+            let summary =
+                self.commit_bridge_import(self.prepare_bridge_import(path, "soundiiz tidal")?)?;
+            return Ok((summary.playlists, summary.entries));
+        }
+        self.commit_soundiiz_collection(self.prepare_soundiiz_collection(path, kind)?)
+    }
+
+    pub fn prepare_soundiiz_collection(
+        &self,
+        path: &Path,
+        kind: &str,
+    ) -> Result<PreparedSoundiizCollection, String> {
+        if !matches!(kind, "tracks" | "albums" | "artists") {
+            return Err("Choose a Soundiiz collection type.".into());
+        }
         let canonical = path
             .canonicalize()
             .map_err(|_| "The selected Soundiiz file is unavailable.")?;
@@ -255,48 +360,38 @@ impl LibraryCatalog {
             .file_stem()
             .and_then(|name| name.to_str())
             .unwrap_or("Soundiiz export");
-        let count = entities.len() as u32;
-        if kind == "playlist" {
-            let items = entities.into_iter().map(|entity| {
-                let source_id = format!("tidal:track:{}", entity.id);
-                (source_id, entity)
-            });
-            let mut occurrences = std::collections::HashMap::<String, usize>::new();
-            let mut tracks = Vec::new();
-            for (source_id, entity) in items {
-                let occurrence = occurrences.entry(source_id.clone()).or_default();
-                let key = identity_hash(&[&source_id, &occurrence.to_string()]);
-                *occurrence += 1;
-                tracks.push(SourceTrack {
-                    key,
-                    source_id,
-                    title: entity
-                        .name
-                        .unwrap_or_else(|| "Unavailable TIDAL track".into()),
-                    artist: entity.artist,
-                    album: entity.album,
-                    duration_ms: entity.duration_ms,
-                    isrc: entity.isrc,
-                    location: None,
-                    artwork_url: entity.artwork,
-                    source_url: entity.url,
-                });
-            }
-            let summary: BridgeImportSummary = self.persist_bridge_playlists(
-                "soundiiz tidal",
-                &identity,
-                file_name,
-                vec![SourcePlaylist {
-                    key: "playlist".into(),
-                    legacy_key: None,
-                    name: name.into(),
-                    items: tracks,
-                    smart: None,
-                }],
-                None,
-            )?;
-            return Ok((summary.playlists, summary.entries));
+        Ok(PreparedSoundiizCollection {
+            identity,
+            file_name: file_name.into(),
+            name: name.into(),
+            kind: kind.into(),
+            entities,
+            source_path: canonical,
+            source_digest: source_bytes_digest(&bytes),
+        })
+    }
+
+    pub fn commit_soundiiz_collection(
+        &self,
+        prepared: PreparedSoundiizCollection,
+    ) -> Result<(u32, u32), String> {
+        let PreparedSoundiizCollection {
+            identity,
+            file_name,
+            name,
+            kind,
+            entities,
+            source_path,
+            source_digest,
+        } = prepared;
+        if selected_file_digest(&source_path, "Soundiiz")? != source_digest {
+            return Err(
+                "The Soundiiz export changed after review. Select it again before confirming."
+                    .into(),
+            );
         }
+        let count = entities.len() as u32;
+        let kind = kind.as_str();
         let entity_kind = match kind {
             "tracks" => "track",
             "albums" => "album",
@@ -489,5 +584,36 @@ mod tests {
             "artists"
         )
         .is_err());
+    }
+
+    #[test]
+    fn soundiiz_playlist_preview_keeps_duplicates_and_source_order() {
+        let json = r#"[{"platform":"tidal","type":"track","id":"a","title":"First","artist":"Singer","album":"Album","isrc":"ID1"},{"platform":"tidal","type":"track","id":"a","title":"First","artist":"Singer","album":"Album","isrc":"ID1"},{"platform":"tidal","type":"track","id":"b","title":"Second"}]"#;
+        let playlists = parse_playlist(json).unwrap();
+        assert_eq!(playlists[0].items[0].title, "First");
+        assert_eq!(playlists[0].items[2].title, "Second");
+        assert_ne!(playlists[0].items[0].key, playlists[0].items[1].key);
+        assert_eq!(playlists[0].items[0].isrc.as_deref(), Some("ID1"));
+    }
+
+    #[test]
+    fn soundiiz_collection_review_reports_duplicate_ids_and_unknown_fields() {
+        let json = r#"[{"platform":"tidal","type":"track","id":"a","title":"First"},{"platform":"tidal","type":"track","id":"a","title":"First"}]"#;
+        let entities = parse(json, "tracks").unwrap();
+        let prepared = PreparedSoundiizCollection {
+            identity: "test".into(),
+            file_name: "test.json".into(),
+            name: "Test".into(),
+            kind: "tracks".into(),
+            entities,
+            source_path: std::path::PathBuf::new(),
+            source_digest: [0; 32],
+        };
+        let preview = prepared.preview(0, 50);
+        assert_eq!(preview.total, 2);
+        assert!(!preview.rows[0].duplicate);
+        assert!(preview.rows[1].duplicate);
+        assert_eq!(preview.rows[0].name.as_deref(), Some("First"));
+        assert_eq!(preview.rows[0].artist, None);
     }
 }

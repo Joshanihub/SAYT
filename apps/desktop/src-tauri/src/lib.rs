@@ -4,7 +4,7 @@ use std::{
     error::Error,
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex, OnceLock,
     },
     thread,
@@ -17,23 +17,30 @@ use sayt_engine::{
 };
 use sayt_library::{
     AudiusPlaylistInput, BeatgridAnalysisRecord, BpmAnalysisProgress, BpmAnalysisStart,
-    BridgeCopySummary, BridgeImportSummary, BridgeMatchCandidate, BridgePlaylist,
-    BridgePlaylistDetail, CollectionPage, KeyPreparation, LibraryCatalog, LibraryCollection,
-    LibraryFolder, MarkerAcceptance, MarkerAnalysisProgress, MarkerPreparation, MarkerSuggestion,
-    MusicalKey, OfflineLibrary, OfflinePage, OfflinePlaylist, OfflineTrack, OnlineMatch,
-    OnlineTrackMetadata, PhrasePreparation, PhraseProposal, PhraseSection, PhraseSectionKind,
-    PreparationCuePoint, PreparationLoopRegion, ScanCancellation, ScanProgress, ScanStart,
-    SourceCollection, TrackPage, TrackQuery,
+    BridgeCopySummary, BridgeImportPreview, BridgeImportSummary, BridgeMatchCandidate,
+    BridgePlaylist, BridgePlaylistDetail, BridgeReviewPage, CollectionPage, KeyPreparation,
+    LibraryCatalog, LibraryCollection, LibraryFolder, MarkerAcceptance, MarkerAnalysisProgress,
+    MarkerPreparation, MarkerSuggestion, MusicalKey, OfflineImportPreview, OfflineLibrary,
+    OfflinePage, OfflinePlaylist, OfflineTrack, OnlineMatch, OnlineTrackMetadata,
+    PhrasePreparation, PhraseProposal, PhraseSection, PhraseSectionKind, PreparationCuePoint,
+    PreparationLoopRegion, PreparedBridgeImport, PreparedOfflineImport, PreparedSoundiizCollection,
+    ScanCancellation, ScanProgress, ScanStart, SoundiizCollectionPreview, SourceCollection,
+    TrackPage, TrackQuery,
 };
 use tauri::{Emitter, Manager};
 use tracing_subscriber::EnvFilter;
 
 mod audio_service;
 mod hot_cues;
+mod soundiiz_handoff;
 
 #[derive(Clone)]
 struct LibraryService {
     data_directory: PathBuf,
+    bridge_preview: Arc<Mutex<Option<(u64, PreparedBridgeImport)>>>,
+    offline_preview: Arc<Mutex<Option<(u64, PreparedOfflineImport)>>>,
+    soundiiz_preview: Arc<Mutex<Option<(u64, PreparedSoundiizCollection)>>>,
+    bridge_preview_sequence: Arc<AtomicU64>,
     scan_active: Arc<AtomicBool>,
     scan_progress: Arc<Mutex<Option<ScanProgress>>>,
     cancellation: ScanCancellation,
@@ -54,6 +61,10 @@ impl LibraryService {
     fn new(data_directory: PathBuf) -> Self {
         Self {
             data_directory,
+            bridge_preview: Arc::new(Mutex::new(None)),
+            offline_preview: Arc::new(Mutex::new(None)),
+            soundiiz_preview: Arc::new(Mutex::new(None)),
+            bridge_preview_sequence: Arc::new(AtomicU64::new(0)),
             scan_active: Arc::new(AtomicBool::new(false)),
             scan_progress: Arc::new(Mutex::new(None)),
             cancellation: ScanCancellation::default(),
@@ -1467,6 +1478,97 @@ async fn bridge_import_soundiiz_tidal(
     .map_err(|_| "The Soundiiz import could not finish.")?
 }
 
+#[derive(serde::Serialize)]
+struct PendingSoundiizPreview {
+    id: u64,
+    preview: SoundiizCollectionPreview,
+}
+
+#[tauri::command]
+async fn soundiiz_collection_preview(
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+    kind: String,
+) -> Result<Option<PendingSoundiizPreview>, String> {
+    let Some(path) = select_bridge_export(app, "soundiiz tidal").await? else {
+        return Ok(None);
+    };
+    let service = library.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let prepared = service
+            .catalog()?
+            .prepare_soundiiz_collection(&path, &kind)?;
+        let preview = prepared.preview(0, 50);
+        let id = service
+            .bridge_preview_sequence
+            .fetch_add(1, Ordering::AcqRel)
+            + 1;
+        *service
+            .soundiiz_preview
+            .lock()
+            .map_err(|_| "Could not hold the Soundiiz preview.")? = Some((id, prepared));
+        Ok(Some(PendingSoundiizPreview { id, preview }))
+    })
+    .await
+    .map_err(|_| "The Soundiiz preview could not finish.")?
+}
+
+#[tauri::command]
+fn soundiiz_collection_preview_page(
+    library: tauri::State<'_, LibraryService>,
+    id: u64,
+    offset: usize,
+) -> Result<SoundiizCollectionPreview, String> {
+    let pending = library
+        .soundiiz_preview
+        .lock()
+        .map_err(|_| "Could not read the Soundiiz preview.")?;
+    let prepared = &pending
+        .as_ref()
+        .filter(|(current, _)| *current == id)
+        .ok_or("The Soundiiz preview expired. Select the file again.")?
+        .1;
+    Ok(prepared.preview(offset, 50))
+}
+
+#[tauri::command]
+async fn soundiiz_collection_confirm(
+    library: tauri::State<'_, LibraryService>,
+    id: u64,
+) -> Result<(u32, u32), String> {
+    let service = library.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let prepared = {
+            let mut pending = service
+                .soundiiz_preview
+                .lock()
+                .map_err(|_| "Could not read the Soundiiz preview.")?;
+            if !pending.as_ref().is_some_and(|(current, _)| *current == id) {
+                return Err("The Soundiiz preview expired. Select the file again.".into());
+            }
+            pending.take().expect("matching preview exists").1
+        };
+        service.catalog()?.commit_soundiiz_collection(prepared)
+    })
+    .await
+    .map_err(|_| "The Soundiiz import could not finish.")?
+}
+
+#[tauri::command]
+fn soundiiz_collection_cancel(
+    library: tauri::State<'_, LibraryService>,
+    id: u64,
+) -> Result<(), String> {
+    let mut pending = library
+        .soundiiz_preview
+        .lock()
+        .map_err(|_| "Could not close the Soundiiz preview.")?;
+    if pending.as_ref().is_some_and(|(current, _)| *current == id) {
+        *pending = None;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn bridge_source_collections(
     library: tauri::State<'_, LibraryService>,
@@ -1548,6 +1650,97 @@ async fn offline_opensubsonic_import(
     })
     .await
     .map_err(|_| "The offline import could not finish.")?
+}
+
+#[derive(serde::Serialize)]
+struct PendingOfflinePreview {
+    id: u64,
+    preview: OfflineImportPreview,
+}
+
+#[tauri::command]
+async fn offline_opensubsonic_preview(
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+) -> Result<Option<PendingOfflinePreview>, String> {
+    let Some(path) = select_bridge_export(app, "opensubsonic").await? else {
+        return Ok(None);
+    };
+    let service = library.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let prepared = sayt_library::prepare_offline_opensubsonic(&path)?;
+        let preview = prepared.preview(0, 50);
+        let id = service
+            .bridge_preview_sequence
+            .fetch_add(1, Ordering::AcqRel)
+            + 1;
+        *service
+            .offline_preview
+            .lock()
+            .map_err(|_| "Could not hold the offline preview.")? = Some((id, prepared));
+        Ok(Some(PendingOfflinePreview { id, preview }))
+    })
+    .await
+    .map_err(|_| "The offline preview could not finish.")?
+}
+
+#[tauri::command]
+fn offline_opensubsonic_preview_page(
+    library: tauri::State<'_, LibraryService>,
+    id: u64,
+    offset: usize,
+) -> Result<OfflineImportPreview, String> {
+    let pending = library
+        .offline_preview
+        .lock()
+        .map_err(|_| "Could not read the offline preview.")?;
+    let prepared = &pending
+        .as_ref()
+        .filter(|(current, _)| *current == id)
+        .ok_or("The offline preview expired. Select the file again.")?
+        .1;
+    Ok(prepared.preview(offset, 50))
+}
+
+#[tauri::command]
+async fn offline_opensubsonic_confirm(
+    library: tauri::State<'_, LibraryService>,
+    id: u64,
+    library_id: Option<String>,
+) -> Result<String, String> {
+    let service = library.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let prepared = {
+            let mut pending = service
+                .offline_preview
+                .lock()
+                .map_err(|_| "Could not read the offline preview.")?;
+            if !pending.as_ref().is_some_and(|(current, _)| *current == id) {
+                return Err("The offline preview expired. Select the file again.".into());
+            }
+            pending.take().expect("matching preview exists").1
+        };
+        service
+            .catalog()?
+            .commit_offline_opensubsonic(prepared, library_id.as_deref())
+    })
+    .await
+    .map_err(|_| "The offline import could not finish.")?
+}
+
+#[tauri::command]
+fn offline_opensubsonic_cancel(
+    library: tauri::State<'_, LibraryService>,
+    id: u64,
+) -> Result<(), String> {
+    let mut pending = library
+        .offline_preview
+        .lock()
+        .map_err(|_| "Could not close the offline preview.")?;
+    if pending.as_ref().is_some_and(|(current, _)| *current == id) {
+        *pending = None;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -1632,6 +1825,24 @@ async fn bridge_pick_export(
     library: LibraryService,
     provider: &str,
 ) -> Result<Option<BridgeImportSummary>, String> {
+    let Some(path) = select_bridge_export(app, provider).await? else {
+        return Ok(None);
+    };
+    let provider = provider.to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        let catalog = library.catalog()?;
+        let prepared = catalog.prepare_bridge_import(&path, &provider)?;
+        catalog.commit_bridge_import(prepared)
+    })
+    .await
+    .map_err(|_| "The playlist import could not finish. Try again.".to_string())?
+    .map(Some)
+}
+
+async fn select_bridge_export(
+    app: tauri::AppHandle,
+    provider: &str,
+) -> Result<Option<PathBuf>, String> {
     use tauri_plugin_dialog::DialogExt;
 
     let (title, filter, extension) = match provider {
@@ -1645,6 +1856,11 @@ async fn bridge_pick_export(
         "opensubsonic" => (
             "Choose an OpenSubsonic JSON response",
             "OpenSubsonic JSON",
+            "json",
+        ),
+        "soundiiz tidal" => (
+            "Choose a Soundiiz TIDAL playlist export",
+            "Soundiiz export",
             "json",
         ),
         "spotify" => (
@@ -1674,10 +1890,15 @@ async fn bridge_pick_export(
         ),
     };
     let (sender, receiver) = futures_channel::oneshot::channel();
+    let extensions: &[&str] = if provider == "soundiiz tidal" {
+        &["json", "csv"]
+    } else {
+        std::slice::from_ref(&extension)
+    };
     app.dialog()
         .file()
         .set_title(title)
-        .add_filter(filter, &[extension])
+        .add_filter(filter, extensions)
         .pick_file(move |selection| {
             let _ = sender.send(selection);
         });
@@ -1691,24 +1912,120 @@ async fn bridge_pick_export(
         .as_path()
         .ok_or_else(|| "Choose a playlist export stored on this computer.".to_string())?
         .to_path_buf();
-    let provider = provider.to_owned();
+    Ok(Some(path))
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PendingBridgePreview {
+    id: u64,
+    preview: BridgeImportPreview,
+}
+
+#[tauri::command]
+fn bridge_review_page(
+    library: tauri::State<'_, LibraryService>,
+    id: u64,
+    offset: u32,
+    limit: u32,
+) -> Result<BridgeReviewPage, String> {
+    let pending = library
+        .bridge_preview
+        .lock()
+        .map_err(|_| "Could not read the import preview.")?;
+    let prepared = &pending
+        .as_ref()
+        .filter(|(current, _)| *current == id)
+        .ok_or("This import preview has expired. Select the export again.")?
+        .1;
+    library
+        .catalog()?
+        .bridge_review_page(prepared, offset, limit)
+}
+
+#[tauri::command]
+fn bridge_review_match(
+    library: tauri::State<'_, LibraryService>,
+    id: u64,
+    playlist_key: String,
+    item_key: String,
+    track_id: Option<String>,
+) -> Result<(), String> {
+    let mut pending = library
+        .bridge_preview
+        .lock()
+        .map_err(|_| "Could not read the import preview.")?;
+    let prepared = &mut pending
+        .as_mut()
+        .filter(|(current, _)| *current == id)
+        .ok_or("This import preview has expired. Select the export again.")?
+        .1;
+    library
+        .catalog()?
+        .bridge_review_match(prepared, &playlist_key, &item_key, track_id.as_deref())
+}
+
+#[tauri::command]
+async fn bridge_preview_export(
+    app: tauri::AppHandle,
+    library: tauri::State<'_, LibraryService>,
+    provider: String,
+) -> Result<Option<PendingBridgePreview>, String> {
+    let Some(path) = select_bridge_export(app, &provider).await? else {
+        return Ok(None);
+    };
+    let service = library.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let catalog = library.catalog()?;
-        match provider.as_str() {
-            "serato" => catalog.import_serato_crate(&path),
-            "traktor" => catalog.import_traktor(&path),
-            "apple music" => catalog.import_apple_music(&path),
-            "opensubsonic" => catalog.import_opensubsonic(&path),
-            "spotify" => catalog.import_spotify(&path),
-            "youtube music" => catalog.import_youtube_music(&path),
-            "tidal" => catalog.import_tidal_csv(&path),
-            "custom csv" => catalog.import_interchange_csv(&path),
-            _ => catalog.import_rekordbox(&path),
-        }
+        let catalog = service.catalog()?;
+        let prepared = catalog.prepare_bridge_import(&path, &provider)?;
+        let preview = catalog.bridge_import_preview(&prepared)?;
+        let id = service
+            .bridge_preview_sequence
+            .fetch_add(1, Ordering::AcqRel)
+            + 1;
+        *service
+            .bridge_preview
+            .lock()
+            .map_err(|_| "Could not hold the import preview.")? = Some((id, prepared));
+        Ok(Some(PendingBridgePreview { id, preview }))
+    })
+    .await
+    .map_err(|_| "The playlist preview could not finish. Try again.".to_string())?
+}
+
+#[tauri::command]
+async fn bridge_confirm_export(
+    library: tauri::State<'_, LibraryService>,
+    id: u64,
+) -> Result<BridgeImportSummary, String> {
+    let service = library.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let prepared = {
+            let mut pending = service
+                .bridge_preview
+                .lock()
+                .map_err(|_| "Could not read the import preview.")?;
+            if !pending.as_ref().is_some_and(|(current, _)| *current == id) {
+                return Err("This import preview has expired. Select the export again.".into());
+            }
+            pending.take().expect("matching preview exists").1
+        };
+        service.catalog()?.commit_bridge_import(prepared)
     })
     .await
     .map_err(|_| "The playlist import could not finish. Try again.".to_string())?
-    .map(Some)
+}
+
+#[tauri::command]
+fn bridge_cancel_export(library: tauri::State<'_, LibraryService>, id: u64) -> Result<(), String> {
+    let mut pending = library
+        .bridge_preview
+        .lock()
+        .map_err(|_| "Could not close the import preview.")?;
+    if pending.as_ref().is_some_and(|(current, _)| *current == id) {
+        *pending = None;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -1961,70 +2278,86 @@ async fn studio_export_wav(
 }
 
 #[tauri::command]
-fn load_library_track(
-    library: tauri::State<'_, LibraryService>,
-    audio: tauri::State<'_, AudioService>,
+async fn load_library_track(
+    app: tauri::AppHandle,
     track_id: String,
     deck: usize,
 ) -> Result<MixerSnapshot, String> {
-    let catalog = library.catalog()?;
-    load_catalog_track(&catalog, &audio, &track_id, deck)
+    tauri::async_runtime::spawn_blocking(move || {
+        let library = app.state::<LibraryService>();
+        let audio = app.state::<AudioService>();
+        load_catalog_track(&library, &audio, &track_id, deck)
+    })
+    .await
+    .map_err(|_| "The track loading worker stopped unexpectedly.".to_string())?
 }
 
 #[tauri::command]
-fn load_prepared_marker(
-    library: tauri::State<'_, LibraryService>,
-    audio: tauri::State<'_, AudioService>,
+async fn load_prepared_marker(
+    app: tauri::AppHandle,
     track_id: String,
     deck: usize,
     marker_kind: String,
     marker_id: i64,
 ) -> Result<MixerSnapshot, String> {
-    let catalog = library.catalog()?;
-    let position = match marker_kind.as_str() {
-        "cue" => {
-            let cue = catalog
-                .preparation_cue_points(&track_id)?
-                .into_iter()
-                .find(|cue| cue.id == marker_id)
-                .ok_or_else(|| "This preparation cue is no longer available.".to_string())?;
-            PreparedPosition::Cue(cue.position_ms as f64 / 1_000.0)
-        }
-        "loop" => {
-            let region = catalog
-                .preparation_loop_regions(&track_id)?
-                .into_iter()
-                .find(|region| region.id == marker_id)
-                .ok_or_else(|| "This preparation loop is no longer available.".to_string())?;
-            if region.end_ms.saturating_sub(region.start_ms) < 50 {
-                return Err("A deck loop must be at least 50 ms long.".to_string());
+    tauri::async_runtime::spawn_blocking(move || {
+        let library = app.state::<LibraryService>();
+        let audio = app.state::<AudioService>();
+        let catalog = library.catalog()?;
+        let position = match marker_kind.as_str() {
+            "cue" => {
+                let cue = catalog
+                    .preparation_cue_points(&track_id)?
+                    .into_iter()
+                    .find(|cue| cue.id == marker_id)
+                    .ok_or_else(|| "This preparation cue is no longer available.".to_string())?;
+                PreparedPosition::Cue(cue.position_ms as f64 / 1_000.0)
             }
-            PreparedPosition::Loop {
-                start: region.start_ms as f64 / 1_000.0,
-                end: region.end_ms as f64 / 1_000.0,
+            "loop" => {
+                let region = catalog
+                    .preparation_loop_regions(&track_id)?
+                    .into_iter()
+                    .find(|region| region.id == marker_id)
+                    .ok_or_else(|| "This preparation loop is no longer available.".to_string())?;
+                if region.end_ms.saturating_sub(region.start_ms) < 50 {
+                    return Err("A deck loop must be at least 50 ms long.".to_string());
+                }
+                PreparedPosition::Loop {
+                    start: region.start_ms as f64 / 1_000.0,
+                    end: region.end_ms as f64 / 1_000.0,
+                }
             }
+            _ => return Err("Choose a preparation cue or loop.".to_string()),
+        };
+        let path = catalog.resolve_track_path(&track_id)?;
+        let bpm = catalog.playback_bpm(&track_id)?;
+        drop(catalog);
+        let snapshot = audio.load_prepared_track(deck, &path, position)?;
+        if let Some(bpm) = bpm {
+            audio.set_manual_bpm(deck, source_track_id_for_deck(&snapshot, deck)?, bpm)
+        } else {
+            Ok(snapshot)
         }
-        _ => return Err("Choose a preparation cue or loop.".to_string()),
-    };
-    let path = catalog.resolve_track_path(&track_id)?;
-    let bpm = catalog.playback_bpm(&track_id)?;
-    let snapshot = audio.load_prepared_track(deck, &path, position)?;
-    if let Some(bpm) = bpm {
-        audio.set_manual_bpm(deck, source_track_id_for_deck(&snapshot, deck)?, bpm)
-    } else {
-        Ok(snapshot)
-    }
+    })
+    .await
+    .map_err(|_| "The track loading worker stopped unexpectedly.".to_string())?
 }
 
 fn load_catalog_track(
-    catalog: &LibraryCatalog,
+    library: &LibraryService,
     audio: &AudioService,
     track_id: &str,
     deck: usize,
 ) -> Result<MixerSnapshot, String> {
-    let path = catalog.resolve_track_path(track_id)?;
+    let (path, bpm) = {
+        let catalog = library.catalog()?;
+        (
+            catalog.resolve_track_path(track_id)?,
+            catalog.playback_bpm(track_id)?,
+        )
+    };
     let snapshot = audio.load_track(deck, &path)?;
-    if let Some(bpm) = catalog.playback_bpm(track_id)? {
+    if let Some(bpm) = bpm {
         let engine_track_id = source_track_id_for_deck(&snapshot, deck)?;
         audio.set_manual_bpm(deck, engine_track_id, bpm)
     } else {
@@ -2067,6 +2400,16 @@ fn set_playing(
 }
 
 #[tauri::command]
+fn update_deck_jog(
+    audio: tauri::State<'_, AudioService>,
+    deck: usize,
+    source_track_id: String,
+    update: sayt_engine::JogUpdate,
+) -> Result<(), String> {
+    audio.update_jog(deck, &source_track_id, update)
+}
+
+#[tauri::command]
 fn stop_track(audio: tauri::State<'_, AudioService>, deck: usize) -> Result<MixerSnapshot, String> {
     audio.stop_track(deck)
 }
@@ -2093,6 +2436,25 @@ fn set_deck_pitch(
     percent: f32,
 ) -> Result<MixerSnapshot, String> {
     audio.set_pitch(deck, &source_track_id, percent)
+}
+
+#[tauri::command]
+fn sync_deck(
+    audio: tauri::State<'_, AudioService>,
+    deck: usize,
+    source_track_id: String,
+    reference_track_id: String,
+) -> Result<MixerSnapshot, String> {
+    audio.sync_deck(deck, &source_track_id, &reference_track_id)
+}
+
+#[tauri::command]
+fn set_deck_color_filter(
+    audio: tauri::State<'_, AudioService>,
+    deck: usize,
+    amount: f32,
+) -> Result<MixerSnapshot, String> {
+    audio.set_color_filter(deck, amount)
 }
 
 #[tauri::command]
@@ -2136,7 +2498,25 @@ async fn pick_track(app: tauri::AppHandle, deck: usize) -> Result<MixerSnapshot,
     let path = file.as_path().ok_or_else(|| {
         "The selected audio file does not have a local filesystem path".to_string()
     })?;
-    app.state::<AudioService>().load_track(deck, path)
+    let path = path.to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<AudioService>().load_track(deck, &path)
+    })
+    .await
+    .map_err(|_| "The track loading worker stopped unexpectedly.".to_string())?
+}
+
+#[tauri::command]
+fn deck_load_progress(
+    audio: tauri::State<'_, AudioService>,
+    deck: usize,
+) -> Result<Option<sayt_engine::DecodeProgressSnapshot>, String> {
+    audio.load_progress(deck)
+}
+
+#[tauri::command]
+fn cancel_deck_load(audio: tauri::State<'_, AudioService>, deck: usize) -> Result<(), String> {
+    audio.cancel_load(deck)
 }
 
 #[tauri::command]
@@ -2331,13 +2711,18 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             list_devices,
             select_device,
             set_playing,
+            update_deck_jog,
             stop_track,
             stop_all,
             seek_track,
             set_deck_pitch,
+            sync_deck,
+            set_deck_color_filter,
             set_deck_control,
             set_mixer,
             pick_track,
+            deck_load_progress,
+            cancel_deck_load,
             load_provider_track,
             list_audio_providers,
             engine_snapshot,
@@ -2410,15 +2795,29 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             library_remove_track_from_collection,
             library_move_playlist_track,
             bridge_import_rekordbox,
+            bridge_preview_export,
+            bridge_review_page,
+            bridge_review_match,
+            bridge_confirm_export,
+            bridge_cancel_export,
             bridge_import_traktor,
             bridge_import_serato,
             bridge_import_soundiiz_tidal,
+            soundiiz_handoff::soundiiz_create_import_link,
+            soundiiz_collection_preview,
+            soundiiz_collection_preview_page,
+            soundiiz_collection_confirm,
+            soundiiz_collection_cancel,
             bridge_source_collections,
             bridge_source_members,
             bridge_source_collection_rename,
             bridge_import_apple_music,
             bridge_import_opensubsonic,
             offline_opensubsonic_import,
+            offline_opensubsonic_preview,
+            offline_opensubsonic_preview_page,
+            offline_opensubsonic_confirm,
+            offline_opensubsonic_cancel,
             offline_opensubsonic_libraries,
             offline_opensubsonic_playlists,
             offline_opensubsonic_tracks,

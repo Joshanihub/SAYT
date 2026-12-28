@@ -102,6 +102,11 @@ impl WavFrameReader {
         self.format
     }
 
+    /// Number of audio frames declared by the WAV data chunk.
+    pub fn duration_frames(&self) -> u32 {
+        self.reader.duration()
+    }
+
     /// Returns `None` at the end of the data chunk. An error terminates the read.
     pub fn next_frame(&mut self) -> Result<Option<DecodedWavFrame>, String> {
         match self.state {

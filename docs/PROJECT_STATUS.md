@@ -5,6 +5,24 @@
 **Date:** 2026-12-28<br>
 **Version:** 0.5.3
 
+## Stitch redesign — Phase 1 approved; Phase 2 awaiting founder review
+
+The founder approved Phase 1. Its DJ workspace includes per-deck
+jog/waveform switching and adjustable wheel sizes, with the implementation and
+verification evidence recorded in the Phase 1 review documents. Library,
+Preparation, and Bridge source changes and automated checks are recorded in
+the [Phase 2 review](evidence/SAYT_PHASE_2_REVIEW.md). Native Phase 2 workflow
+verification remains incomplete; Phase 2 is not approved and Phase 3 has not
+started. Other represented work remains listed in the
+[implementation matrix](STITCH_IMPLEMENTATION_MATRIX.md).
+
+The founder authorized implementation to continue while native verification is
+deferred. The next Stitch screen in the matrix is Screen 05, Audio & Device
+Settings. Work on this screen must use real supported output-device behavior
+and explicit unavailable states. This authorization does not approve Phase 2
+or satisfy the broader M1 physical-audio gate required before M2 reliability
+acceptance in the master roadmap.
+
 The controlling execution mandate is [`SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md`](SAYT_FULL_AUTONOMOUS_PRODUCT_IMPLEMENTATION_PROMPT.md) (SHA-256 `9ecc53cb9009bb2cba656c7ead95e57635f7b88b01ff3c971d7fa5dc314d1f8b`). Product scope, architecture and design intent remain grounded in the aligned [Master Implementation Guide](SAYT_CODEX_MASTER_IMPLEMENTATION_GUIDE.md) v2.1.4 and [Mochy-Inspired UI/UX Design Direction](SAYT_MOCHY_INSPIRED_UI_UX_DESIGN_DIRECTION.md) v1.0.3.
 
 ## M3 Screen 04 automatic phrase detection — current implementation status
@@ -253,3 +271,36 @@ Remaining implementation increments, in order
 
 Existing explicit marker loading remains separate from automatic analysis and
 does not enable quantized transport.
+
+### Stitch Phase 2 review
+
+Library, Preparation and Bridge source changes are implemented with automated
+checks recorded in [the Phase 2 review](evidence/SAYT_PHASE_2_REVIEW.md).
+Soundiiz exports and offline OpenSubsonic snapshots now require staged review
+and confirmation; the separate Soundiiz playlist handoff also requires user
+confirmation before sending. OpenSubsonic remains an offline JSON workflow,
+not a live server client.
+Operator steps and recovery paths are in
+[the Bridge import runbook](runbook/bridge-imports.md).
+
+The native Tauri development command built and launched the current app twice.
+An existing Windows capture API produced three genuine DJ-screen screenshots;
+two were taken with the client area checked at 1440×900. One shows a WAV
+already visible in Deck A, without proving its catalog identity or artwork
+association. The fresh-app capture shows both decks empty and the catalog at 0
+tracks. No Library, Preparation, or Bridge workflow was completed. The
+computer-use helper and its required node_repl entry point fail during
+initialization with Windows error 3. A read-only accessibility query worked,
+but a Library invocation produced no observable route change; after a Deck A
+Load invocation, the dev session exited with code -1. The cause is unknown,
+the SAYT process is absent, and no matching Windows Application log entry was
+found. See [Phase 2 native evidence and the manual verification checklist](evidence/SAYT_PHASE_2_REVIEW.md).
+
+With CARGO_INCREMENTAL=0, the full Rust workspace test suite passed (225
+passed, 4 ignored), along with the library tests, all-target cargo check and
+strict Clippy. Frontend results, the six known Prettier baseline failures,
+exact screenshot descriptions, the Bridge source limits, and the complete
+working-tree inventory are recorded in the Phase 2 review. No cache or user
+file was deleted. The last measured free space on the shared C:/TEMP volume
+after the native build was about 0.51 GiB. Phase 2 awaits founder inspection
+and approval; Phase 3 has not started.

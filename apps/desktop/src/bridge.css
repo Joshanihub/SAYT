@@ -82,6 +82,19 @@
   background: var(--surface);
 }
 
+.bridge-import-review {
+  min-width: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.bridge-staged-tracks > .bridge-list,
+.bridge-import-review > .bridge-list {
+  max-height: 24rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
 .bridge-sidebar,
 .bridge-content,
 .bridge-picker {

@@ -17,6 +17,11 @@ fn text(value: &Value, key: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+pub(super) fn server_type(json: &str) -> Option<String> {
+    let root: Value = serde_json::from_str(json).ok()?;
+    text(root.get("subsonic-response")?, "type")
+}
+
 pub(super) fn parse(json: &str) -> Result<Vec<SourcePlaylist>, String> {
     let root: Value = serde_json::from_str(json)
         .map_err(|_| "Choose an OpenSubsonic JSON response.".to_string())?;
@@ -68,14 +73,34 @@ pub(super) fn parse(json: &str) -> Result<Vec<SourcePlaylist>, String> {
     }
     let mut occurrences = HashMap::<String, usize>::new();
     let mut items = Vec::with_capacity(songs.len());
-    for song in songs {
-        if song.get("isDir").and_then(Value::as_bool) == Some(true)
-            || song.get("isVideo").and_then(Value::as_bool) == Some(true)
-        {
-            return Err("The response contains a directory or video instead of a song.".into());
+    for (position, song) in songs.into_iter().enumerate() {
+        let unsupported = song.get("isDir").and_then(Value::as_bool) == Some(true)
+            || song.get("isVideo").and_then(Value::as_bool) == Some(true);
+        let id = text(song, "id");
+        let title = text(song, "title");
+        if unsupported || id.is_none() || title.is_none() {
+            let issue = if unsupported {
+                "Unsupported OpenSubsonic media"
+            } else {
+                "Invalid OpenSubsonic entry"
+            };
+            let key = identity_hash(&["invalid", &position.to_string()]);
+            items.push(SourceTrack {
+                key: key.clone(),
+                source_id: format!("invalid:{key}"),
+                title: issue.into(),
+                artist: None,
+                album: None,
+                duration_ms: None,
+                isrc: None,
+                location: None,
+                artwork_url: None,
+                source_url: None,
+            });
+            continue;
         }
-        let id = text(song, "id").ok_or("An OpenSubsonic song has no ID.")?;
-        let title = text(song, "title").ok_or("An OpenSubsonic song has no title.")?;
+        let id = id.expect("checked song ID");
+        let title = title.expect("checked song title");
         let occurrence = occurrences.entry(id.clone()).or_default();
         let key = identity_hash(&[&id, &occurrence.to_string()]);
         *occurrence += 1;
@@ -93,7 +118,7 @@ pub(super) fn parse(json: &str) -> Result<Vec<SourcePlaylist>, String> {
                 .and_then(|seconds| seconds.checked_mul(1_000))
                 .filter(|ms| *ms > 0 && *ms <= 86_400_000)
                 .map(|ms| ms as i64),
-            isrc: None,
+            isrc: text(song, "isrc"),
             location: None,
         });
     }
@@ -108,6 +133,7 @@ pub(super) fn parse(json: &str) -> Result<Vec<SourcePlaylist>, String> {
 
 // Offline browsing keeps source references separate from playable local tracks.
 pub(super) struct OfflineImport {
+    pub server_type: Option<String>,
     pub tracks: Vec<OfflineSong>,
     pub playlists: Vec<OfflinePlaylist>,
 }
@@ -126,6 +152,7 @@ pub(super) struct OfflinePlaylist {
     pub name: String,
     pub declared_count: Option<i64>,
     pub entries: Option<Vec<Option<String>>>,
+    pub issues: Option<Vec<Option<String>>>,
 }
 
 fn source_id(value: &Value) -> Option<String> {
@@ -171,6 +198,12 @@ pub(super) fn parse_offline(json: &str) -> Result<OfflineImport, String> {
         return Err("The OpenSubsonic response did not report success.".into());
     }
     let mut imported = OfflineImport {
+        server_type: response
+            .get("type")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned),
         tracks: Vec::new(),
         playlists: Vec::new(),
     };
@@ -197,6 +230,7 @@ pub(super) fn parse_offline(json: &str) -> Result<OfflineImport, String> {
                     .and_then(Value::as_u64)
                     .and_then(|count| i64::try_from(count).ok()),
                 entries: None,
+                issues: None,
             });
         }
     } else if let Some(playlist) = response.get("playlist") {
@@ -222,23 +256,37 @@ pub(super) fn parse_offline(json: &str) -> Result<OfflineImport, String> {
                 return Err("The playlist contains too many entries.".into());
             }
             let mut references = Vec::with_capacity(entries.len());
+            let mut issues = Vec::with_capacity(entries.len());
             for entry in entries {
-                if let Some(song) = offline_song(entry)? {
-                    references.push(Some(song.id.clone()));
-                    imported.tracks.push(song);
-                } else {
-                    references.push(None);
+                match offline_song(entry) {
+                    Ok(Some(song)) => {
+                        references.push(Some(song.id.clone()));
+                        issues.push(None);
+                        imported.tracks.push(song);
+                    }
+                    Ok(None) => {
+                        references.push(None);
+                        issues.push(Some("Entry has no song ID.".into()));
+                    }
+                    Err(issue) => {
+                        references.push(None);
+                        issues.push(Some(issue));
+                    }
                 }
             }
-            Some(references)
+            Some((references, issues))
         } else {
             None
         };
+        let (entries, issues) = references
+            .map(|(references, issues)| (Some(references), Some(issues)))
+            .unwrap_or((None, None));
         imported.playlists.push(OfflinePlaylist {
             id,
             name,
             declared_count: count,
-            entries: references,
+            entries,
+            issues,
         });
     } else if let Some(song) = response.get("song") {
         imported

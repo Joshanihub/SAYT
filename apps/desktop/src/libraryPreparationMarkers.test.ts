@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  createPreparedMarkerLoadCommand,
   formatPreparationMarkerCount,
   getPreparationMarkerDisplayState,
   getPreparationCueDraftError,
@@ -22,6 +23,68 @@ describe("manual track-preparation markers", () => {
     expect(formatPreparationMarkerCount(0, 8, "failed")).toBe("—/8");
     expect(formatPreparationMarkerCount(0, 8, "loaded")).toBe("0/8");
     expect(formatPreparationMarkerCount(3, 8, "loaded")).toBe("3/8");
+  });
+
+  it("maps cues and loops to either deck using the native command contract", () => {
+    for (const { kind, deck, markerId } of [
+      { kind: "cue", deck: 0, markerId: 3 },
+      { kind: "cue", deck: 1, markerId: 4 },
+      { kind: "loop", deck: 0, markerId: 7 },
+      { kind: "loop", deck: 1, markerId: 8 },
+    ]) {
+      expect(
+        createPreparedMarkerLoadCommand({
+          trackId: "catalog-track",
+          deck,
+          kind,
+          markerId,
+        }),
+      ).toEqual({
+        command: "load_prepared_marker",
+        args: {
+          trackId: "catalog-track",
+          deck,
+          markerKind: kind,
+          markerId,
+        },
+      });
+    }
+  });
+
+  it("rejects invalid track, deck, marker kind, and marker identifiers", () => {
+    const validLoad = {
+      trackId: "catalog-track",
+      deck: 0 as const,
+      kind: "cue" as const,
+      markerId: 1,
+    };
+
+    expect(() =>
+      createPreparedMarkerLoadCommand({ ...validLoad, trackId: "  " }),
+    ).toThrow("catalog track is required");
+    expect(() =>
+      createPreparedMarkerLoadCommand({
+        ...validLoad,
+        deck: 2,
+      }),
+    ).toThrow("Choose Deck A or Deck B");
+    expect(() =>
+      createPreparedMarkerLoadCommand({
+        ...validLoad,
+        kind: "stem",
+      }),
+    ).toThrow("Choose a saved cue or loop");
+    for (const markerId of [
+      0,
+      -1,
+      1.5,
+      Number.NaN,
+      Number.MAX_SAFE_INTEGER + 1,
+    ]) {
+      expect(() =>
+        createPreparedMarkerLoadCommand({ ...validLoad, markerId }),
+      ).toThrow("preparation marker is invalid");
+    }
   });
 
   it("validates and sorts catalog cue points and loop regions", () => {

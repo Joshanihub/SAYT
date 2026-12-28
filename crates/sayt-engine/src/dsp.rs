@@ -20,6 +20,27 @@ pub(crate) struct BiquadCoefficients {
 }
 
 impl BiquadCoefficients {
+    fn color_filter(sample_rate: u32, amount: f32) -> Self {
+        if amount.abs() < f32::EPSILON {
+            return Self::normalized(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+        }
+        let ceiling = (sample_rate as f32 * 0.45).min(20_000.0);
+        let floor = 20.0_f32;
+        let cutoff = if amount < 0.0 {
+            floor * (ceiling / floor).powf(-amount)
+        } else {
+            ceiling * (floor / ceiling).powf(amount)
+        };
+        let omega = 2.0 * PI * cutoff / sample_rate as f32;
+        let cosine = omega.cos();
+        let alpha = omega.sin() / (2.0 * FILTER_Q);
+        let (b0, b1, b2) = if amount < 0.0 {
+            ((1.0 + cosine) / 2.0, -(1.0 + cosine), (1.0 + cosine) / 2.0)
+        } else {
+            ((1.0 - cosine) / 2.0, 1.0 - cosine, (1.0 - cosine) / 2.0)
+        };
+        Self::normalized(b0, b1, b2, 1.0 + alpha, -2.0 * cosine, 1.0 - alpha)
+    }
     fn normalized(b0: f32, b1: f32, b2: f32, a0: f32, a1: f32, a2: f32) -> Self {
         Self {
             b0: b0 / a0,
@@ -135,6 +156,41 @@ pub(crate) struct EqBank {
     high: [Biquad; 2],
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct ColorFilter {
+    channels: [Biquad; 2],
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ColorFilterCoefficients(BiquadCoefficients);
+
+impl ColorFilterCoefficients {
+    pub(crate) fn new(sample_rate: u32, amount: f32) -> Self {
+        Self(BiquadCoefficients::color_filter(sample_rate, amount))
+    }
+}
+
+impl ColorFilter {
+    pub(crate) fn new(coefficients: ColorFilterCoefficients) -> Self {
+        Self {
+            channels: [Biquad::new(coefficients.0); 2],
+        }
+    }
+
+    pub(crate) fn set_coefficients(&mut self, coefficients: ColorFilterCoefficients) {
+        for channel in &mut self.channels {
+            channel.set_coefficients(coefficients.0);
+        }
+    }
+
+    pub(crate) fn process(&mut self, frame: StereoFrame) -> StereoFrame {
+        StereoFrame {
+            left: self.channels[0].process(frame.left),
+            right: self.channels[1].process(frame.right),
+        }
+    }
+}
+
 impl EqBank {
     pub(crate) fn new(coefficients: EqCoefficients) -> Self {
         Self {
@@ -166,6 +222,30 @@ impl EqBank {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn color_filter_rms(frequency: f32, amount: f32) -> f32 {
+        let mut filter = ColorFilter::new(ColorFilterCoefficients::new(48_000, amount));
+        let mut sum = 0.0;
+        for sample_index in 0..24_000 {
+            let input = (2.0 * PI * frequency * sample_index as f32 / 48_000.0).sin() * 0.1;
+            let output = filter.process(StereoFrame {
+                left: input,
+                right: input,
+            });
+            if sample_index >= 4_000 {
+                sum += output.left * output.left;
+            }
+        }
+        (sum / 20_000.0).sqrt()
+    }
+
+    #[test]
+    fn color_filter_has_bypass_and_opposing_passbands() {
+        let bypass = color_filter_rms(1_000.0, 0.0);
+        assert!((bypass - 0.0707).abs() < 0.001);
+        assert!(color_filter_rms(6_000.0, -1.0) > color_filter_rms(60.0, -1.0) * 10.0);
+        assert!(color_filter_rms(60.0, 1.0) > color_filter_rms(6_000.0, 1.0) * 10.0);
+    }
 
     fn measured_rms(frequency: f32, coefficients: EqCoefficients) -> f32 {
         let mut filter = EqBank::new(coefficients);

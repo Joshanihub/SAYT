@@ -1,16 +1,15 @@
-//! Bounded, offline BPM estimation for supported integer PCM WAV files.
+//! Bounded, offline analysis of supported local decoded audio.
 //!
 //! The estimate is a periodicity heuristic, not a probability. Tracks with weak
 //! onset periodicity or unresolved half/double-tempo peaks are returned as
 //! uncertain so callers can keep the candidate separate from a user's choice.
 
 use std::{
-    fs,
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use hound::{SampleFormat, WavReader};
+use crate::analysis_pcm::AnalysisPcm;
 
 const ANALYSIS_VERSION: &str = "rms-onset-autocorrelation-v1";
 const ENVELOPE_RATE_HZ: usize = 100;
@@ -20,7 +19,6 @@ const MIN_BPM: f64 = 60.0;
 const MAX_BPM: f64 = 200.0;
 const MIN_PERIODICITY: f64 = 0.35;
 const OCTAVE_AMBIGUITY_RATIO: f64 = 0.80;
-const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_AUDIO_FRAMES: u64 = 32_000_000;
 const PROGRESS_FRAME_INTERVAL: u64 = 48_000;
 const GRID_LOW_PASS_HZ: f64 = 150.0;
@@ -94,47 +92,17 @@ pub(crate) fn analyze_wav_with_features(
     include_key: bool,
     include_phrases: bool,
 ) -> Result<AnalysisAttempt, String> {
-    let metadata = fs::metadata(path)
-        .map_err(|error| format!("Could not inspect the track for BPM analysis: {error}"))?;
-    if metadata.len() > MAX_FILE_BYTES {
-        return Err(format!(
-            "This file is {} bytes; BPM analysis is limited to {} bytes",
-            metadata.len(),
-            MAX_FILE_BYTES
-        ));
-    }
-
-    let reader = WavReader::open(path)
-        .map_err(|error| format!("Could not open this WAV for BPM analysis: {error}"))?;
-    let spec = reader.spec();
-    if spec.sample_format != SampleFormat::Int || !matches!(spec.bits_per_sample, 16 | 24 | 32) {
-        return Err(
-            "BPM analysis currently supports 16-, 24-, or 32-bit integer PCM WAV files".to_string(),
-        );
-    }
-    if !matches!(spec.channels, 1 | 2) {
-        return Err("BPM analysis currently supports mono or stereo WAV files".to_string());
-    }
-    if !(8_000..=192_000).contains(&spec.sample_rate) {
-        return Err("BPM analysis supports WAV sample rates from 8,000 to 192,000 Hz".to_string());
-    }
-
-    // `hound::WavReader::duration` is already expressed in frames, independent
-    // of channel count. Keep progress in frames to match `processed_frames`.
-    let total_frames = u64::from(reader.duration());
-    if total_frames == 0 {
-        return Err("This WAV contains no audio frames to analyze".to_string());
-    }
-    if total_frames > MAX_AUDIO_FRAMES {
-        return Err("This WAV exceeds the 32,000,000-frame BPM analysis limit".to_string());
-    }
-    let mut samples = reader.into_samples::<i32>();
+    let Some(mut samples) = AnalysisPcm::open(path, cancellation, &mut progress)? else {
+        return Ok(AnalysisAttempt::Cancelled);
+    };
+    let sample_rate = samples.sample_rate;
+    let channels = samples.channels;
+    let total_frames = samples.total_frames;
     let mut envelope = Vec::with_capacity(
-        (total_frames.min(MAX_AUDIO_FRAMES) as usize
-            / usize::try_from(spec.sample_rate).unwrap_or(1))
+        (total_frames.min(MAX_AUDIO_FRAMES) as usize / usize::try_from(sample_rate).unwrap_or(1))
             * ENVELOPE_RATE_HZ,
     );
-    let mut next_window_end = (u64::from(spec.sample_rate) / ENVELOPE_RATE_HZ as u64).max(1);
+    let mut next_window_end = (u64::from(sample_rate) / ENVELOPE_RATE_HZ as u64).max(1);
     let mut frame_samples = 0_u16;
     let mut frame_energy = 0.0_f64;
     let mut frame_peak = 0.0_f32;
@@ -142,7 +110,7 @@ pub(crate) fn analyze_wav_with_features(
     // Per-channel one-pole low pass. The residual supplies a contrasting
     // high band without an FFT or a second decode.
     let low_pass_alpha =
-        1.0 - (-std::f64::consts::TAU * GRID_LOW_PASS_HZ / f64::from(spec.sample_rate)).exp();
+        1.0 - (-std::f64::consts::TAU * GRID_LOW_PASS_HZ / f64::from(sample_rate)).exp();
     let mut low_pass = [0.0_f64; 2];
     let mut frame_low = 0.0_f64;
     let mut frame_high = 0.0_f64;
@@ -150,11 +118,11 @@ pub(crate) fn analyze_wav_with_features(
     let mut window_high = 0.0_f64;
     let mut bands = Vec::new();
     let mut key_collector =
-        include_key.then(|| crate::key_analysis::KeyCollector::new(spec.sample_rate));
+        include_key.then(|| crate::key_analysis::KeyCollector::new(sample_rate));
     let phrase_low_alpha =
-        1.0 - (-std::f64::consts::TAU * PHRASE_LOW_PASS_HZ / f64::from(spec.sample_rate)).exp();
+        1.0 - (-std::f64::consts::TAU * PHRASE_LOW_PASS_HZ / f64::from(sample_rate)).exp();
     let phrase_mid_alpha =
-        1.0 - (-std::f64::consts::TAU * PHRASE_MID_PASS_HZ / f64::from(spec.sample_rate)).exp();
+        1.0 - (-std::f64::consts::TAU * PHRASE_MID_PASS_HZ / f64::from(sample_rate)).exp();
     let mut phrase_low_pass = [0.0_f64; 2];
     let mut phrase_mid_pass = [0.0_f64; 2];
     let mut phrase_frame_bands = [0.0_f64; 3];
@@ -165,18 +133,13 @@ pub(crate) fn analyze_wav_with_features(
     let mut window_frames = 0_u64;
     let mut processed_frames = 0_u64;
     let mut waveform_peaks = vec![0.0_f32; WAVEFORM_PEAK_COUNT];
-    let scale = 2.0_f64.powi(i32::from(spec.bits_per_sample) - 1);
-
     loop {
         if processed_frames.is_multiple_of(4_096) && cancellation.load(Ordering::Acquire) {
             return Ok(AnalysisAttempt::Cancelled);
         }
-        let Some(sample) = samples.next() else {
+        let Some(normalized) = samples.next_sample()? else {
             break;
         };
-        let sample =
-            sample.map_err(|error| format!("Invalid PCM data during BPM analysis: {error}"))?;
-        let normalized = f64::from(sample) / scale;
         if include_key {
             frame_mono += normalized;
         }
@@ -200,13 +163,13 @@ pub(crate) fn analyze_wav_with_features(
         frame_energy += normalized * normalized;
         frame_peak = frame_peak.max(normalized.abs() as f32);
         frame_samples += 1;
-        if frame_samples < spec.channels {
+        if frame_samples < channels {
             continue;
         }
 
         frame_samples = 0;
         if let Some(collector) = key_collector.as_mut() {
-            if !collector.push(frame_mono / f64::from(spec.channels), cancellation) {
+            if !collector.push(frame_mono / f64::from(channels), cancellation) {
                 return Ok(AnalysisAttempt::Cancelled);
             }
             frame_mono = 0.0;
@@ -222,18 +185,18 @@ pub(crate) fn analyze_wav_with_features(
             *peak = peak.max(frame_peak.clamp(0.0, 1.0));
         }
         frame_peak = 0.0;
-        let channel_mean_square = frame_energy / f64::from(spec.channels);
+        let channel_mean_square = frame_energy / f64::from(channels);
         frame_energy = 0.0;
         window_energy += channel_mean_square;
         if include_grid {
-            window_low += frame_low / f64::from(spec.channels);
-            window_high += frame_high / f64::from(spec.channels);
+            window_low += frame_low / f64::from(channels);
+            window_high += frame_high / f64::from(channels);
             frame_low = 0.0;
             frame_high = 0.0;
         }
         if include_phrases {
             for band in 0..3 {
-                phrase_window_bands[band] += phrase_frame_bands[band] / f64::from(spec.channels);
+                phrase_window_bands[band] += phrase_frame_bands[band] / f64::from(channels);
             }
             phrase_frame_bands = [0.0; 3];
         }
@@ -264,7 +227,7 @@ pub(crate) fn analyze_wav_with_features(
             let completed_windows = envelope.len() as u64;
             next_window_end = completed_windows
                 .saturating_add(1)
-                .saturating_mul(u64::from(spec.sample_rate))
+                .saturating_mul(u64::from(sample_rate))
                 .div_ceil(ENVELOPE_RATE_HZ as u64);
         }
 
@@ -315,7 +278,7 @@ pub(crate) fn analyze_wav_with_features(
         beatgrid,
         key: key_collector.map(crate::key_analysis::KeyCollector::finish),
         phrase_frames: phrase_collector.map(crate::phrase_analysis::PhraseFeatureCollector::finish),
-        coverage_ms: (processed_frames.saturating_mul(1_000) / u64::from(spec.sample_rate)),
+        coverage_ms: (processed_frames.saturating_mul(1_000) / u64::from(sample_rate)),
     })))
 }
 
@@ -478,6 +441,48 @@ mod tests {
             writer.write_sample(sample).unwrap();
         }
         writer.finalize().unwrap();
+    }
+
+    #[test]
+    fn mp3_cbr_and_vbr_use_the_shared_preparation_analysis() {
+        for name in ["synthetic-cbr.mp3", "synthetic-vbr.mp3"] {
+            let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(name);
+            let mut progress = Vec::new();
+            let attempt = analyze_wav_with_features(
+                &path,
+                &AtomicBool::new(false),
+                |frames, total| progress.push((frames, total)),
+                true,
+                true,
+                true,
+            )
+            .unwrap();
+            let AnalysisAttempt::Complete(analysis) = attempt else {
+                panic!("{name} was cancelled");
+            };
+            assert!(analysis.coverage_ms >= 8_000, "{name}");
+            assert!(
+                analysis.waveform_peaks.iter().any(|peak| *peak > 0.01),
+                "{name}"
+            );
+            assert!(analysis.beatgrid.is_some(), "{name}");
+            assert!(analysis.key.is_some(), "{name}");
+            assert!(analysis.phrase_frames.is_some(), "{name}");
+            assert!(progress.iter().any(|(_, total)| total.is_some()), "{name}");
+        }
+    }
+
+    #[test]
+    fn mp3_analysis_can_cancel_during_the_frame_count() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/synthetic-cbr.mp3");
+        let cancelled = AtomicBool::new(false);
+        let attempt = analyze_wav(&path, &cancelled, |_, _| {
+            cancelled.store(true, Ordering::Release);
+        })
+        .unwrap();
+        assert_eq!(attempt, AnalysisAttempt::Cancelled);
     }
 
     #[test]

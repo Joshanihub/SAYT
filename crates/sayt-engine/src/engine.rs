@@ -20,9 +20,13 @@ use crate::{
         beat_duration_seconds, validate_beat_jump_size, validate_loop_roll_region,
         validate_loop_roll_size, validate_manual_bpm,
     },
-    decoder::{decode_track, open_stream_track, StereoFrame, Track},
-    dsp::{EqBank, EqCoefficients},
+    decode_progress::DecodeProgress,
+    decoder::{
+        decode_local_mp3, decode_track_with_progress, open_stream_track, StereoFrame, Track,
+    },
+    dsp::{ColorFilter, ColorFilterCoefficients, EqBank, EqCoefficients},
     hot_cue::{empty_hot_cue_slots, validate_hot_cue_slots, HotCueSlots},
+    jog::{JogMailbox, JogMode, JogUpdate},
     manual_loop::{validate_manual_loop, DEFAULT_MANUAL_LOOP_SIZE_SECONDS},
     provider::ProviderRegistry,
     stream::{StreamSample, StreamState},
@@ -34,6 +38,9 @@ const MAX_COMMANDS_PER_CALLBACK: usize = 16;
 const METER_DECAY_PER_CALLBACK: f32 = 0.92;
 const MAX_PITCH_PERCENT: f32 = 16.0;
 const PITCH_SMOOTHING_SECONDS: f64 = 0.01;
+const JOG_WATCHDOG_SECONDS: f64 = 0.5;
+const JOG_TRANSITION_SECONDS: f64 = 0.003;
+const MAX_SCRATCH_RATE: f64 = 8.0;
 
 type OpenedStream = (
     cpal::Stream,
@@ -72,18 +79,18 @@ pub struct DeckCapabilities {
 }
 
 impl DeckCapabilities {
-    fn local_mp3() -> Self {
+    fn local_mp3(seekable: bool) -> Self {
         Self {
             source_kind: DeckSourceKind::LocalMp3,
             can_play: true,
-            can_seek: false,
-            can_jog: false,
-            can_scratch: false,
+            can_seek: seekable,
+            can_jog: seekable,
+            can_scratch: seekable,
             can_pitch: true,
             can_time_stretch: false,
-            can_cue: false,
-            can_loop: false,
-            duration_known: false,
+            can_cue: seekable,
+            can_loop: seekable,
+            duration_known: seekable,
         }
     }
 
@@ -92,8 +99,8 @@ impl DeckCapabilities {
             source_kind: DeckSourceKind::LocalPcmWav,
             can_play: true,
             can_seek: true,
-            can_jog: false,
-            can_scratch: false,
+            can_jog: true,
+            can_scratch: true,
             can_pitch: true,
             can_time_stretch: false,
             can_cue: true,
@@ -130,6 +137,7 @@ pub struct DeckSnapshot {
     pub loaded: bool,
     pub filename: String,
     pub source_track_id: Option<String>,
+    pub track_generation: u64,
     pub duration_seconds: f64,
     pub position_seconds: f64,
     pub playing: bool,
@@ -139,6 +147,7 @@ pub struct DeckSnapshot {
     pub low: f32,
     pub mid: f32,
     pub high: f32,
+    pub color_filter: f32,
     pub waveform: Vec<f32>,
     pub hot_cues: HotCueSlots,
     pub hot_cue_warning: Option<String>,
@@ -182,6 +191,7 @@ struct DeckSettings {
     low: f32,
     mid: f32,
     high: f32,
+    color_filter: f32,
     hot_cues: HotCueSlots,
     hot_cue_warning: Option<String>,
     active_hot_cue_slot: Option<usize>,
@@ -205,6 +215,7 @@ impl Default for DeckSettings {
             low: 0.0,
             mid: 0.0,
             high: 0.0,
+            color_filter: 0.0,
             hot_cues: empty_hot_cue_slots(),
             hot_cue_warning: None,
             active_hot_cue_slot: None,
@@ -260,7 +271,11 @@ pub struct Engine {
     stream: Option<cpal::Stream>,
     selected_device: Option<String>,
     telemetry: Arc<Telemetry>,
+    last_jog_requests: [(u64, u64, u64, bool); 2],
 }
+
+/// Decoded local audio awaiting installation into a deck.
+pub struct PreparedLocalTrack(Track);
 
 impl Engine {
     pub fn new() -> Result<Self, String> {
@@ -272,6 +287,7 @@ impl Engine {
             stream: None,
             selected_device: None,
             telemetry: Arc::new(Telemetry::default()),
+            last_jog_requests: [(0, 0, 0, false); 2],
         })
     }
 
@@ -346,17 +362,39 @@ impl Engine {
 
     pub fn load_track(&mut self, deck: usize, path: &Path) -> Result<MixerSnapshot, String> {
         validate_deck(deck)?;
-        self.ensure_output_selected()?;
+        let progress = DecodeProgress::default();
+        let track = Self::prepare_local_track(path, &progress)?;
+        self.install_local_track(deck, track, &progress)
+    }
+
+    pub fn prepare_local_track(
+        path: &Path,
+        progress: &DecodeProgress,
+    ) -> Result<PreparedLocalTrack, String> {
         let is_mp3 = path
             .extension()
             .and_then(|extension| extension.to_str())
             .is_some_and(|extension| extension.eq_ignore_ascii_case("mp3"));
-        let track = Arc::new(if is_mp3 {
-            open_stream_track(path)?
+        let track = if is_mp3 {
+            match decode_local_mp3(path, progress)? {
+                Some(track) => track,
+                None => open_stream_track(path, progress)?,
+            }
         } else {
-            decode_track(path)?
-        });
-        self.install_track(deck, track)
+            decode_track_with_progress(path, progress)?
+        };
+        progress.check()?;
+        Ok(PreparedLocalTrack(track))
+    }
+
+    pub fn install_local_track(
+        &mut self,
+        deck: usize,
+        track: PreparedLocalTrack,
+        progress: &DecodeProgress,
+    ) -> Result<MixerSnapshot, String> {
+        progress.check()?;
+        self.install_track(deck, Arc::new(track.0))
     }
 
     /// Loads an authorised provider stream into the existing deck and mixer.
@@ -371,7 +409,6 @@ impl Engine {
         duration_ms: Option<u64>,
     ) -> Result<MixerSnapshot, String> {
         validate_deck(deck)?;
-        self.ensure_output_selected()?;
         let title = title.trim();
         let creator = creator.trim();
         if title.is_empty() || title.len() > 512 || creator.len() > 256 {
@@ -385,6 +422,7 @@ impl Engine {
         };
         let track = Arc::new(Track {
             frames: Arc::from(Vec::<StereoFrame>::new()),
+            disk: None,
             sample_rate: 48_000,
             channels: 2,
             duration_seconds: duration_ms
@@ -395,19 +433,21 @@ impl Engine {
             source_track_id: format!("{provider_id}:{track_id}"),
             waveform: Arc::from(Vec::<f32>::new()),
             stream: Some(stream),
+            local_mp3: false,
         });
         self.install_track(deck, track)
     }
 
     fn install_track(&mut self, deck: usize, track: Arc<Track>) -> Result<MixerSnapshot, String> {
         validate_deck(deck)?;
-        self.ensure_output_selected()?;
         let generation = self.settings.decks[deck].generation.wrapping_add(1);
-        self.enqueue(AudioCommand::LoadTrack {
-            deck,
-            generation,
-            track: Arc::clone(&track),
-        })?;
+        if self.command_sender.is_some() {
+            self.enqueue(AudioCommand::LoadTrack {
+                deck,
+                generation,
+                track: Arc::clone(&track),
+            })?;
+        }
         let settings = &mut self.settings.decks[deck];
         if let Some(stream) = settings
             .track
@@ -438,6 +478,7 @@ impl Engine {
                 let stream = reopened?;
                 let replacement = Arc::new(Track {
                     frames: Arc::clone(&old_track.frames),
+                    disk: old_track.disk.clone(),
                     sample_rate: old_track.sample_rate,
                     channels: old_track.channels,
                     duration_seconds: old_track.duration_seconds,
@@ -445,6 +486,7 @@ impl Engine {
                     source_track_id: old_track.source_track_id.clone(),
                     waveform: Arc::clone(&old_track.waveform),
                     stream: Some(stream),
+                    local_mp3: old_track.local_mp3,
                 });
                 self.install_track(deck, replacement)?;
             }
@@ -456,6 +498,49 @@ impl Engine {
         self.settings.decks[deck].playing = playing;
         self.telemetry.playing[deck].store(playing, Ordering::Release);
         Ok(self.snapshot())
+    }
+
+    /// Publish the latest platter state without changing the transport state.
+    pub fn update_jog(
+        &mut self,
+        deck: usize,
+        source_track_id: &str,
+        mut update: JogUpdate,
+    ) -> Result<(), String> {
+        validate_deck(deck)?;
+        let settings = &self.settings.decks[deck];
+        let track = settings
+            .track
+            .as_ref()
+            .ok_or("Load a track before using the platter")?;
+        if settings.generation != update.generation || track.source_track_id != source_track_id {
+            return Err("The deck changed tracks. Touch the platter again.".into());
+        }
+        if track.stream.is_some() || track.frame_count() == 0 {
+            return Err("Platter interaction requires a locally decoded, seekable track.".into());
+        }
+        if !update.offset_seconds.is_finite() || !update.velocity.is_finite() {
+            return Err("Platter movement must be finite.".into());
+        }
+        let (generation, gesture, sequence, closed) = self.last_jog_requests[deck];
+        if generation == update.generation
+            && (update.gesture_id < gesture
+                || (update.gesture_id == gesture && (closed || update.sequence <= sequence)))
+        {
+            return Ok(());
+        }
+        update.offset_seconds = update
+            .offset_seconds
+            .clamp(-track.duration_seconds, track.duration_seconds);
+        update.velocity = update.velocity.clamp(-8.0, 8.0);
+        self.last_jog_requests[deck] = (
+            update.generation,
+            update.gesture_id,
+            update.sequence,
+            !update.active,
+        );
+        self.telemetry.jog[deck].publish(update);
+        Ok(())
     }
 
     pub fn stop(&mut self, deck: usize) -> Result<MixerSnapshot, String> {
@@ -538,6 +623,79 @@ impl Engine {
         }
         validate_manual_bpm(bpm)?;
         self.settings.decks[deck].manual_bpm = Some(bpm);
+        Ok(self.snapshot())
+    }
+
+    /// Aligns this deck once to the other deck's manual beat grid and effective tempo.
+    pub fn sync_deck(
+        &mut self,
+        deck: usize,
+        source_track_id: &str,
+        reference_track_id: &str,
+    ) -> Result<MixerSnapshot, String> {
+        validate_deck(deck)?;
+        let reference = 1 - deck;
+        let target = &self.settings.decks[deck];
+        let leader = &self.settings.decks[reference];
+        let target_track = target
+            .track
+            .as_ref()
+            .ok_or("Load the target deck before syncing.")?;
+        let leader_track = leader
+            .track
+            .as_ref()
+            .ok_or("Load the reference deck before syncing.")?;
+        if target_track.source_track_id != source_track_id
+            || leader_track.source_track_id != reference_track_id
+        {
+            return Err("A deck changed tracks. Try syncing again.".into());
+        }
+        if target_track.stream.is_some() {
+            return Err("Sync requires a seekable target track.".into());
+        }
+        let target_bpm = target
+            .manual_bpm
+            .ok_or("Set the target deck's manual BPM before syncing.")?;
+        let leader_bpm = leader
+            .manual_bpm
+            .ok_or("Set the reference deck's manual BPM before syncing.")?;
+        let effective_bpm = leader_bpm * (1.0 + f64::from(leader.pitch_percent) / 100.0);
+        let pitch = ((effective_bpm / target_bpm - 1.0) * 100.0) as f32;
+        if !pitch.is_finite() || pitch.abs() > MAX_PITCH_PERCENT {
+            return Err("The reference tempo is outside this deck's pitch range.".into());
+        }
+        let target_position = self.current_position_seconds(deck)?;
+        let reference_position = self.current_position_seconds(reference)?;
+        let beat_seconds = 60.0 / target_bpm;
+        let phase = (reference_position * leader_bpm / 60.0).rem_euclid(1.0);
+        let nearest_beat = (target_position / beat_seconds - phase).round();
+        let last_beat = (target_track.duration_seconds / beat_seconds - phase).floor();
+        if last_beat < 0.0 {
+            return Err("The target track is too short for the reference beat phase.".into());
+        }
+        let position = (nearest_beat.clamp(0.0, last_beat) + phase) * beat_seconds;
+        let generation = target.generation;
+        self.enqueue(AudioCommand::SyncDeck {
+            deck,
+            generation,
+            position,
+            rate: 1.0 + f64::from(pitch) / 100.0,
+        })?;
+        let target = &mut self.settings.decks[deck];
+        target.position_seconds = position;
+        target.pitch_percent = pitch;
+        target.active_hot_cue_slot = None;
+        if target
+            .loop_in_seconds
+            .zip(target.loop_out_seconds)
+            .is_some_and(|(start, end)| position < start || position >= end)
+        {
+            target.loop_active = false;
+            target.loop_release_pending = false;
+            self.telemetry.loop_active[deck].store(false, Ordering::Release);
+            self.telemetry.loop_release_pending[deck].store(false, Ordering::Release);
+        }
+        self.telemetry.position_seconds[deck].store(position.to_bits(), Ordering::Release);
         Ok(self.snapshot())
     }
 
@@ -918,7 +1076,6 @@ impl Engine {
         high: Option<f32>,
     ) -> Result<MixerSnapshot, String> {
         validate_deck(deck)?;
-        self.ensure_output_selected()?;
         let current = &self.settings.decks[deck];
         let gain = validated_control(gain, current.gain, 0.0, 1.5, "gain")?;
         let low = validated_control(low, current.low, -12.0, 12.0, "low EQ")?;
@@ -938,12 +1095,23 @@ impl Engine {
         Ok(self.snapshot())
     }
 
+    /// Sets the bipolar deck filter. Negative values select high-pass, positive low-pass.
+    pub fn set_color_filter(&mut self, deck: usize, amount: f32) -> Result<MixerSnapshot, String> {
+        validate_deck(deck)?;
+        if !amount.is_finite() || !(-1.0..=1.0).contains(&amount) {
+            return Err("Color filter must be between -1 and 1.".into());
+        }
+        let coefficients = ColorFilterCoefficients::new(self.output_sample_rate, amount);
+        self.enqueue(AudioCommand::SetColorFilter { deck, coefficients })?;
+        self.settings.decks[deck].color_filter = amount;
+        Ok(self.snapshot())
+    }
+
     pub fn set_mixer(
         &mut self,
         master_volume: Option<f32>,
         crossfader: Option<f32>,
     ) -> Result<MixerSnapshot, String> {
-        self.ensure_output_selected()?;
         let master_volume = validated_control(
             master_volume,
             self.settings.master_volume,
@@ -996,6 +1164,7 @@ impl Engine {
                 low: settings.low,
                 mid: settings.mid,
                 high: settings.high,
+                color_filter: settings.color_filter,
                 hot_cues: settings.hot_cues.clone(),
                 hot_cue_warning: settings.hot_cue_warning.clone(),
                 loop_in_seconds: settings.loop_in_seconds,
@@ -1034,11 +1203,12 @@ impl Engine {
                     capabilities.can_pitch = false;
                     capabilities
                 }),
-            None if stream.is_some() => DeckCapabilities::local_mp3(),
+            None if track.local_mp3 => DeckCapabilities::local_mp3(stream.is_none()),
             None => DeckCapabilities::local_pcm_wav(),
         };
         DeckSnapshot {
             loaded: true,
+            track_generation: settings.generation,
             filename: track.filename.clone(),
             source_track_id: Some(track.source_track_id.clone()),
             duration_seconds: track.duration_seconds,
@@ -1058,6 +1228,7 @@ impl Engine {
             low: settings.low,
             mid: settings.mid,
             high: settings.high,
+            color_filter: settings.color_filter,
             waveform: track.waveform.to_vec(),
             hot_cues: settings.hot_cues.clone(),
             hot_cue_warning: settings.hot_cue_warning.clone(),
@@ -1081,7 +1252,11 @@ impl Engine {
             pitch_percent: settings.pitch_percent,
             capabilities: Some(capabilities),
             stream_state: stream.map(|source| source.state()),
-            stream_error: stream.and_then(|source| source.error()),
+            stream_error: stream.and_then(|source| source.error()).or_else(|| {
+                track.disk.as_ref().filter(|disk| disk.failed()).map(|_| {
+                    "The local audio cache could not be read. Reload the track.".to_string()
+                })
+            }),
             source_provider: source_provider.map(str::to_string),
             source_licensor: attribution.as_ref().map(|source| source.licensor.clone()),
             source_copyright_line: attribution
@@ -1253,6 +1428,11 @@ impl Engine {
 
     fn enqueue(&mut self, command: AudioCommand) -> Result<(), String> {
         self.drain_retired_tracks();
+        // With no output stream, settings are the source of truth. A later
+        // stream starts from those settings without opening a device on load.
+        if self.command_sender.is_none() && self.stream.is_none() {
+            return Ok(());
+        }
         let sender = self
             .command_sender
             .as_mut()
@@ -1416,8 +1596,8 @@ fn cancel_loop_roll(deck: &mut PlaybackDeck, restore_resume_position: bool) {
         if restore_resume_position {
             deck.position_frames = roll.resume_position_frames;
             if let Some(track) = &deck.track {
-                if deck.position_frames >= track.frames.len() as f64 {
-                    deck.position_frames = track.frames.len() as f64;
+                if deck.position_frames >= track.frame_count() as f64 {
+                    deck.position_frames = track.frame_count() as f64;
                     deck.playing = false;
                 }
             }
@@ -1453,6 +1633,12 @@ enum AudioCommand {
         generation: u64,
         rate: f64,
     },
+    SyncDeck {
+        deck: usize,
+        generation: u64,
+        position: f64,
+        rate: f64,
+    },
     SetManualLoop {
         deck: usize,
         generation: u64,
@@ -1478,6 +1664,10 @@ enum AudioCommand {
         gain: f32,
         coefficients: EqCoefficients,
     },
+    SetColorFilter {
+        deck: usize,
+        coefficients: ColorFilterCoefficients,
+    },
     SetMixer {
         master_volume: f32,
         deck_a_gain: f32,
@@ -1492,10 +1682,29 @@ struct PlaybackDeck {
     playing: bool,
     gain: f32,
     eq: EqBank,
+    color_filter: ColorFilter,
     manual_loop: Option<PlaybackLoop>,
     loop_roll: Option<PlaybackLoopRoll>,
     playback_rate: f64,
     target_rate: f64,
+    jog: Option<ActiveJog>,
+    last_jog_gesture: u64,
+    last_output: StereoFrame,
+    transition_from: StereoFrame,
+    transition_remaining: u32,
+    scratch_moving: bool,
+    scratch_filter: StereoFrame,
+    bend: f64,
+}
+
+#[derive(Clone, Copy)]
+struct ActiveJog {
+    gesture: u64,
+    mode: JogMode,
+    anchor_frames: f64,
+    target_frames: f64,
+    velocity: f64,
+    age_frames: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -1553,10 +1762,99 @@ impl PlaybackDeck {
                 settings.mid,
                 settings.high,
             )),
+            color_filter: ColorFilter::new(ColorFilterCoefficients::new(
+                sample_rate,
+                settings.color_filter,
+            )),
             manual_loop,
             loop_roll: None,
             playback_rate: 1.0 + f64::from(settings.pitch_percent) / 100.0,
             target_rate: 1.0 + f64::from(settings.pitch_percent) / 100.0,
+            jog: None,
+            last_jog_gesture: 0,
+            last_output: StereoFrame::default(),
+            transition_from: StereoFrame::default(),
+            transition_remaining: 0,
+            scratch_moving: false,
+            scratch_filter: StereoFrame::default(),
+            bend: 0.0,
+        }
+    }
+
+    fn transition(&mut self, output_rate: f64) {
+        self.transition_from = self.last_output;
+        self.transition_remaining = (output_rate * JOG_TRANSITION_SECONDS).max(1.0) as u32;
+    }
+
+    fn end_jog(&mut self, output_rate: f64) {
+        if let Some(jog) = self.jog.take() {
+            if jog.mode == JogMode::Vinyl {
+                self.transition(output_rate);
+                if self.playing {
+                    self.playback_rate = 0.0;
+                }
+            }
+        }
+        self.scratch_moving = false;
+    }
+
+    fn apply_jog(&mut self, update: JogUpdate, output_rate: f64) {
+        if update.generation != self.generation {
+            return;
+        }
+        let Some(track) = &self.track else { return };
+        if track.stream.is_some() || track.frame_count() == 0 {
+            return;
+        }
+        let source_rate = f64::from(track.sample_rate);
+        let frame_count = track.frame_count() as f64;
+        if update.gesture_id < self.last_jog_gesture {
+            return;
+        }
+        if !update.active {
+            self.last_jog_gesture = update.gesture_id;
+            if let Some(jog) = &mut self.jog {
+                if jog.gesture == update.gesture_id && jog.mode == JogMode::Vinyl {
+                    self.position_frames = (jog.anchor_frames
+                        + update.offset_seconds * source_rate)
+                        .clamp(0.0, frame_count);
+                }
+                if jog.gesture == update.gesture_id && !self.playing {
+                    self.position_frames = (jog.anchor_frames
+                        + update.offset_seconds * source_rate)
+                        .clamp(0.0, frame_count);
+                }
+            }
+            self.end_jog(output_rate);
+            return;
+        }
+        if self.jog.is_none() && update.gesture_id == self.last_jog_gesture {
+            return;
+        }
+        if self.jog.is_none_or(|jog| jog.gesture != update.gesture_id) {
+            self.end_jog(output_rate);
+            cancel_loop_roll(self, false);
+            self.last_jog_gesture = update.gesture_id;
+            self.jog = Some(ActiveJog {
+                gesture: update.gesture_id,
+                mode: update.mode,
+                anchor_frames: self.position_frames,
+                target_frames: self.position_frames,
+                velocity: 0.0,
+                age_frames: 0,
+            });
+            if update.mode == JogMode::Vinyl {
+                self.transition(output_rate);
+            }
+        }
+        if let Some(jog) = &mut self.jog {
+            jog.target_frames =
+                (jog.anchor_frames + update.offset_seconds * source_rate).clamp(0.0, frame_count);
+            jog.velocity = update.velocity;
+            jog.age_frames = 0;
+            if jog.mode == JogMode::Cdj && !self.playing {
+                self.position_frames = jog.target_frames;
+            }
         }
     }
 }
@@ -1569,6 +1867,7 @@ struct PlaybackState {
     deck_b_gain: f32,
     meter_peak: f32,
     pending_command: Option<AudioCommand>,
+    jog_versions: [u64; 2],
 }
 
 impl PlaybackState {
@@ -1584,6 +1883,7 @@ impl PlaybackState {
             deck_b_gain,
             meter_peak: 0.0,
             pending_command: None,
+            jog_versions: [0; 2],
         }
     }
 
@@ -1618,6 +1918,12 @@ impl PlaybackState {
                 deck_state.loop_roll = None;
                 deck_state.playback_rate = 1.0;
                 deck_state.target_rate = 1.0;
+                deck_state.jog = None;
+                deck_state.last_jog_gesture = 0;
+                deck_state.scratch_moving = false;
+                deck_state.bend = 0.0;
+                deck_state.transition_remaining = 0;
+                deck_state.last_output = StereoFrame::default();
                 Ok(())
             }
             AudioCommand::SetPitch {
@@ -1631,6 +1937,19 @@ impl PlaybackState {
                 }
                 Ok(())
             }
+            AudioCommand::SyncDeck {
+                deck,
+                generation,
+                position,
+                rate,
+            } => {
+                let deck_state = &mut self.decks[deck];
+                if deck_state.generation == generation {
+                    seek_playback_deck(deck_state, position);
+                    deck_state.target_rate = rate;
+                }
+                Ok(())
+            }
             AudioCommand::SetPlaying { deck, playing } => {
                 if !playing {
                     cancel_loop_roll(&mut self.decks[deck], true);
@@ -1639,6 +1958,7 @@ impl PlaybackState {
                 Ok(())
             }
             AudioCommand::Stop { deck } => {
+                self.decks[deck].end_jog(self.output_sample_rate);
                 self.decks[deck].playing = false;
                 self.decks[deck].position_frames = 0.0;
                 self.decks[deck].loop_roll = None;
@@ -1655,19 +1975,7 @@ impl PlaybackState {
             } => {
                 let deck_state = &mut self.decks[deck];
                 if deck_state.generation == generation {
-                    if let Some(track) = &deck_state.track {
-                        deck_state.loop_roll = None;
-                        deck_state.position_frames = position.clamp(0.0, track.duration_seconds)
-                            * f64::from(track.sample_rate);
-                        if let Some(manual_loop) = &mut deck_state.manual_loop {
-                            if deck_state.position_frames < manual_loop.loop_in_frames
-                                || deck_state.position_frames >= manual_loop.loop_out_frames
-                            {
-                                manual_loop.active = false;
-                                manual_loop.release_pending = false;
-                            }
-                        }
-                    }
+                    seek_playback_deck(deck_state, position);
                 }
                 Ok(())
             }
@@ -1710,7 +2018,7 @@ impl PlaybackState {
                         let loop_out_frames = (start_position_seconds + duration_seconds)
                             * f64::from(track.sample_rate);
                         if loop_in_frames >= 0.0
-                            && loop_out_frames <= track.frames.len() as f64
+                            && loop_out_frames <= track.frame_count() as f64
                             && loop_out_frames > loop_in_frames
                         {
                             let natural_position_frames = deck_state
@@ -1774,6 +2082,10 @@ impl PlaybackState {
                 self.decks[deck].eq.set_coefficients(coefficients);
                 Ok(())
             }
+            AudioCommand::SetColorFilter { deck, coefficients } => {
+                self.decks[deck].color_filter.set_coefficients(coefficients);
+                Ok(())
+            }
             AudioCommand::SetMixer {
                 master_volume,
                 deck_a_gain,
@@ -1788,8 +2100,27 @@ impl PlaybackState {
     }
 }
 
+fn seek_playback_deck(deck: &mut PlaybackDeck, position: f64) {
+    if let Some(track) = &deck.track {
+        deck.jog = None;
+        deck.scratch_moving = false;
+        deck.loop_roll = None;
+        deck.position_frames =
+            position.clamp(0.0, track.duration_seconds) * f64::from(track.sample_rate);
+        if let Some(manual_loop) = &mut deck.manual_loop {
+            if deck.position_frames < manual_loop.loop_in_frames
+                || deck.position_frames >= manual_loop.loop_out_frames
+            {
+                manual_loop.active = false;
+                manual_loop.release_pending = false;
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 struct Telemetry {
+    jog: [JogMailbox; 2],
     position_seconds: [AtomicU64; 2],
     playing: [AtomicBool; 2],
     track_generation: [AtomicU64; 2],
@@ -1864,6 +2195,12 @@ fn render<T>(
     T: FromSample<f32> + Sample,
 {
     process_commands(playback, commands, retired_tracks);
+    for deck in 0..2 {
+        if let Some((version, update)) = telemetry.jog[deck].read(playback.jog_versions[deck]) {
+            playback.jog_versions[deck] = version;
+            playback.decks[deck].apply_jog(update, playback.output_sample_rate);
+        }
+    }
     if channels == 0 {
         output.fill(T::EQUILIBRIUM);
         return;
@@ -1952,6 +2289,100 @@ fn process_commands(
 }
 
 fn next_deck_frame(deck: &mut PlaybackDeck, output_sample_rate: f64) -> StereoFrame {
+    if let Some(jog) = &mut deck.jog {
+        jog.age_frames = jog.age_frames.saturating_add(1);
+        if f64::from(jog.age_frames) > output_sample_rate * JOG_WATCHDOG_SECONDS {
+            deck.end_jog(output_sample_rate);
+        }
+    }
+    let jog = deck.jog;
+    let frame = match jog {
+        Some(jog) if jog.mode == JogMode::Vinyl => {
+            render_vinyl_frame(deck, jog, output_sample_rate)
+        }
+        _ => {
+            // CDJ movement bends the motor while playing and searches silently
+            // while paused. It never enters the vinyl sample reader.
+            deck.bend = jog
+                .filter(|jog| jog.mode == JogMode::Cdj && deck.playing)
+                .map_or(0.0, |jog| {
+                    let decay = (1.0 - f64::from(jog.age_frames) / (output_sample_rate * 0.08))
+                        .clamp(0.0, 1.0);
+                    (jog.velocity * 0.025).clamp(-0.16, 0.16) * decay
+                });
+            next_motor_frame(deck, output_sample_rate)
+        }
+    };
+    let frame = if deck.transition_remaining > 0 {
+        let total = (output_sample_rate * JOG_TRANSITION_SECONDS).max(1.0) as u32;
+        let mix = 1.0 - deck.transition_remaining as f32 / total as f32;
+        deck.transition_remaining -= 1;
+        StereoFrame {
+            left: deck.transition_from.left * (1.0 - mix) + frame.left * mix,
+            right: deck.transition_from.right * (1.0 - mix) + frame.right * mix,
+        }
+    } else {
+        frame
+    };
+    deck.last_output = frame;
+    frame
+}
+
+fn render_vinyl_frame(deck: &mut PlaybackDeck, jog: ActiveJog, output_rate: f64) -> StereoFrame {
+    let error = jog.target_frames - deck.position_frames;
+    let moving = error.abs() > 0.01;
+    if moving != deck.scratch_moving {
+        deck.scratch_moving = moving;
+        deck.transition(output_rate);
+    }
+    if !moving {
+        return StereoFrame::default();
+    }
+    let Some(track) = &deck.track else {
+        return StereoFrame::default();
+    };
+    let source_rate = f64::from(track.sample_rate);
+    // Catch up to the latest hand position over a short interval. Bound both
+    // the rate and the distance so a stationary hand never keeps playing.
+    let rate = jog
+        .velocity
+        .abs()
+        .max(error.abs() / (source_rate * 0.006))
+        .min(MAX_SCRATCH_RATE);
+    let step = (rate * source_rate / output_rate).min(error.abs()) * error.signum();
+    let position = deck.position_frames.min((track.frame_count() - 1) as f64);
+    let Some(mut frame) = sample_track(track, position) else {
+        return StereoFrame::default();
+    };
+    deck.position_frames = (deck.position_frames + step).clamp(0.0, track.frame_count() as f64);
+    // A rate-dependent one-pole low-pass reduces high-frequency foldback
+    // during fast scrubs. The normal interpolation path remains unchanged.
+    let actual_rate = step.abs() * output_rate / source_rate;
+    if actual_rate > 1.0 {
+        let alpha = (1.0 / (1.0 + (actual_rate - 1.0) * 0.8)) as f32;
+        deck.scratch_filter.left += alpha * (frame.left - deck.scratch_filter.left);
+        deck.scratch_filter.right += alpha * (frame.right - deck.scratch_filter.right);
+        frame = deck.scratch_filter;
+    } else {
+        deck.scratch_filter = frame;
+    }
+    if let Some(manual_loop) = &mut deck.manual_loop {
+        if deck.position_frames < manual_loop.loop_in_frames
+            || deck.position_frames >= manual_loop.loop_out_frames
+        {
+            manual_loop.active = false;
+            manual_loop.release_pending = false;
+        }
+    }
+    let equalized = deck.eq.process(frame);
+    let filtered = deck.color_filter.process(equalized);
+    StereoFrame {
+        left: filtered.left * deck.gain,
+        right: filtered.right * deck.gain,
+    }
+}
+
+fn next_motor_frame(deck: &mut PlaybackDeck, output_sample_rate: f64) -> StereoFrame {
     if !deck.playing {
         return StereoFrame::default();
     }
@@ -1961,13 +2392,15 @@ fn next_deck_frame(deck: &mut PlaybackDeck, output_sample_rate: f64) -> StereoFr
     };
     if let Some(stream) = &track.stream {
         let smoothing = (1.0 / (PITCH_SMOOTHING_SECONDS * output_sample_rate)).min(1.0);
-        deck.playback_rate += (deck.target_rate - deck.playback_rate) * smoothing;
+        deck.playback_rate +=
+            (deck.target_rate * (1.0 + deck.bend) - deck.playback_rate) * smoothing;
         let source_rate = stream.sample_rate().unwrap_or(track.sample_rate);
         let increment = f64::from(source_rate) / output_sample_rate * deck.playback_rate;
         return match stream.next_sample(deck.position_frames, increment) {
             StreamSample::Frame(frame) => {
                 deck.position_frames += increment;
-                let filtered = deck.eq.process(frame);
+                let equalized = deck.eq.process(frame);
+                let filtered = deck.color_filter.process(equalized);
                 StereoFrame {
                     left: filtered.left * deck.gain,
                     right: filtered.right * deck.gain,
@@ -2005,15 +2438,19 @@ fn next_deck_frame(deck: &mut PlaybackDeck, output_sample_rate: f64) -> StereoFr
         }
     }
     let Some(frame) = sample_track(track, deck.position_frames) else {
-        deck.playing = false;
+        if deck.position_frames >= track.frame_count() as f64
+            || track.disk.as_ref().is_some_and(|disk| disk.failed())
+        {
+            deck.playing = false;
+        }
         return StereoFrame::default();
     };
     let smoothing = (1.0 / (PITCH_SMOOTHING_SECONDS * output_sample_rate)).min(1.0);
-    deck.playback_rate += (deck.target_rate - deck.playback_rate) * smoothing;
+    deck.playback_rate += (deck.target_rate * (1.0 + deck.bend) - deck.playback_rate) * smoothing;
     let frame_increment = f64::from(track.sample_rate) / output_sample_rate * deck.playback_rate;
     deck.position_frames += frame_increment;
     if let Some(mut loop_roll) = deck.loop_roll {
-        let track_end_frames = track.frames.len() as f64;
+        let track_end_frames = track.frame_count() as f64;
         loop_roll.resume_position_frames =
             (loop_roll.resume_position_frames + frame_increment).min(track_end_frames);
         if deck.position_frames >= loop_roll.loop_out_frames {
@@ -2049,12 +2486,13 @@ fn next_deck_frame(deck: &mut PlaybackDeck, output_sample_rate: f64) -> StereoFr
         .is_some_and(|manual_loop| manual_loop.active);
     if deck.loop_roll.is_none()
         && !loop_is_active
-        && deck.position_frames >= track.frames.len() as f64
+        && deck.position_frames >= track.frame_count() as f64
     {
         deck.playing = false;
-        deck.position_frames = track.frames.len() as f64;
+        deck.position_frames = track.frame_count() as f64;
     }
-    let filtered = deck.eq.process(frame);
+    let equalized = deck.eq.process(frame);
+    let filtered = deck.color_filter.process(equalized);
     StereoFrame {
         left: filtered.left * deck.gain,
         right: filtered.right * deck.gain,
@@ -2062,14 +2500,14 @@ fn next_deck_frame(deck: &mut PlaybackDeck, output_sample_rate: f64) -> StereoFr
 }
 
 fn sample_track(track: &Track, position: f64) -> Option<crate::decoder::StereoFrame> {
-    let index = position as usize;
-    if index >= track.frames.len() {
+    let index = position as u64;
+    if index >= track.frame_count() {
         return None;
     }
-    let next = (index + 1).min(track.frames.len() - 1);
+    let next = (index + 1).min(track.frame_count() - 1);
     let fraction = (position - index as f64) as f32;
-    let first = track.frames[index];
-    let second = track.frames[next];
+    let first = track.frame_at(index)?;
+    let second = track.frame_at(next)?;
     Some(crate::decoder::StereoFrame {
         left: first.left + (second.left - first.left) * fraction,
         right: first.right + (second.right - first.right) * fraction,
@@ -2106,6 +2544,7 @@ mod tests {
                     })
                     .collect::<Vec<_>>(),
             ),
+            disk: None,
             sample_rate: 48_000,
             channels: 2,
             duration_seconds: samples.len() as f64 / 48_000.0,
@@ -2113,6 +2552,7 @@ mod tests {
             source_track_id: source_track_id.to_string(),
             waveform: Arc::from(vec![0.0; WAVEFORM_BINS]),
             stream: None,
+            local_mp3: false,
         })
     }
 
@@ -2219,6 +2659,35 @@ mod tests {
         (engine, command_receiver)
     }
 
+    #[test]
+    #[ignore = "Set SAYT_TEST_MP3 to a local MP3 fixture"]
+    fn local_mp3_load_publishes_waveform_and_seekable_capabilities() {
+        let path = std::env::var_os("SAYT_TEST_MP3").expect("Set SAYT_TEST_MP3");
+        let track = Arc::new(
+            decode_local_mp3(Path::new(&path), &DecodeProgress::default())
+                .unwrap()
+                .unwrap(),
+        );
+        let (mut engine, _commands) = engine_with_command_queue(8, [false, false], [false, false]);
+        engine.settings.decks[0].track = Some(track);
+        engine.settings.decks[0].generation = 1;
+        engine.telemetry.track_generation[0].store(1, Ordering::Release);
+
+        let snapshot = engine.snapshot();
+        let deck = &snapshot.deck_a;
+        assert_eq!(deck.waveform.len(), WAVEFORM_BINS);
+        assert!(deck.waveform.iter().any(|peak| *peak > 0.0));
+        assert!(deck.duration_seconds > 0.0);
+        let capabilities = deck.capabilities.as_ref().unwrap();
+        assert!(capabilities.can_seek);
+        assert!(capabilities.can_cue);
+        assert!(capabilities.can_loop);
+        assert!(capabilities.can_jog);
+        assert!(capabilities.can_scratch);
+        assert!(capabilities.can_pitch);
+        assert!(capabilities.duration_known);
+    }
+
     fn test_playback(track_a: Arc<Track>, track_b: Arc<Track>, crossfader: f32) -> PlaybackState {
         let mut settings = EngineSettings::default();
         settings.decks[0].track = Some(track_a);
@@ -2228,6 +2697,235 @@ mod tests {
         settings.master_volume = 1.0;
         settings.crossfader = crossfader;
         PlaybackState::new(&settings, 48_000)
+    }
+
+    struct JogHarness {
+        engine: Engine,
+        playback: PlaybackState,
+        commands: Consumer<AudioCommand>,
+        retired: Producer<Arc<Track>>,
+    }
+
+    impl JogHarness {
+        fn new(playing: bool) -> Self {
+            let (mut engine, commands) =
+                engine_with_command_queue(16, [true, true], [playing, false]);
+            let samples: Vec<f32> = (0..48_000)
+                .map(|index| 0.05 + index as f32 / 60_000.0)
+                .collect();
+            for (deck, settings) in engine.settings.decks.iter_mut().enumerate() {
+                let source = if deck == 0 {
+                    TEST_SOURCE_TRACK_ID
+                } else {
+                    TEST_SOURCE_TRACK_ID_B
+                };
+                settings.track = Some(test_track_with_source(&samples, source));
+                settings.position_seconds = 0.25;
+            }
+            engine.settings.crossfader = 0.0;
+            engine.settings.master_volume = 1.0;
+            let playback = PlaybackState::new(&engine.settings, 48_000);
+            let (retired, _) = RingBuffer::new(4);
+            Self {
+                engine,
+                playback,
+                commands,
+                retired,
+            }
+        }
+
+        fn update(
+            &mut self,
+            deck: usize,
+            mode: JogMode,
+            sequence: u64,
+            offset: f64,
+            velocity: f64,
+            active: bool,
+        ) {
+            let source = if deck == 0 {
+                TEST_SOURCE_TRACK_ID
+            } else {
+                TEST_SOURCE_TRACK_ID_B
+            };
+            self.engine
+                .update_jog(
+                    deck,
+                    source,
+                    JogUpdate {
+                        generation: (deck + 1) as u64,
+                        gesture_id: 10,
+                        sequence,
+                        mode,
+                        active,
+                        offset_seconds: offset,
+                        velocity,
+                    },
+                )
+                .unwrap();
+        }
+
+        fn render(&mut self) -> [f32; 1024] {
+            let mut output = [0.0; 1024];
+            render(
+                &mut output,
+                2,
+                &mut self.playback,
+                &mut self.commands,
+                &mut self.retired,
+                &self.engine.telemetry,
+            );
+            output
+        }
+    }
+
+    #[test]
+    fn vinyl_renders_forward_and_reverse_samples_while_transport_is_paused() {
+        let mut harness = JogHarness::new(false);
+        assert!(harness.render().iter().all(|sample| *sample == 0.0));
+        harness.update(0, JogMode::Vinyl, 1, 0.1, 2.0, true);
+        let forward = harness.render();
+        assert!(forward[900] > forward[400] && forward[400] > 0.0);
+        assert!(!harness.playback.decks[0].playing);
+        let forward_position = harness.playback.decks[0].position_frames;
+        harness.update(0, JogMode::Vinyl, 2, -0.1, -2.0, true);
+        let reverse = harness.render();
+        assert!(reverse[900] < reverse[400] && reverse[900] > 0.0);
+        assert!(harness.playback.decks[0].position_frames < forward_position);
+        assert_eq!(harness.playback.decks[1].position_frames, 12_000.0);
+    }
+
+    #[test]
+    fn vinyl_holds_silence_and_releases_to_the_original_transport_state() {
+        let mut harness = JogHarness::new(true);
+        assert!(harness.render()[900] > 0.0);
+        let position = harness.playback.decks[0].position_frames;
+        harness.update(0, JogMode::Vinyl, 1, 0.0, 0.0, true);
+        harness.render();
+        let held = harness.render();
+        assert!(held.iter().all(|sample| *sample == 0.0));
+        assert_eq!(harness.playback.decks[0].position_frames, position);
+        assert!(harness.playback.decks[0].playing);
+        harness.update(0, JogMode::Vinyl, 2, 0.0, 0.0, false);
+        let released = harness.render();
+        assert!(released[900] > 0.0);
+        assert!(harness.playback.decks[0].position_frames > position);
+        assert!(harness.playback.decks[0].playing);
+    }
+
+    #[test]
+    fn simultaneous_vinyl_gestures_render_independently_through_the_mixer() {
+        let mut harness = JogHarness::new(false);
+        harness.playback.deck_a_gain = 0.5;
+        harness.playback.deck_b_gain = 0.5;
+        harness.update(0, JogMode::Vinyl, 1, 0.1, 2.0, true);
+        harness.update(1, JogMode::Vinyl, 1, -0.1, -2.0, true);
+        assert!(harness.render()[900] > 0.0);
+        assert!(harness.playback.decks[0].position_frames > 12_000.0);
+        assert!(harness.playback.decks[1].position_frames < 12_000.0);
+        harness.update(0, JogMode::Vinyl, 2, 0.1, 0.0, false);
+        assert!(harness.render()[900] > 0.0);
+        assert!(harness.playback.decks[0].jog.is_none());
+        assert!(harness.playback.decks[1].jog.is_some());
+        assert!(!harness.playback.decks[0].playing);
+        assert!(!harness.playback.decks[1].playing);
+    }
+
+    #[test]
+    fn vinyl_touch_and_release_blend_from_the_previous_output() {
+        let mut harness = JogHarness::new(true);
+        let motor = harness.render();
+        let last_motor = motor[motor.len() - 1];
+        harness.update(0, JogMode::Vinyl, 1, 0.0, 0.0, true);
+        let touched = harness.render();
+        assert!((touched[0] - last_motor).abs() < 0.000_01);
+        assert!(touched[touched.len() - 1].abs() < 0.000_01);
+        harness.update(0, JogMode::Vinyl, 2, 0.0, 0.0, false);
+        let released = harness.render();
+        assert!(released[0].abs() < 0.000_01);
+        assert!(released[released.len() - 1] > 0.0);
+    }
+
+    #[test]
+    fn cdj_bends_playing_motor_and_searches_silently_when_paused() {
+        let mut playing = JogHarness::new(true);
+        playing.update(0, JogMode::Cdj, 1, 0.05, 8.0, true);
+        assert!(playing.render()[900] > 0.0);
+        assert!(playing.playback.decks[0].playback_rate > 1.0);
+        let mut paused = JogHarness::new(false);
+        paused.update(0, JogMode::Cdj, 1, -0.05, -2.0, true);
+        assert!(paused.render().iter().all(|sample| *sample == 0.0));
+        assert_eq!(paused.playback.decks[0].position_frames, 9_600.0);
+    }
+
+    #[test]
+    fn jog_release_watchdog_and_replacement_do_not_leave_a_deck_sounding() {
+        let mut harness = JogHarness::new(false);
+        harness.update(1, JogMode::Vinyl, 1, 0.1, 2.0, true);
+        harness.playback.deck_a_gain = 0.0;
+        harness.playback.deck_b_gain = 1.0;
+        assert!(harness.render()[900] > 0.0);
+        for _ in 0..50 {
+            harness.render();
+        }
+        assert!(harness.playback.decks[1].jog.is_none());
+        assert!(harness.render().iter().all(|sample| *sample == 0.0));
+        harness.update(1, JogMode::Vinyl, 2, 0.2, 2.0, true);
+        harness.render();
+        assert!(harness.playback.decks[1].jog.is_none());
+        let replacement = test_track(&[0.3; 1024]);
+        harness
+            .playback
+            .apply(
+                AudioCommand::LoadTrack {
+                    deck: 1,
+                    generation: 3,
+                    track: replacement,
+                },
+                &mut harness.retired,
+            )
+            .unwrap_or_else(|_| panic!("retirement queue full"));
+        harness.update(1, JogMode::Vinyl, 3, 0.0, 0.0, false);
+        harness.render();
+        assert!(harness.playback.decks[1].jog.is_none());
+        assert_eq!(harness.playback.decks[1].position_frames, 0.0);
+    }
+
+    #[test]
+    fn vinyl_respects_track_boundaries_and_rejects_stale_or_invalid_updates() {
+        let mut harness = JogHarness::new(false);
+        harness.playback.decks[0].position_frames = 47_999.0;
+        harness.update(0, JogMode::Vinyl, 1, 0.5, 8.0, true);
+        harness.render();
+        assert!(harness.playback.decks[0].position_frames <= 48_000.0);
+        harness.update(0, JogMode::Vinyl, 2, -1.0, -8.0, true);
+        assert!(harness.render()[900] > 0.0);
+        assert!(harness.playback.decks[0].position_frames >= 0.0);
+        let update = JogUpdate {
+            generation: 99,
+            gesture_id: 11,
+            sequence: 1,
+            mode: JogMode::Vinyl,
+            active: true,
+            offset_seconds: 0.0,
+            velocity: 0.0,
+        };
+        assert!(harness
+            .engine
+            .update_jog(0, TEST_SOURCE_TRACK_ID, update)
+            .is_err());
+        assert!(harness
+            .engine
+            .update_jog(
+                0,
+                TEST_SOURCE_TRACK_ID,
+                JogUpdate {
+                    generation: 1,
+                    velocity: f64::NAN,
+                    ..update
+                }
+            )
+            .is_err());
     }
 
     #[test]
@@ -2357,6 +3055,73 @@ mod tests {
         );
         assert!(playback.decks[0].playing);
         assert!(!playback.decks[1].playing);
+    }
+
+    #[test]
+    fn sync_aligns_one_deck_to_the_other_manual_grid_in_one_command() {
+        let (mut engine, mut commands) = engine_with_command_queue(4, [true, true], [false, false]);
+        engine.settings.decks[0].manual_bpm = Some(120.0);
+        engine.settings.decks[1].manual_bpm = Some(132.0);
+        engine.telemetry.position_seconds[0].store(0.26_f64.to_bits(), Ordering::Release);
+        engine.telemetry.position_seconds[1].store(0.125_f64.to_bits(), Ordering::Release);
+        let mut playback = PlaybackState::new(&engine.settings, 48_000);
+        let (mut retired_tracks, _retired_consumer) = RingBuffer::new(2);
+        assert!(engine
+            .sync_deck(0, "stale", TEST_SOURCE_TRACK_ID_B)
+            .is_err());
+        let snapshot = engine
+            .sync_deck(0, TEST_SOURCE_TRACK_ID, TEST_SOURCE_TRACK_ID_B)
+            .unwrap();
+        assert!((snapshot.deck_a.pitch_percent - 10.0).abs() < 0.001);
+        assert!((snapshot.deck_a.position_seconds - 0.1375).abs() < 0.0001);
+        assert_eq!(snapshot.deck_b.pitch_percent, 0.0);
+        process_commands(&mut playback, &mut commands, &mut retired_tracks);
+        assert!((playback.decks[0].target_rate - 1.1).abs() < 0.0001);
+        assert!((playback.decks[0].position_frames / 48_000.0 - 0.1375).abs() < 0.0001);
+        assert_eq!(playback.decks[1].target_rate, 1.0);
+    }
+
+    #[test]
+    fn sync_rejects_missing_grids_and_out_of_range_tempo() {
+        let (mut engine, _commands) = engine_with_command_queue(1, [true, true], [false, false]);
+        assert!(engine
+            .sync_deck(0, TEST_SOURCE_TRACK_ID, TEST_SOURCE_TRACK_ID_B)
+            .is_err());
+        engine.settings.decks[0].manual_bpm = Some(100.0);
+        engine.settings.decks[1].manual_bpm = Some(140.0);
+        assert!(engine
+            .sync_deck(0, TEST_SOURCE_TRACK_ID, TEST_SOURCE_TRACK_ID_B)
+            .is_err());
+        assert_eq!(engine.snapshot().deck_a.pitch_percent, 0.0);
+    }
+
+    #[test]
+    fn color_filter_changes_only_the_selected_deck_and_rejects_invalid_values() {
+        let (mut engine, mut commands) = engine_with_command_queue(4, [true, true], [true, true]);
+        let mut playback = PlaybackState::new(&engine.settings, 48_000);
+        let (mut retired_tracks, _retired_consumer) = RingBuffer::new(2);
+        assert!(engine.set_color_filter(0, f32::NAN).is_err());
+        assert!(engine.set_color_filter(1, 1.01).is_err());
+        let snapshot = engine.set_color_filter(1, 0.8).unwrap();
+        assert_eq!(snapshot.deck_a.color_filter, 0.0);
+        assert_eq!(snapshot.deck_b.color_filter, 0.8);
+        process_commands(&mut playback, &mut commands, &mut retired_tracks);
+        let frame = StereoFrame {
+            left: 1.0,
+            right: 1.0,
+        };
+        let filtered = playback.decks[1].color_filter.process(frame);
+        let unchanged = playback.decks[0].color_filter.process(frame);
+        assert!(filtered.left < 0.1);
+        assert_eq!(unchanged.left, 1.0);
+    }
+
+    #[test]
+    fn full_queue_does_not_report_an_unapplied_color_filter() {
+        let (mut engine, _commands) = engine_with_command_queue(1, [true, true], [false, false]);
+        engine.set_color_filter(0, -0.5).unwrap();
+        assert!(engine.set_color_filter(0, 0.5).is_err());
+        assert_eq!(engine.snapshot().deck_a.color_filter, -0.5);
     }
 
     #[test]

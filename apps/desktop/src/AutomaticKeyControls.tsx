@@ -175,8 +175,8 @@ export function AutomaticKeyControls({
     >
       <legend>MUSICAL KEY</legend>
       <p>
-        Estimate pitch classes from the local WAV, then review the key before
-        saving a correction.
+        Estimate pitch classes from the local WAV or MP3, then review the key
+        before saving a correction.
       </p>
       <p>File metadata key · {metadataKey || "Not tagged"}</p>
       <div className="library-analysis-actions">

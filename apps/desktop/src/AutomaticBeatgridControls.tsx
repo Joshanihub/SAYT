@@ -281,8 +281,8 @@ export function AutomaticBeatgridControls(props: Props) {
     >
       <legend>AUTOMATIC BEATGRID</legend>
       <p>
-        Analyze rhythmic timing from the local PCM WAV. Results remain separate
-        from manual settings.
+        Analyze rhythmic timing from the local WAV or MP3. Results remain
+        separate from manual settings.
       </p>
       <div className="library-analysis-actions">
         <button

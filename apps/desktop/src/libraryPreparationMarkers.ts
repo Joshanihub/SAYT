@@ -2,6 +2,7 @@ import {
   formatPhraseTime,
   MILLISECONDS_PER_SECOND,
 } from "./libraryPhraseSections";
+import type { DeckId } from "./commands/commandRegistry";
 
 export const PREPARATION_CUE_POINT_LIMIT = 8;
 export const PREPARATION_LOOP_REGION_LIMIT = 8;
@@ -20,6 +21,52 @@ export type PreparationLoopRegion = {
   startMs: number;
   endMs: number;
 };
+
+export type PreparationMarkerKind = "cue" | "loop";
+
+export type PreparedMarkerLoadCommand = {
+  command: "load_prepared_marker";
+  args: {
+    trackId: string;
+    deck: DeckId;
+    markerKind: PreparationMarkerKind;
+    markerId: number;
+  };
+};
+
+export function createPreparedMarkerLoadCommand(input: {
+  trackId: string;
+  deck: number;
+  kind: string;
+  markerId: number;
+}): PreparedMarkerLoadCommand {
+  if (typeof input.trackId !== "string" || input.trackId.trim().length === 0) {
+    throw new Error(
+      "A catalog track is required to load a preparation marker.",
+    );
+  }
+  if (input.deck !== 0 && input.deck !== 1) {
+    throw new Error("Choose Deck A or Deck B to load a preparation marker.");
+  }
+  if (input.kind !== "cue" && input.kind !== "loop") {
+    throw new Error("Choose a saved cue or loop before loading it.");
+  }
+  if (!Number.isSafeInteger(input.markerId) || input.markerId <= 0) {
+    throw new Error(
+      "The preparation marker is invalid. Refresh the Library and retry.",
+    );
+  }
+
+  return {
+    command: "load_prepared_marker",
+    args: {
+      trackId: input.trackId,
+      deck: input.deck,
+      markerKind: input.kind,
+      markerId: input.markerId,
+    },
+  };
+}
 
 export type PreparationMarkerLoadStatus = "loading" | "failed" | "loaded";
 export type PreparationMarkerDisplayState =

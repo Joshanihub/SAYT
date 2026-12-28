@@ -4,14 +4,15 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         mpsc::{self, Receiver, SyncSender, TrySendError},
-        Mutex,
+        Arc, Mutex,
     },
     thread::{self, JoinHandle},
 };
 
 use sayt_engine::{
-    default_hot_cue, empty_hot_cue_slots, validate_hot_cue, validate_hot_cue_slots, DeviceInfo,
-    Engine, HotCueColor, HotCueSlots, MixerSnapshot, HOT_CUE_SLOT_COUNT,
+    default_hot_cue, empty_hot_cue_slots, validate_hot_cue, validate_hot_cue_slots, DecodeProgress,
+    DecodeProgressSnapshot, DeviceInfo, Engine, HotCueColor, HotCueSlots, JogUpdate, MixerSnapshot,
+    PreparedLocalTrack, HOT_CUE_SLOT_COUNT,
 };
 
 use crate::hot_cues::{HotCueLoad, HotCueStore};
@@ -30,10 +31,13 @@ enum ServiceCommand {
     ListDevices(EngineReply<Vec<DeviceInfo>>),
     SelectDevice(Option<String>, EngineReply<MixerSnapshot>),
     SetPlaying(usize, bool, EngineReply<MixerSnapshot>),
+    UpdateJog(usize, String, JogUpdate, EngineReply<()>),
     StopTrack(usize, EngineReply<MixerSnapshot>),
     StopAll(EngineReply<MixerSnapshot>),
     SeekTrack(usize, f64, EngineReply<MixerSnapshot>),
     SetPitch(usize, String, f32, EngineReply<MixerSnapshot>),
+    SetColorFilter(usize, f32, EngineReply<MixerSnapshot>),
+    SyncDeck(usize, String, String, EngineReply<MixerSnapshot>),
     SetDeckControl(
         usize,
         Option<f32>,
@@ -43,7 +47,13 @@ enum ServiceCommand {
         EngineReply<MixerSnapshot>,
     ),
     SetMixer(Option<f32>, Option<f32>, EngineReply<MixerSnapshot>),
-    LoadTrack(usize, std::path::PathBuf, EngineReply<MixerSnapshot>),
+    InstallLocal(
+        usize,
+        PreparedLocalTrack,
+        Arc<DecodeProgress>,
+        Option<PreparedPosition>,
+        EngineReply<MixerSnapshot>,
+    ),
     LoadProviderTrack(
         usize,
         String,
@@ -53,7 +63,6 @@ enum ServiceCommand {
         Option<u64>,
         EngineReply<MixerSnapshot>,
     ),
-    LoadPreparedTrack(usize, PathBuf, PreparedPosition, EngineReply<MixerSnapshot>),
     SetHotCue(usize, usize, String, EngineReply<MixerSnapshot>),
     TriggerHotCue(usize, usize, String, EngineReply<MixerSnapshot>),
     ClearHotCue(usize, usize, String, EngineReply<MixerSnapshot>),
@@ -81,6 +90,7 @@ enum ServiceCommand {
 pub struct AudioService {
     commands: SyncSender<ServiceCommand>,
     actor: Mutex<Option<JoinHandle<()>>>,
+    loads: [Mutex<Option<Arc<DecodeProgress>>>; 2],
 }
 
 impl AudioService {
@@ -104,6 +114,7 @@ impl AudioService {
             Ok(Ok(())) => Ok(Self {
                 commands,
                 actor: Mutex::new(Some(actor)),
+                loads: [Mutex::new(None), Mutex::new(None)],
             }),
             Ok(Err(error)) => {
                 let _ = actor.join();
@@ -129,6 +140,10 @@ impl AudioService {
         self.request(|reply| ServiceCommand::SetPlaying(deck, playing, reply))
     }
 
+    pub fn update_jog(&self, deck: usize, source: &str, update: JogUpdate) -> Result<(), String> {
+        self.request(|reply| ServiceCommand::UpdateJog(deck, source.to_owned(), update, reply))
+    }
+
     pub fn stop_track(&self, deck: usize) -> Result<MixerSnapshot, String> {
         self.request(|reply| ServiceCommand::StopTrack(deck, reply))
     }
@@ -152,6 +167,21 @@ impl AudioService {
         })
     }
 
+    pub fn set_color_filter(&self, deck: usize, amount: f32) -> Result<MixerSnapshot, String> {
+        self.request(|reply| ServiceCommand::SetColorFilter(deck, amount, reply))
+    }
+
+    pub fn sync_deck(
+        &self,
+        deck: usize,
+        source: &str,
+        reference: &str,
+    ) -> Result<MixerSnapshot, String> {
+        self.request(|reply| {
+            ServiceCommand::SyncDeck(deck, source.to_owned(), reference.to_owned(), reply)
+        })
+    }
+
     pub fn set_deck_control(
         &self,
         deck: usize,
@@ -172,8 +202,63 @@ impl AudioService {
     }
 
     pub fn load_track(&self, deck: usize, path: &Path) -> Result<MixerSnapshot, String> {
-        let path = path.to_path_buf();
-        self.request(|reply| ServiceCommand::LoadTrack(deck, path, reply))
+        self.load_local(deck, path, None)
+    }
+
+    fn load_local(
+        &self,
+        deck: usize,
+        path: &Path,
+        position: Option<PreparedPosition>,
+    ) -> Result<MixerSnapshot, String> {
+        let slot = self
+            .loads
+            .get(deck)
+            .ok_or_else(|| "Invalid deck".to_string())?;
+        let progress = Arc::new(DecodeProgress::default());
+        {
+            let mut current = slot
+                .lock()
+                .map_err(|_| "Could not access track loading".to_string())?;
+            if current.is_some() {
+                return Err("This deck is already loading a track".to_string());
+            }
+            *current = Some(Arc::clone(&progress));
+        }
+        let result = Engine::prepare_local_track(path, &progress).and_then(|track| {
+            self.request(|reply| {
+                ServiceCommand::InstallLocal(deck, track, Arc::clone(&progress), position, reply)
+            })
+        });
+        if let Ok(mut current) = slot.lock() {
+            *current = None;
+        }
+        result
+    }
+
+    pub fn load_progress(&self, deck: usize) -> Result<Option<DecodeProgressSnapshot>, String> {
+        let slot = self
+            .loads
+            .get(deck)
+            .ok_or_else(|| "Invalid deck".to_string())?;
+        let current = slot
+            .lock()
+            .map_err(|_| "Could not access track loading".to_string())?;
+        Ok(current.as_ref().map(|progress| progress.snapshot()))
+    }
+
+    pub fn cancel_load(&self, deck: usize) -> Result<(), String> {
+        let slot = self
+            .loads
+            .get(deck)
+            .ok_or_else(|| "Invalid deck".to_string())?;
+        let current = slot
+            .lock()
+            .map_err(|_| "Could not access track loading".to_string())?;
+        if let Some(progress) = current.as_ref() {
+            progress.cancel();
+        }
+        Ok(())
     }
 
     pub fn load_provider_track(
@@ -208,8 +293,7 @@ impl AudioService {
         path: &Path,
         position: PreparedPosition,
     ) -> Result<MixerSnapshot, String> {
-        let path = path.to_path_buf();
-        self.request(|reply| ServiceCommand::LoadPreparedTrack(deck, path, position, reply))
+        self.load_local(deck, path, Some(position))
     }
 
     pub fn set_hot_cue(
@@ -396,6 +480,9 @@ fn run_engine_actor(
             ServiceCommand::SetPlaying(deck, playing, reply) => {
                 reply_with(reply, engine.set_playing(deck, playing));
             }
+            ServiceCommand::UpdateJog(deck, source, update, reply) => {
+                reply_with(reply, engine.update_jog(deck, &source, update));
+            }
             ServiceCommand::StopTrack(deck, reply) => reply_with(reply, engine.stop(deck)),
             ServiceCommand::StopAll(reply) => {
                 let first = engine.stop(0);
@@ -416,17 +503,31 @@ fn run_engine_actor(
             ServiceCommand::SetPitch(deck, source_track_id, percent, reply) => {
                 reply_with(reply, engine.set_pitch(deck, &source_track_id, percent));
             }
+            ServiceCommand::SetColorFilter(deck, amount, reply) => {
+                reply_with(reply, engine.set_color_filter(deck, amount));
+            }
+            ServiceCommand::SyncDeck(deck, source, reference, reply) => {
+                reply_with(reply, engine.sync_deck(deck, &source, &reference));
+            }
             ServiceCommand::SetDeckControl(deck, gain, low, mid, high, reply) => {
                 reply_with(reply, engine.set_control(deck, gain, low, mid, high));
             }
             ServiceCommand::SetMixer(master, crossfader, reply) => {
                 reply_with(reply, engine.set_mixer(master, crossfader));
             }
-            ServiceCommand::LoadTrack(deck, path, reply) => {
-                reply_with(
-                    reply,
-                    load_track_with_cues(&mut engine, &hot_cue_store, deck, &path),
-                );
+            ServiceCommand::InstallLocal(deck, track, progress, position, reply) => {
+                let loaded = engine
+                    .install_local_track(deck, track, &progress)
+                    .and_then(|snapshot| {
+                        apply_loaded_cues(&mut engine, &hot_cue_store, deck, snapshot)
+                    })
+                    .and_then(|snapshot| match position {
+                        Some(position) => {
+                            apply_prepared_position(&mut engine, deck, snapshot, position)
+                        }
+                        None => Ok(snapshot),
+                    });
+                reply_with(reply, loaded);
             }
             ServiceCommand::LoadProviderTrack(
                 deck,
@@ -447,12 +548,6 @@ fn run_engine_actor(
                         &creator,
                         duration_ms,
                     ),
-                );
-            }
-            ServiceCommand::LoadPreparedTrack(deck, path, position, reply) => {
-                reply_with(
-                    reply,
-                    load_track_at_marker(&mut engine, &hot_cue_store, deck, &path, position),
                 );
             }
             ServiceCommand::SetHotCue(deck, slot, source_track_id, reply) => {
@@ -568,13 +663,12 @@ fn run_engine_actor(
     }
 }
 
-fn load_track_with_cues(
+fn apply_loaded_cues(
     engine: &mut Engine,
     store: &HotCueStore,
     deck: usize,
-    path: &Path,
+    loaded_snapshot: MixerSnapshot,
 ) -> Result<MixerSnapshot, String> {
-    let loaded_snapshot = engine.load_track(deck, path)?;
     let loaded_deck = deck_snapshot(&loaded_snapshot, deck)?;
     if loaded_deck
         .capabilities
@@ -620,14 +714,12 @@ fn load_track_with_cues(
     Ok(engine.snapshot())
 }
 
-fn load_track_at_marker(
+fn apply_prepared_position(
     engine: &mut Engine,
-    store: &HotCueStore,
     deck: usize,
-    path: &Path,
+    loaded: MixerSnapshot,
     position: PreparedPosition,
 ) -> Result<MixerSnapshot, String> {
-    let loaded = load_track_with_cues(engine, store, deck, path)?;
     let loaded_deck = deck_snapshot(&loaded, deck)?;
     let source_id = loaded_deck
         .source_track_id
@@ -713,20 +805,26 @@ mod tests {
     use super::AudioService;
 
     #[test]
-    fn actor_returns_snapshots_and_preserves_no_device_errors() {
+    fn actor_keeps_offline_controls_and_requires_output_for_playback() {
         let service = AudioService::new(std::env::temp_dir().join("sayt-hot-cues-actor-test"))
             .expect("audio control actor starts");
         let initial = service.snapshot().expect("initial engine snapshot");
         assert_eq!(initial.crossfader, 0.5);
 
-        let error = service
+        let changed = service
             .set_mixer(Some(0.6), Some(0.25))
-            .expect_err("mixer controls require an output device");
+            .expect("mixer settings can be prepared without an output device");
+        assert_eq!(changed.master_volume, 0.6);
+        assert_eq!(changed.crossfader, 0.25);
+        assert!(changed.selected_device.is_none());
+        let error = service
+            .set_playing(0, true)
+            .expect_err("playback requires an output device");
         assert!(error.contains("Select an audio output device"));
 
         let after_error = service.snapshot().expect("snapshot after rejected control");
-        assert_eq!(after_error.master_volume, 0.8);
-        assert_eq!(after_error.crossfader, 0.5);
+        assert_eq!(after_error.master_volume, 0.6);
+        assert_eq!(after_error.crossfader, 0.25);
     }
 
     #[test]

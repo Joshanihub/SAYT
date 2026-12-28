@@ -2,15 +2,26 @@ import { invoke } from "@tauri-apps/api/core";
 import { GlobalSearch, type GlobalSearchTrack } from "./GlobalSearch";
 import { HomeWorkspace } from "./HomeWorkspace";
 import { ConnectWorkspace } from "./ConnectWorkspace";
+import { DjCatalogBrowser } from "./DjCatalogBrowser";
+import { TapTempo } from "./TapTempo";
+import { useDeckJog, type JogMode } from "./useDeckJog";
 import {
   AppearanceSettings,
   useAppearance,
   type AppearanceState,
 } from "./AppearanceSettings";
 import { readSetupStatus, saveSetupStatus, SetupGuide } from "./SetupGuide";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { MaterialIcon } from "./MaterialIcon";
 import { MusicLibrary } from "./MusicLibrary";
+import { createPreparedMarkerLoadCommand } from "./libraryPreparationMarkers";
 import {
   PlayerQueuePanel,
   usePlayerQueue,
@@ -60,6 +71,7 @@ type DeckSnapshot = {
   loaded: boolean;
   filename: string;
   source_track_id: string | null;
+  track_generation?: number;
   duration_seconds: number;
   position_seconds: number;
   playing: boolean;
@@ -69,6 +81,7 @@ type DeckSnapshot = {
   low: number;
   mid: number;
   high: number;
+  color_filter?: number;
   waveform: number[];
   hot_cues: (HotCueSnapshot | null)[];
   hot_cue_warning: string | null;
@@ -100,6 +113,13 @@ type DeckSnapshot = {
     can_loop: boolean;
     duration_known: boolean;
   } | null;
+};
+
+type DeckLoadProgress = {
+  cancelled: boolean;
+  completed: number;
+  total: number;
+  stage: "decoding" | "analyzing";
 };
 
 type HotCueSnapshot = {
@@ -753,154 +773,166 @@ export function HotCueControls({
         </button>
       </div>
 
-      {selectedMode === "hotCue" && deck.hot_cue_warning && (
-        <p className="hot-cue-warning" role="status">
-          {deck.hot_cue_warning}
-        </p>
-      )}
+      <div
+        className="performance-content"
+        key={selectedMode}
+        role="region"
+        aria-label={`Deck ${deckLabel} ${selectedMode === "hotCue" ? "hot cue" : selectedMode === "loop" ? "loop" : "roll and jump"} controls`}
+        tabIndex={0}
+      >
+        {selectedMode === "hotCue" && deck.hot_cue_warning && (
+          <p className="hot-cue-warning" role="status">
+            {deck.hot_cue_warning}
+          </p>
+        )}
 
-      {selectedMode === "hotCue" ? (
-        <div className="hot-cue-grid">
-          {HOT_CUE_SLOT_IDS.map((slot) => {
-            const cue = deck.hot_cues[slot] ?? null;
-            const slotNumber = slot + 1;
-            const active = deck.active_hot_cue_slot === slot;
-            const padAction = cue ? "trigger" : "set";
-            const padShortcut = getHotCueShortcutId(padAction, slot);
-            return (
-              <button
-                key={slot}
-                type="button"
-                className={`hot-cue-pad${cue ? ` hot-cue-color-${cue.color} is-assigned` : " is-empty"}${active ? " is-active" : ""}${selectedSlot === slot ? " is-selected" : ""}`}
-                disabled={!deck.loaded || loading}
-                aria-label={
-                  cue
-                    ? `Trigger Deck ${deckLabel} hot cue ${slotNumber}, ${cue.name}, at ${formatTime(cue.position_seconds)}`
-                    : `Set Deck ${deckLabel} hot cue ${slotNumber} at the current position`
-                }
-                aria-pressed={active}
-                title={
-                  cue
-                    ? `Trigger ${cue.name} at ${formatTime(cue.position_seconds)} · ${shortcutText(padShortcut)}`
-                    : `Set Hot Cue ${slotNumber} at the current playback position · ${shortcutText(padShortcut)}`
-                }
-                onClick={() => {
-                  setSelectedSlot(slot);
-                  dispatchCue(cue ? "trigger" : "set", slot);
-                }}
-              >
-                <span className="hot-cue-slot-number">{slotNumber}</span>
-                <strong>{cue?.name ?? "EMPTY"}</strong>
-                <small>
-                  {cue ? formatTime(cue.position_seconds) : "SET POSITION"}
-                  <kbd>{shortcutText(padShortcut)}</kbd>
-                </small>
-              </button>
-            );
-          })}
-        </div>
-      ) : selectedMode === "loop" ? (
-        <ManualLoopControls
-          deck={deck}
-          deckIndex={deckIndex}
-          loading={loading}
-          shortcutText={shortcutText}
-          onCommand={onCommand}
-        />
-      ) : (
-        <BeatPerformanceControls
-          deck={deck}
-          deckIndex={deckIndex}
-          loading={loading}
-          onCommand={onCommand}
-        />
-      )}
-
-      {selectedMode === "hotCue" && selectedSlot !== null && (
-        <div className="hot-cue-editor" aria-label="Selected hot cue controls">
-          <span className="hot-cue-editor-title">Cue {selectedSlot + 1}</span>
-          {selectedCue ? (
-            <>
-              <label>
-                <span className="sr-only">
-                  Deck {deckLabel} cue {selectedSlot + 1} name
-                </span>
-                <input
-                  type="text"
-                  aria-label={`Deck ${deckLabel} hot cue ${selectedSlot + 1} name`}
-                  value={nameDraft}
-                  maxLength={64}
-                  disabled={loading}
-                  onChange={(event) =>
-                    setNameDraft(
-                      Array.from(event.target.value).slice(0, 32).join(""),
-                    )
+        {selectedMode === "hotCue" ? (
+          <div className="hot-cue-grid">
+            {HOT_CUE_SLOT_IDS.map((slot) => {
+              const cue = deck.hot_cues[slot] ?? null;
+              const slotNumber = slot + 1;
+              const active = deck.active_hot_cue_slot === slot;
+              const padAction = cue ? "trigger" : "set";
+              const padShortcut = getHotCueShortcutId(padAction, slot);
+              return (
+                <button
+                  key={slot}
+                  type="button"
+                  className={`hot-cue-pad${cue ? ` hot-cue-color-${cue.color} is-assigned` : " is-empty"}${active ? " is-active" : ""}${selectedSlot === slot ? " is-selected" : ""}`}
+                  disabled={!deck.loaded || loading}
+                  aria-label={
+                    cue
+                      ? `Trigger Deck ${deckLabel} hot cue ${slotNumber}, ${cue.name}, at ${formatTime(cue.position_seconds)}`
+                      : `Set Deck ${deckLabel} hot cue ${slotNumber} at the current position`
                   }
-                  onBlur={saveCueName}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") event.currentTarget.blur();
-                    if (event.key === "Escape") setNameDraft(selectedCue.name);
+                  aria-pressed={active}
+                  title={
+                    cue
+                      ? `Trigger ${cue.name} at ${formatTime(cue.position_seconds)} · ${shortcutText(padShortcut)}`
+                      : `Set Hot Cue ${slotNumber} at the current playback position · ${shortcutText(padShortcut)}`
+                  }
+                  onClick={() => {
+                    setSelectedSlot(slot);
+                    dispatchCue(cue ? "trigger" : "set", slot);
                   }}
-                />
-              </label>
-              <label className="hot-cue-color-control">
-                <span className="sr-only">
-                  Deck {deckLabel} cue {selectedSlot + 1} color
-                </span>
-                <select
-                  aria-label={`Deck ${deckLabel} hot cue ${selectedSlot + 1} color`}
-                  value={selectedCue.color}
-                  disabled={loading}
-                  onChange={(event) =>
-                    onCommand({
-                      id: "cue.setColor",
-                      payload: {
-                        deck: deckIndex,
-                        slot: selectedSlot,
-                        sourceTrackId: deck.source_track_id,
-                        color: event.target.value as HotCueColor,
-                      },
-                    })
-                  }
                 >
-                  {HOT_CUE_COLORS.map((color) => (
-                    <option key={color} value={color}>
-                      {color[0]?.toUpperCase()}
-                      {color.slice(1)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                type="button"
-                disabled={!deck.loaded || loading}
-                title={`Reassign at current position · ${shortcutText(getHotCueShortcutId("set", selectedSlot))}`}
-                onClick={() => dispatchCue("set", selectedSlot)}
-              >
-                Reassign{" "}
-                <kbd>
-                  {shortcutText(getHotCueShortcutId("set", selectedSlot))}
-                </kbd>
-              </button>
-              <button
-                type="button"
-                disabled={loading}
-                title={`Clear this saved cue · ${shortcutText(getHotCueShortcutId("clear", selectedSlot))}`}
-                onClick={() => dispatchCue("clear", selectedSlot)}
-              >
-                Clear{" "}
-                <kbd>
-                  {shortcutText(getHotCueShortcutId("clear", selectedSlot))}
-                </kbd>
-              </button>
-            </>
-          ) : (
-            <span className="hot-cue-empty-selection">
-              Empty · setting uses the real engine position
-            </span>
-          )}
-        </div>
-      )}
+                  <span className="hot-cue-slot-number">{slotNumber}</span>
+                  <strong>{cue?.name ?? "EMPTY"}</strong>
+                  <small>
+                    {cue ? formatTime(cue.position_seconds) : "SET POSITION"}
+                    <kbd>{shortcutText(padShortcut)}</kbd>
+                  </small>
+                </button>
+              );
+            })}
+          </div>
+        ) : selectedMode === "loop" ? (
+          <ManualLoopControls
+            deck={deck}
+            deckIndex={deckIndex}
+            loading={loading}
+            shortcutText={shortcutText}
+            onCommand={onCommand}
+          />
+        ) : (
+          <BeatPerformanceControls
+            deck={deck}
+            deckIndex={deckIndex}
+            loading={loading}
+            onCommand={onCommand}
+          />
+        )}
+
+        {selectedMode === "hotCue" && selectedSlot !== null && (
+          <div
+            className="hot-cue-editor"
+            aria-label="Selected hot cue controls"
+          >
+            <span className="hot-cue-editor-title">Cue {selectedSlot + 1}</span>
+            {selectedCue ? (
+              <>
+                <label>
+                  <span className="sr-only">
+                    Deck {deckLabel} cue {selectedSlot + 1} name
+                  </span>
+                  <input
+                    type="text"
+                    aria-label={`Deck ${deckLabel} hot cue ${selectedSlot + 1} name`}
+                    value={nameDraft}
+                    maxLength={64}
+                    disabled={loading}
+                    onChange={(event) =>
+                      setNameDraft(
+                        Array.from(event.target.value).slice(0, 32).join(""),
+                      )
+                    }
+                    onBlur={saveCueName}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") event.currentTarget.blur();
+                      if (event.key === "Escape")
+                        setNameDraft(selectedCue.name);
+                    }}
+                  />
+                </label>
+                <label className="hot-cue-color-control">
+                  <span className="sr-only">
+                    Deck {deckLabel} cue {selectedSlot + 1} color
+                  </span>
+                  <select
+                    aria-label={`Deck ${deckLabel} hot cue ${selectedSlot + 1} color`}
+                    value={selectedCue.color}
+                    disabled={loading}
+                    onChange={(event) =>
+                      onCommand({
+                        id: "cue.setColor",
+                        payload: {
+                          deck: deckIndex,
+                          slot: selectedSlot,
+                          sourceTrackId: deck.source_track_id,
+                          color: event.target.value as HotCueColor,
+                        },
+                      })
+                    }
+                  >
+                    {HOT_CUE_COLORS.map((color) => (
+                      <option key={color} value={color}>
+                        {color[0]?.toUpperCase()}
+                        {color.slice(1)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  disabled={!deck.loaded || loading}
+                  title={`Reassign at current position · ${shortcutText(getHotCueShortcutId("set", selectedSlot))}`}
+                  onClick={() => dispatchCue("set", selectedSlot)}
+                >
+                  Reassign{" "}
+                  <kbd>
+                    {shortcutText(getHotCueShortcutId("set", selectedSlot))}
+                  </kbd>
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  title={`Clear this saved cue · ${shortcutText(getHotCueShortcutId("clear", selectedSlot))}`}
+                  onClick={() => dispatchCue("clear", selectedSlot)}
+                >
+                  Clear{" "}
+                  <kbd>
+                    {shortcutText(getHotCueShortcutId("clear", selectedSlot))}
+                  </kbd>
+                </button>
+              </>
+            ) : (
+              <span className="hot-cue-empty-selection">
+                Empty · setting uses the real engine position
+              </span>
+            )}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
@@ -1005,18 +1037,266 @@ function PitchControl({
   );
 }
 
-export function DeckPanel({
+type DeckPresentation = {
+  sourceTrackId: string;
+  trackId: string;
+  title: string;
+};
+
+function DeckArtwork({ presentation }: { presentation?: DeckPresentation }) {
+  const [artwork, setArtwork] = useState<{
+    trackId: string;
+    dataUrl: string | null;
+  } | null>(null);
+  const trackId = presentation?.trackId;
+  useEffect(() => {
+    if (!trackId) return;
+    let active = true;
+    void invoke<string | null>("library_track_artwork", { trackId })
+      .then((dataUrl) => {
+        if (active) setArtwork({ trackId, dataUrl });
+      })
+      .catch(() => {
+        if (active) setArtwork({ trackId, dataUrl: null });
+      });
+    return () => {
+      active = false;
+    };
+  }, [trackId]);
+  if (trackId && artwork?.trackId === trackId && artwork.dataUrl) {
+    return (
+      <img
+        className="deck-artwork"
+        src={artwork.dataUrl}
+        alt={`Artwork for ${presentation?.title || "loaded track"}`}
+        onError={() => setArtwork({ trackId, dataUrl: null })}
+      />
+    );
+  }
+  return (
+    <span
+      className="deck-artwork deck-artwork-placeholder"
+      role="img"
+      aria-label={
+        trackId && artwork?.trackId !== trackId
+          ? "Loading track artwork"
+          : "No artwork available"
+      }
+    >
+      <MaterialIcon name="library_music" />
+    </span>
+  );
+}
+
+function DeckCapabilityDetails({ deck }: { deck: DeckSnapshot }) {
+  const capabilities = deck.capabilities;
+  if (!deck.loaded || !capabilities) return null;
+  const unavailable = capabilities.source_kind === "local_mp3"
+    ? "This file exceeds the local PCM cache limit and uses incremental playback."
+    : "This streaming source does not support random access.";
+  return (
+    <details className="deck-capability-details">
+      <summary>Capabilities</summary>
+      <dl>
+        <dt>Seek</dt><dd>{capabilities.can_seek ? "Available" : unavailable}</dd>
+        <dt>Cue</dt><dd>{capabilities.can_cue ? "Available" : unavailable}</dd>
+        <dt>Loop</dt><dd>{capabilities.can_loop ? "Available" : unavailable}</dd>
+        <dt>Jog</dt><dd>{capabilities.can_jog ? "Vinyl or CDJ interaction" : unavailable}</dd>
+        <dt>Scratch</dt><dd>{capabilities.can_scratch ? "Available in Vinyl mode" : unavailable}</dd>
+        <dt>Pitch</dt><dd>{capabilities.can_pitch ? "Varispeed fader available" : "Unavailable for this source"}</dd>
+        <dt>Pitch bend</dt><dd>{capabilities.can_jog ? "Available in CDJ mode" : unavailable}</dd>
+      </dl>
+    </details>
+  );
+}
+
+function DeckVisualizer({
   deck,
   deckIndex,
   loading,
+  outputSelected,
+  onCommand,
+}: {
+  deck: DeckSnapshot;
+  deckIndex: DeckId;
+  loading: boolean;
+  outputSelected: boolean;
+  onCommand: CommandDispatcher;
+}) {
+  const label = deckIndex === 0 ? "A" : "B";
+  const [view, setView] = useState<"jog" | "waveform">("jog");
+  const [jogSize, setJogSize] = useState<"small" | "medium" | "large">("large");
+  const [jogMode, setJogMode] = useState<JogMode>("vinyl");
+  const canSeek =
+    deck.loaded &&
+    !loading &&
+    deck.capabilities?.can_jog === true &&
+    deck.capabilities?.can_seek === true &&
+    deck.duration_seconds > 0;
+  const jog = useDeckJog({
+    deck: deckIndex,
+    sourceTrackId: deck.source_track_id,
+    generation: deck.track_generation,
+    enabled: view === "jog" && canSeek && deck.capabilities?.can_scratch === true,
+    mode: jogMode,
+    position: deck.position_seconds,
+    duration: deck.duration_seconds,
+    playing: deck.playing,
+    prepareAudio: outputSelected
+      ? undefined
+      : () => invoke("select_device", { deviceId: "default" }).then(() => undefined),
+  });
+  const position = jog.preview ?? deck.position_seconds;
+  const seek = (next: number) => {
+    if (canSeek)
+      onCommand({
+        id: "deck.seekTo",
+        payload: {
+          deck: deckIndex,
+          position: clampValue(next, 0, deck.duration_seconds),
+        },
+      });
+  };
+  return (
+    <section
+      className="deck-visualizer"
+      aria-label={`Deck ${label} visualizer`}
+    >
+      <div
+        className="visualizer-switch"
+        aria-label={`Deck ${label} visualizer view`}
+      >
+        {view === "jog" && (
+          <label className="jog-size-control">
+            Size
+            <select
+              aria-label={`Deck ${label} jog wheel size`}
+              value={jogSize}
+              onChange={(event) =>
+                setJogSize(event.target.value as "small" | "medium" | "large")
+              }
+            >
+              <option value="small">Small</option>
+              <option value="medium">Medium</option>
+              <option value="large">Large</option>
+            </select>
+          </label>
+        )}
+        {view === "jog" && deck.capabilities?.can_scratch && (
+          <label className="jog-size-control">
+            Mode
+            <select
+              aria-label={`Deck ${label} platter mode`}
+              value={jogMode}
+              onChange={(event) => setJogMode(event.target.value as JogMode)}
+            >
+              <option value="vinyl">Vinyl</option>
+              <option value="cdj">CDJ</option>
+            </select>
+          </label>
+        )}
+        <button
+          type="button"
+          aria-pressed={view === "jog"}
+          onClick={() => setView("jog")}
+        >
+          Jog wheel
+        </button>
+        <button
+          type="button"
+          aria-pressed={view === "waveform"}
+          onClick={() => setView("waveform")}
+        >
+          Waveform
+        </button>
+        <DeckCapabilityDetails deck={deck} />
+      </div>
+      {view === "waveform" ? (
+        <div className="waveform-frame">
+          <div className="waveform-ruler" aria-hidden="true">
+            <span>00:00</span>
+            <span>
+              {deck.capabilities?.duration_known === false
+                ? "—"
+                : formatTime(deck.duration_seconds / 2)}
+            </span>
+            <span>
+              {deck.capabilities?.duration_known === false
+                ? "—"
+                : formatTime(deck.duration_seconds)}
+            </span>
+          </div>
+          <Waveform deck={deck} deckIndex={deckIndex} />
+        </div>
+      ) : (
+        <div
+          className="deck-platter-bay"
+          style={
+            {
+              "--jog-size-scale":
+                jogSize === "small" ? 0.72 : jogSize === "medium" ? 0.86 : 1,
+            } as CSSProperties
+          }
+        >
+          <div
+            className="deck-platter"
+            style={
+              { "--platter-position": `${position * 200}deg` } as CSSProperties
+            }
+            role={canSeek ? "slider" : "img"}
+            aria-label={`Deck ${label} jog wheel`}
+            aria-valuemin={canSeek ? 0 : undefined}
+            aria-valuemax={canSeek ? deck.duration_seconds : undefined}
+            aria-valuenow={canSeek ? position : undefined}
+            aria-valuetext={canSeek ? formatTime(position) : undefined}
+            tabIndex={canSeek ? 0 : undefined}
+            onPointerDown={jog.onPointerDown}
+            onPointerMove={jog.onPointerMove}
+            onPointerUp={jog.onPointerUp}
+            onPointerCancel={jog.onPointerCancel}
+            onLostPointerCapture={jog.onLostPointerCapture}
+            onKeyDown={(event) => {
+              if (!canSeek || !["ArrowLeft", "ArrowRight"].includes(event.key))
+                return;
+              event.preventDefault();
+              seek(
+                deck.position_seconds +
+                  (event.key === "ArrowRight" ? 0.25 : -0.25),
+              );
+            }}
+          >
+            <span className="deck-platter-center">{label}</span>
+          </div>
+          <span className="deck-platter-caption">DECK {label}</span>
+        </div>
+      )}
+      {jog.error && <p role="status" className="hot-cue-warning">{jog.error}</p>}
+    </section>
+  );
+}
+
+export function DeckPanel({
+  deck,
+  presentation,
+  referenceDeck,
+  deckIndex,
+  loading,
+  outputSelected = false,
+  loadProgress,
+  onCancelLoad,
   focused,
   shortcutText,
   onCommand,
   onPitchChange,
 }: {
   deck: DeckSnapshot;
+  presentation?: DeckPresentation;
+  referenceDeck?: DeckSnapshot;
   deckIndex: DeckId;
   loading: boolean;
+  outputSelected?: boolean;
+  loadProgress?: DeckLoadProgress | null;
+  onCancelLoad?: () => void;
   focused: boolean;
   shortcutText: (shortcutId: ShortcutId) => string;
   onCommand: CommandDispatcher;
@@ -1024,6 +1304,10 @@ export function DeckPanel({
 }) {
   const label = deckIndex === 0 ? "A" : "B";
   const color = label === "A" ? "lime" : "cyan";
+  const currentPresentation =
+    presentation?.sourceTrackId === deck.source_track_id
+      ? presentation
+      : undefined;
   const controls = [
     {
       key: "gain",
@@ -1082,9 +1366,13 @@ export function DeckPanel({
       <header className="deck-heading">
         <div className="deck-identity">
           <span className={`deck-badge ${color}`}>DECK {label}</span>
+          <DeckArtwork presentation={currentPresentation} />
           <div>
-            <h2 id={`deck-${label}-heading`} title={deck.filename || undefined}>
-              {deck.filename || "Waiting for audio"}
+            <h2
+              id={`deck-${label}-heading`}
+              title={currentPresentation?.title || deck.filename || undefined}
+            >
+              {currentPresentation?.title || deck.filename || "Waiting for audio"}
             </h2>
             <p>
               {deck.loaded
@@ -1093,7 +1381,7 @@ export function DeckPanel({
                   : deck.capabilities?.source_kind === "provider_stream"
                     ? (deck.source_provider || "Provider") + " · Stream"
                     : deck.capabilities?.source_kind === "local_mp3"
-                      ? "Local audio · MP3 stream"
+                      ? "Local audio · MP3"
                     : "Local audio · PCM WAV"
                 : "Load local or online audio from the crate below"}
             </p>
@@ -1119,6 +1407,32 @@ export function DeckPanel({
                     ? "Buffering"
                     : deck.playing ? "Playing" : deck.loaded ? "Ready" : "Empty"}
         </span>
+        <button
+          className="deck-load-action"
+          type="button"
+          disabled={loading}
+          onClick={() =>
+            onCommand({ id: "deck.loadTrack", payload: { deck: deckIndex } })
+          }
+        >
+          <MaterialIcon name="library_music" />
+          {loading ? "Opening…" : "Load"}
+        </button>
+        {loading && loadProgress && (
+          <div className="deck-load-progress" role="status">
+          <span>
+            {loadProgress.stage === "analyzing" ? "Analyzing waveform" : "Decoding audio"}
+          </span>
+          <progress
+            aria-label={`Deck ${label} track loading progress`}
+            max={loadProgress.total || undefined}
+            value={loadProgress.total ? loadProgress.completed : undefined}
+          />
+          <button type="button" onClick={onCancelLoad} disabled={loadProgress.cancelled}>
+            {loadProgress.cancelled ? "Cancelling…" : "Cancel"}
+          </button>
+          </div>
+        )}
       </header>
 
       {deck.stream_error && <p role="alert">{deck.stream_error}</p>}
@@ -1169,15 +1483,6 @@ export function DeckPanel({
           </a>
         </p>
       )}
-      <div className="waveform-frame">
-        <div className="waveform-ruler" aria-hidden="true">
-          <span>00:00</span>
-          <span>{deck.capabilities?.duration_known === false ? "—" : formatTime(deck.duration_seconds / 2)}</span>
-          <span>{deck.capabilities?.duration_known === false ? "—" : formatTime(deck.duration_seconds)}</span>
-        </div>
-        <Waveform deck={deck} deckIndex={deckIndex} />
-      </div>
-
       <div className="deck-meta" aria-label={`Deck ${label} audio details`}>
         <span>
           {deck.loaded && deck.capabilities?.duration_known !== false
@@ -1226,6 +1531,29 @@ export function DeckPanel({
           {formatTime(deck.position_seconds)} <span>/</span>{" "}
           {deck.capabilities?.duration_known === false ? "—:—" : formatTime(deck.duration_seconds)}
         </output>
+        <TapTempo
+          key={`tap-${deck.source_track_id ?? `empty-${deckIndex}`}`}
+          deck={deckIndex}
+          sourceTrackId={deck.source_track_id}
+          pitchPercent={deck.pitch_percent ?? 0}
+          manualBpm={deck.manual_bpm}
+          disabled={!deck.loaded || loading}
+          onCommand={onCommand}
+        />
+        <button
+          className="deck-sync-action"
+          type="button"
+          disabled={loading || !deck.source_track_id || !referenceDeck?.source_track_id || !deck.manual_bpm || !referenceDeck.manual_bpm || !deck.capabilities?.can_seek || !deck.capabilities?.can_pitch}
+          title="Align tempo and beat phase once using both decks’ manual BPM grids"
+          aria-label={`Sync Deck ${label} to the other deck`}
+          onClick={() => {
+            if (deck.source_track_id && referenceDeck?.source_track_id) {
+              onCommand({ id: "deck.sync", payload: { deck: deckIndex, sourceTrackId: deck.source_track_id, referenceTrackId: referenceDeck.source_track_id } });
+            }
+          }}
+        >
+          Sync
+        </button>
       </div>
 
       <label className="seek-control">
@@ -1252,8 +1580,10 @@ export function DeckPanel({
         />
       </label>
 
+      <DeckVisualizer deck={deck} deckIndex={deckIndex} loading={loading} outputSelected={outputSelected} onCommand={onCommand} />
+
       <PitchControl
-        key={deck.source_track_id ?? `empty-${deckIndex}`}
+        key={`pitch-${deck.source_track_id ?? `empty-${deckIndex}`}`}
         deck={deck}
         deckIndex={deckIndex}
         loading={loading}
@@ -1261,7 +1591,7 @@ export function DeckPanel({
       />
 
       <HotCueControls
-        key={deck.source_track_id ?? `deck-${deckIndex}-empty`}
+        key={`hot-cues-${deck.source_track_id ?? `empty-${deckIndex}`}`}
         deck={deck}
         deckIndex={deckIndex}
         loading={loading}
@@ -1271,7 +1601,15 @@ export function DeckPanel({
 
       <div className="deck-controls" aria-label={`Deck ${label} controls`}>
         {controls.map(({ key, label: controlLabel, value, min, max, step }) => (
-          <label className="channel-control" key={key}>
+          <label
+            className="channel-control"
+            key={key}
+            style={
+              {
+                "--control-angle": `${((value - min) / (max - min)) * 270 - 135}deg`,
+              } as CSSProperties
+            }
+          >
             <span>
               {controlLabel}
               <small className="shortcut-inline-hint">
@@ -1296,6 +1634,7 @@ export function DeckPanel({
                 });
               }}
             />
+            <span className="rotary-display" aria-hidden="true" />
             <output>
               {key === "gain"
                 ? `${Math.round(value * 100)}%`
@@ -1303,6 +1642,25 @@ export function DeckPanel({
             </output>
           </label>
         ))}
+        <label
+          className="channel-control color-filter-control"
+          style={{ "--control-angle": `${(deck.color_filter ?? 0) * 135}deg` } as CSSProperties}
+        >
+          <span>Color filter</span>
+          <input
+            aria-label={`Deck ${label} color filter`}
+            type="range"
+            min="-1"
+            max="1"
+            step="0.01"
+            value={deck.color_filter ?? 0}
+            disabled={loading}
+            onDoubleClick={() => onCommand({ id: "deck.setColorFilter", payload: { deck: deckIndex, value: 0 } })}
+            onChange={(event) => onCommand({ id: "deck.setColorFilter", payload: { deck: deckIndex, value: Number(event.target.value) } })}
+          />
+          <span className="rotary-display" aria-hidden="true" />
+          <output>{(deck.color_filter ?? 0) < 0 ? "HPF" : (deck.color_filter ?? 0) > 0 ? "LPF" : "Center"}</output>
+        </label>
       </div>
     </section>
   );
@@ -1343,7 +1701,14 @@ export function MixerConsole({
           aria-valuemax={100}
           aria-valuenow={Math.round(meter * 100)}
         >
-          <span style={{ width: `${meter * 100}%` }} />
+          <span
+            style={
+              {
+                width: `${meter * 100}%`,
+                "--meter-level": `${meter * 100}%`,
+              } as CSSProperties
+            }
+          />
         </div>
         <div className="meter-scale" aria-hidden="true">
           <span>−∞</span>
@@ -1977,20 +2342,6 @@ export function AppShell({
   return (
     <div className="app-shell">
       <aside className="app-rail" aria-label="SAYT navigation rail">
-        <a
-          className="brand"
-          href="#workspace"
-          onClick={(event) => {
-            event.preventDefault();
-            onNavigate("home");
-          }}
-          aria-label="SAYT home"
-        >
-          <span className="brand-mark" aria-hidden="true">
-            S
-          </span>
-          <span>SAYT</span>
-        </a>
         <nav className="primary-nav" aria-label="Main navigation">
           <p className="nav-section-label">WORKSPACES</p>
           {pages.map(({ id, label, icon }) => (
@@ -2015,6 +2366,20 @@ export function AppShell({
       </aside>
       <div className="app-frame">
         <header className="topbar">
+          <a
+            className="brand"
+            href="#workspace"
+            onClick={(event) => {
+              event.preventDefault();
+              onNavigate("home");
+            }}
+            aria-label="SAYT home"
+          >
+            <span className="brand-mark" aria-hidden="true">
+              S
+            </span>
+            <span>SAYT</span>
+          </a>
           <div
             className="topbar-context"
             aria-label={`${currentPageLabel} workspace`}
@@ -2054,7 +2419,14 @@ export function AppShell({
           </div>
         </header>
         {children}
-        {player}
+        {page === "dj" ? (
+          <details className="dj-global-player">
+            <summary>Player &amp; queue</summary>
+            {player}
+          </details>
+        ) : (
+          player
+        )}
         <footer className="statusbar">
           <span>
             <i
@@ -2088,6 +2460,23 @@ export function App() {
     request: number;
   } | null>(null);
   const [mixer, setMixer] = useState<MixerSnapshot>(emptyMixer);
+  const [deckPresentations, setDeckPresentations] = useState<
+    [DeckPresentation | null, DeckPresentation | null]
+  >([null, null]);
+  const rememberDeckPresentation = (
+    snapshot: MixerSnapshot,
+    deck: DeckId,
+    trackId: string,
+    title: string,
+  ) => {
+    const sourceTrackId = (deck === 0 ? snapshot.deck_a : snapshot.deck_b)
+      .source_track_id;
+    setDeckPresentations((previous) => {
+      const next: typeof previous = [...previous];
+      next[deck] = sourceTrackId ? { sourceTrackId, trackId, title } : null;
+      return next;
+    });
+  };
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [deviceListStatus, setDeviceListStatus] =
     useState<DeviceListStatus>("loading");
@@ -2095,6 +2484,7 @@ export function App() {
   const [error, setError] = useState("");
   const [outputErrorMessage, setOutputErrorMessage] = useState("");
   const [loadingDeck, setLoadingDeck] = useState<number | null>(null);
+  const [loadProgress, setLoadProgress] = useState<DeckLoadProgress | null>(null);
   const [loadingLibraryTrack, setLoadingLibraryTrack] = useState<{
     trackId: string;
     title: string;
@@ -2194,17 +2584,6 @@ export function App() {
           setDeviceListStatus("error");
         }
       }
-      try {
-        const snapshot = await invoke<MixerSnapshot>("select_device", {
-          deviceId: "default",
-        });
-        if (active) {
-          setMixer(snapshot);
-          setEngineConnected(true);
-        }
-      } catch (cause) {
-        if (active) setOutputErrorMessage(getErrorMessage(cause));
-      }
       if (active) void pollSnapshot();
     };
 
@@ -2215,11 +2594,45 @@ export function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (loadingDeck === null) {
+      setLoadProgress(null);
+      return;
+    }
+    let active = true;
+    let timer = 0;
+    const poll = async () => {
+      try {
+        const progress = await invoke<DeckLoadProgress | null>("deck_load_progress", {
+          deck: loadingDeck,
+        });
+        if (active) setLoadProgress(progress);
+      } catch {
+        if (active) setLoadProgress(null);
+      }
+      if (active) timer = window.setTimeout(() => void poll(), 200);
+    };
+    void poll();
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [loadingDeck]);
+
+  const cancelDeckLoad = (deck: DeckId) => {
+    void invoke("cancel_deck_load", { deck }).catch((cause) =>
+      setError(getErrorMessage(cause)),
+    );
+  };
+
   const runMixerCommand = (command: string, args: Record<string, unknown>) => {
     const isOutputCommand = command === "select_device";
     setError("");
     if (isOutputCommand) setOutputErrorMessage("");
-    void invoke<MixerSnapshot>(command, args)
+    const ready = command === "set_playing" && args.playing === true && !mixer.selected_device
+      ? invoke("select_device", { deviceId: "default" })
+      : Promise.resolve();
+    void ready.then(() => invoke<MixerSnapshot>(command, args))
       .then((snapshot) => {
         setMixer(snapshot);
         if (isOutputCommand) setOutputErrorMessage("");
@@ -2272,6 +2685,7 @@ export function App() {
         deck,
       });
       setMixer(snapshot);
+      rememberDeckPresentation(snapshot, deck, trackId, title);
       setFocusedDeck(deck);
       return true;
     } catch (cause) {
@@ -2294,13 +2708,18 @@ export function App() {
     setLoadingDeck(deck);
     setError("");
     try {
-      const snapshot = await invoke<MixerSnapshot>("load_prepared_marker", {
+      const request = createPreparedMarkerLoadCommand({
         trackId,
         deck,
-        markerKind: kind,
+        kind,
         markerId,
       });
+      const snapshot = await invoke<MixerSnapshot>(
+        request.command,
+        request.args,
+      );
       setMixer(snapshot);
+      rememberDeckPresentation(snapshot, deck, trackId, title);
       setFocusedDeck(deck);
       return true;
     } catch (cause) {
@@ -2507,6 +2926,15 @@ export function App() {
         runMixerCommand(nativeCommand, performanceArgs);
         break;
       }
+      case "deck.sync":
+        runMixerCommand("sync_deck", command.payload);
+        break;
+      case "deck.setColorFilter":
+        runMixerCommand("set_deck_color_filter", {
+          deck: command.payload.deck,
+          amount: clampValue(command.payload.value, -1, 1),
+        });
+        break;
       case "mixer.setMaster":
         runMixerCommand("set_mixer", {
           master: clampValue(
@@ -2803,12 +3231,35 @@ export function App() {
           )}
 
           {page === "dj" && (
-            <>
+            <div className="dj-workspace">
+              <section
+                className="performance-overview"
+                aria-label="Deck waveform overview"
+              >
+                {([0, 1] as const).map((deckIndex) => (
+                  <div className="overview-lane" key={deckIndex}>
+                    <span
+                      className={`overview-label ${deckIndex === 0 ? "lime" : "cyan"}`}
+                    >
+                      Deck {deckIndex === 0 ? "A" : "B"}
+                    </span>
+                    <Waveform
+                      deck={deckIndex === 0 ? mixer.deck_a : mixer.deck_b}
+                      deckIndex={deckIndex}
+                    />
+                  </div>
+                ))}
+              </section>
               <div className="dj-grid">
                 <DeckPanel
                   deck={mixer.deck_a}
+                  presentation={deckPresentations[0] ?? undefined}
+                  referenceDeck={mixer.deck_b}
                   deckIndex={0}
                   loading={loadingDeck === 0}
+                  outputSelected={Boolean(mixer.selected_device)}
+                  loadProgress={loadingDeck === 0 ? loadProgress : null}
+                  onCancelLoad={() => cancelDeckLoad(0)}
                   focused={focusedDeck === 0}
                   shortcutText={shortcutText}
                   onCommand={dispatchCommand}
@@ -2821,22 +3272,38 @@ export function App() {
                 />
                 <DeckPanel
                   deck={mixer.deck_b}
+                  presentation={deckPresentations[1] ?? undefined}
+                  referenceDeck={mixer.deck_a}
                   deckIndex={1}
                   loading={loadingDeck === 1}
+                  outputSelected={Boolean(mixer.selected_device)}
+                  loadProgress={loadingDeck === 1 ? loadProgress : null}
+                  onCancelLoad={() => cancelDeckLoad(1)}
                   focused={focusedDeck === 1}
                   shortcutText={shortcutText}
                   onCommand={dispatchCommand}
                   onPitchChange={changeDeckPitch}
                 />
               </div>
-              <QuickCrateBrowser
-                mixer={mixer}
+              <DjCatalogBrowser
                 loadingDeck={loadingDeck}
-                onLoad={(deck) =>
-                  dispatchCommand({ id: "deck.loadTrack", payload: { deck } })
+                onLoadTrack={loadLibraryTrack}
+                onOpenLibrary={() =>
+                  dispatchCommand({
+                    id: "workspace.navigate",
+                    payload: { workspace: "library" },
+                  })
                 }
-              />
-            </>
+              >
+                <QuickCrateBrowser
+                  mixer={mixer}
+                  loadingDeck={loadingDeck}
+                  onLoad={(deck) =>
+                    dispatchCommand({ id: "deck.loadTrack", payload: { deck } })
+                  }
+                />
+              </DjCatalogBrowser>
+            </div>
           )}
 
           {(page === "library" || page === "preparation") && (
