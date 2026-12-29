@@ -171,8 +171,9 @@ jobs:
           $extractRoot = Join-Path $env:RUNNER_TEMP "SAYT-MSI-ADMIN-$env:GITHUB_RUN_ID"
           $msiLog = Join-Path $env:RUNNER_TEMP 'msi-admin-extraction.log'
           New-Item -ItemType Directory -Path $extractRoot | Out-Null
-          & msiexec.exe /a $installer.FullName /qn "TARGETDIR=$extractRoot" /norestart /l*v $msiLog
-          if ($LASTEXITCODE -ne 0) { throw "Windows Installer administrative extraction failed with exit code $LASTEXITCODE." }
+          $msiArguments = '/a "{0}" /qn TARGETDIR="{1}" /norestart /l*v "{2}"' -f $installer.FullName, $extractRoot, $msiLog
+          $msiProcess = Start-Process -FilePath msiexec.exe -ArgumentList $msiArguments -Wait -PassThru
+          if ($msiProcess.ExitCode -ne 0) { throw "Windows Installer administrative extraction failed with exit code $($msiProcess.ExitCode)." }
           $packagedExecutable = Get-ChildItem -LiteralPath $extractRoot -Filter '*.exe' -File -Recurse | Where-Object { $_.Name -match '^(?i)(SAYT|sayt-desktop)\.exe$' } | Select-Object -First 1
           if (-not $packagedExecutable) { throw 'Administrative extraction did not contain the SAYT application executable.' }
           $applicationHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $applicationPath).Hash.ToLowerInvariant()
@@ -305,7 +306,10 @@ jobs:
           if [[ ! -d "$app_path" ]]; then echo "Expected app bundle was not generated: $app_path" >&2; exit 1; fi
           if [[ -z "$dmg_path" || ! -s "$dmg_path" ]]; then echo "No non-empty DMG was generated in $bundle_root/dmg" >&2; exit 1; fi
           plist="$app_path/Contents/Info.plist"
-          if [[ ! -s "$plist" || ! -d "$app_path/Contents/Resources" || ! -s "$app_path/Contents/Resources/app.icns" ]]; then echo "App bundle metadata, Resources directory, or application icon is missing." >&2; exit 1; fi
+          if [[ ! -s "$plist" || ! -d "$app_path/Contents/Resources" ]]; then echo "App bundle metadata or Resources directory is missing." >&2; exit 1; fi
+          icon_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$plist")"
+          if [[ "$icon_name" != *.icns ]]; then icon_name="$icon_name.icns"; fi
+          if [[ ! -s "$app_path/Contents/Resources/$icon_name" ]]; then echo "App bundle icon declared in Info.plist is missing: $icon_name" >&2; exit 1; fi
           if [[ ! -s "$frontend_dist/index.html" ]]; then echo 'The built frontend entry point is missing.' >&2; exit 1; fi
           javascript_asset_count="$(find "$frontend_dist/assets" -maxdepth 1 -type f -name '*.js' | wc -l | tr -d ' ')"
           stylesheet_asset_count="$(find "$frontend_dist/assets" -maxdepth 1 -type f -name '*.css' | wc -l | tr -d ' ')"
