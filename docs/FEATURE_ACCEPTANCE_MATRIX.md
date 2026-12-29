@@ -3,7 +3,7 @@
 **Status:** ACTIVE; M1 acceptance is incomplete<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-26<br>
-**Version:** 0.1.69
+**Version:** 0.1.70
 
 ## Evidence states
 
@@ -19,7 +19,7 @@ Live main is ba7ff0796eb7d27db6d6845d50f4e0223e75920f, the normal merge commit f
 
 ## Active Bridge implementation branch — 2026-12-26
 
-The active branch is `codex/sayt-bridge-imports` at implementation commit `8d8617b496abff225e52d670574c1bb915216aa4`, based on PR #18 main. The private Windows candidate was built from that clean commit and its package hashes were independently verified. In the packaged app, one generated rekordbox export imported as one playlist and one item; the item matched an indexed WAV and loaded into Deck A while stopped. Reimporting the same export retained one playlist and one item. After a normal app close/relaunch, the playlist and item remained; deck session state correctly returned empty. These checks are runtime evidence for this fixture and path only, not representative provider acceptance.
+The active branch is `codex/sayt-bridge-imports` at `941d7ed353b669d5018de9b9dc8e936e2469d10f`, based on PR #18 main. Push CI [#51945304234](https://github.com/Joshanihub/SAYT/actions/runs/51945304234) is queued for that exact head. The earlier private Windows candidate was built from `8d8617b496abff225e52d670574c1bb915216aa4`; its packaged-app evidence covers one generated rekordbox export, local match, stopped Deck A load, reimport, and relaunch persistence only. That package predates the current playlist-identity fixes and does not verify this head.
 
 | Active branch capability                             | Highest evidence                                                                                                                                                                                                                                                                                   | Remaining gate                                                                                                                                                                                                                                                                                                       |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
