@@ -233,7 +233,10 @@ jobs:
             signing_note = 'No Windows signing certificate is configured; this is not an Authenticode-signed distribution installer.'
           }
           $metadata | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Encoding utf8
-          $checksumLines = Get-ChildItem -LiteralPath $stage -File | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object Name | ForEach-Object { "{0}  {1}" -f (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant(), $_.Name }
+          $checksumLines = Get-ChildItem -LiteralPath $stage -File -Recurse | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object FullName | ForEach-Object {
+            $relativePath = [System.IO.Path]::GetRelativePath($stage, $_.FullName).Replace('\', '/')
+            "{0}  {1}" -f (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant(), $relativePath
+          }
           $checksumLines | Set-Content -LiteralPath (Join-Path $stage 'SHA256SUMS.txt') -Encoding ascii
           Write-Host "Validated x64 PE executable and MSI administrative extraction: $($installer.FullName)"
           Write-Host "Release files staged in $stage"
@@ -379,7 +382,11 @@ jobs:
           dmg_file="$(basename "$dmg_path")"
           app_zip_file="$(basename "$app_zip")"
           METADATA_PATH="$metadata_path" BUILD_ARCHITECTURES="$architectures" BUNDLE_ID="$bundle_id" APP_VERSION="$version" DMG_FILE="$dmg_file" APP_ZIP_FILE="$app_zip_file" SIGNATURE_STATUS="$signature_status" NOTARIZATION_STATUS="$notarization_status" NODE_VERSION="$node_version" PNPM_VERSION="$pnpm_version" RUSTC_VERSION="$rustc_version" CARGO_VERSION="$cargo_version" XCODE_VERSION="$xcode_version" JS_ASSET_COUNT="$javascript_asset_count" CSS_ASSET_COUNT="$stylesheet_asset_count" LICENSE_NOTICES="${required_notices[*]}" node -e 'const fs=require("node:fs"); const output={product:"SAYT",version:process.env.APP_VERSION,source_commit:process.env.GITHUB_SHA,workflow_run_url:`${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`,runner_os:process.env.RUNNER_OS,runner_arch:process.env.RUNNER_ARCH,target:"universal-apple-darwin",architectures:process.env.BUILD_ARCHITECTURES.split(" "),package_format:"macOS .app and .dmg",dmg_file:process.env.DMG_FILE,app_zip_file:process.env.APP_ZIP_FILE,bundle_identifier:process.env.BUNDLE_ID,application_version:process.env.APP_VERSION,signature_status:process.env.SIGNATURE_STATUS,notarization_status:process.env.NOTARIZATION_STATUS,frontend_javascript_assets:Number(process.env.JS_ASSET_COUNT),frontend_stylesheet_assets:Number(process.env.CSS_ASSET_COUNT),bundled_license_notices:process.env.LICENSE_NOTICES.split(" "),node_version:process.env.NODE_VERSION,pnpm_version:process.env.PNPM_VERSION,rustc_version:process.env.RUSTC_VERSION,cargo_version:process.env.CARGO_VERSION,xcode_version:process.env.XCODE_VERSION}; fs.writeFileSync(process.env.METADATA_PATH,JSON.stringify(output,null,2)+"\n")'
-          (cd "$stage" && shasum -a 256 -- * > SHA256SUMS.txt)
+          (
+            cd "$stage"
+            find . -type f ! -name SHA256SUMS.txt -print | LC_ALL=C sort |
+              while IFS= read -r file; do shasum -a 256 "$file"; done > SHA256SUMS.txt
+          )
           echo "Validated $bundle_id $version ($architectures) and $dmg_path"
           echo "Release files staged in $stage"
 
