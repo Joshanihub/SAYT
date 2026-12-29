@@ -123,8 +123,13 @@ jobs:
         shell: pwsh
         run: |
           $tauriLog = Join-Path $env:RUNNER_TEMP 'tauri-build.log'
-          & pnpm --dir apps/desktop exec tauri build --ci --target x86_64-pc-windows-msvc --bundles msi --config src-tauri/tauri.release.conf.json -- --locked *> $tauriLog
-          $buildExitCode = $LASTEXITCODE
+          Push-Location apps/desktop
+          try {
+            & node node_modules/@tauri-apps/cli/tauri.js build --ci --target x86_64-pc-windows-msvc --bundles msi --config src-tauri/tauri.release.conf.json -- --locked *> $tauriLog
+            $buildExitCode = $LASTEXITCODE
+          } finally {
+            Pop-Location
+          }
           Get-Content -LiteralPath $tauriLog
           if ($buildExitCode -ne 0) { exit $buildExitCode }
 
@@ -282,7 +287,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pnpm --dir apps/desktop exec tauri build --ci --target universal-apple-darwin --bundles app,dmg --config src-tauri/tauri.release.conf.json -- --locked 2>&1 | tee "$RUNNER_TEMP/tauri-build.log"
+          cd apps/desktop
+          node node_modules/@tauri-apps/cli/tauri.js build --ci --target universal-apple-darwin --bundles app,dmg --config src-tauri/tauri.release.conf.json -- --locked 2>&1 | tee "$RUNNER_TEMP/tauri-build.log"
 
       - name: Inspect app and DMG; stage release files
         shell: bash
