@@ -178,12 +178,22 @@ jobs:
           if (-not $packagedExecutable) { throw 'Administrative extraction did not contain the SAYT application executable.' }
           $applicationHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $applicationPath).Hash.ToLowerInvariant()
           $packagedApplicationHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $packagedExecutable.FullName).Hash.ToLowerInvariant()
-          if ($applicationHash -ne $packagedApplicationHash) { throw 'The executable extracted from the MSI does not match the built application.' }
+          # Tauri replaces the bundle type marker while creating the MSI, then
+          # restores the original executable. Compare against those patched bytes.
+          $applicationBytes = [System.IO.File]::ReadAllBytes($applicationPath)
+          $bundleMarker = '__TAURI_BUNDLE_TYPE_VAR_UNK'
+          $markerOffset = [System.Text.Encoding]::Latin1.GetString($applicationBytes).IndexOf($bundleMarker, [StringComparison]::Ordinal)
+          if ($markerOffset -lt 0) { throw 'The Tauri bundle type marker is missing from the built application.' }
+          $msiMarker = [System.Text.Encoding]::ASCII.GetBytes('__TAURI_BUNDLE_TYPE_VAR_MSI')
+          [Array]::Copy($msiMarker, 0, $applicationBytes, $markerOffset, $msiMarker.Length)
+          $expectedPackagedHash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($applicationBytes)).ToLowerInvariant()
+          if ($expectedPackagedHash -ne $packagedApplicationHash) { throw 'The executable extracted from the MSI differs from the expected Tauri bundle output.' }
           $inspectionPath = Join-Path $env:RUNNER_TEMP 'installer-contents.txt'
           @(
             "Installer: $($installer.FullName)"
             "Administrative extraction: $extractRoot"
             "Application executable: $($packagedExecutable.FullName)"
+            "Original application SHA-256: $applicationHash"
             "Application SHA-256: $packagedApplicationHash"
           ) | Set-Content -LiteralPath $inspectionPath -Encoding utf8
 
@@ -212,6 +222,7 @@ jobs:
             installer_authenticode_status = $signature.Status.ToString()
             application_executable = 'sayt-desktop.exe'
             application_executable_sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $applicationPath).Hash.ToLowerInvariant()
+            packaged_executable_sha256 = $packagedApplicationHash
             frontend_javascript_assets = $javascriptAssetCount
             frontend_stylesheet_assets = $styleAssetCount
             bundled_license_notices = $requiredNotices
