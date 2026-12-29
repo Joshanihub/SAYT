@@ -2,8 +2,8 @@
 
 **Status:** PROPOSED inventory; owner and legal review pending<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-12-27<br>
-**Version:** 0.3.16
+**Date:** 2026-12-29<br>
+**Version:** 0.3.17
 
 ## SAYT license decision
 
@@ -28,6 +28,14 @@ The release-only Tauri configuration uses platform-ready icon sizes and an
 `.icns` generated from the existing `src-tauri/icons/icon.png` with the
 repository-pinned Tauri CLI. The generated files add no new icon source. They
 do not change the unresolved SAYT project-mark or release-license decision.
+
+The first native candidate build exposed Tauri's major/minor package check:
+the locked Rust `tauri 2.12.7` was paired with `@tauri-apps/api 2.9.1`. The
+direct npm pin and lockfile now use `@tauri-apps/api 2.12.5`, published with
+`Apache-2.0 OR MIT` metadata. The official [npm registry metadata](https://registry.npmjs.org/@tauri-apps%2fapi)
+listed `2.12.5` as the newest `2.12.x` version on 2026-12-29; the overall
+`latest` tag was `2.13.0`, which does not match the locked Rust minor release.
+The failed pre-alignment runner check is recorded in [candidate run 4](https://github.com/Joshanihub/SAYT/actions/runs/52424270521).
 
 ## Cargo resolution and local analysis pins — 2026-12-27
 

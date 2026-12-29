@@ -2,8 +2,8 @@
 
 **Status:** Direct inventory, pnpm transitive license output, and RustSec scan recorded; owner and legal review pending.<br>
 **Owner:** SAYT project owner<br>
-**Checked:** 2026-12-28<br>
-**Version:** 0.1.6
+**Checked:** 2026-12-29<br>
+**Version:** 0.1.7
 
 Every direct dependency is pinned exactly in its manifest. The lockfiles are the resolution record. CI runs Cargo bans/license/source checks and RustSec advisories separately, plus pnpm's license inventory command. M1 remains partial until the transitive report is reviewed.
 
@@ -37,7 +37,7 @@ The project owner has not selected a license. No SAYT license grant is included 
 | Rust      | `tracing-subscriber`      |                                                     0.3.23 | MIT               | JSON logs and environment filter                                                                         |
 | npm       | `react`                   |                                                     19.3.1 | MIT               | UI runtime                                                                                               |
 | npm       | `react-dom`               |                                                     19.3.1 | MIT               | DOM renderer and server-render smoke test                                                                |
-| npm       | `@tauri-apps/api`         |                                                      2.9.1 | Apache-2.0 OR MIT | Tauri command invocation from the desktop UI; official ecosystem release index lists 2.12.5              |
+| npm       | `@tauri-apps/api`         |                                                     2.12.5 | Apache-2.0 OR MIT | Tauri command invocation from the desktop UI; aligned with the locked Rust Tauri 2.12.x release          |
 | npm       | `@tauri-apps/cli`         |                                                     2.12.6 | Apache-2.0        | Desktop development/build CLI                                                                            |
 | npm       | `@types/react`            |                                                     19.3.0 | MIT               | React types; newer patches were inside the configured 24-hour release hold                               |
 | npm       | `@types/react-dom`        |                                                     19.3.0 | MIT               | React DOM types                                                                                          |
