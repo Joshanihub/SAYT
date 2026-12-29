@@ -263,7 +263,7 @@ jobs:
   macos:
     name: macOS universal app and DMG
     needs: wait-for-exact-head-ci
-    runs-on: macos-15
+    runs-on: macos-15-intel
     env:
       RUSTUP_TOOLCHAIN: 1.100.0
     steps:
