@@ -3,7 +3,22 @@
 **Status:** ACTIVE<br>
 **Owner:** SAYT project owner<br>
 **Date:** 2026-12-17<br>
-**Version:** 0.4.16
+**Version:** 0.4.18
+
+## 2026-12-17 — M1 physical acceptance preparation
+
+- Windows 11 Pro 10.0.26200; Python 3.14.5. The current Tauri source commit is `2edf22cdb2c0eb4e67ca3e9b0f3d49e1dc45d283`; exact-head CI #91 passed Windows, macOS, and Ubuntu.
+- `py -3 -m unittest discover -s tools/audio-validation/tests -v` passed 52 tests in 76.891 seconds; two symlink tests were skipped because this Windows host denies symlink creation.
+- Generated seven synthetic WAV fixtures under `%TEMP%\SAYT-M1-Physical-8a07ed01653848f79e530b218d18b23c`; the verifier reported 77 checks passed and zero failed. `manifest.json` SHA-256 is `1FA8F84E47C17F6FC017F99D5023AC8CE4C683B400BE788BE98C5E6E586A4701`. WAV files remain outside the repository.
+- Built the standalone app with `cargo build --release --locked -p sayt-desktop` in 6m19s. Executable: `target/release/sayt-desktop.exe`; SHA-256 `D42A63D608B0F161900F9E2F2336402C85581528C4DDD7C0BE5885C8340D06F6`. Cargo emitted a non-fatal PDB filename collision warning for the package's bin/lib targets.
+- `corepack pnpm build` passed TypeScript typecheck and production Vite build. The new one-click PowerShell launcher was executed in `-PrepareOnly` mode; it created a fresh unique fixture set, verified all fixtures, and recorded the exact app/manifest hashes. The interactive launch/log-capture path has not been executed because the desktop was in use.
+- Prepared [`FOUNDER_PHYSICAL_TEST_SESSION.md`](audio-validation/FOUNDER_PHYSICAL_TEST_SESSION.md), with a double-click launcher and one place for observations. No physical observation was performed; the session remains NOT RUN.
+
+## 2026-12-17 — Studio workspace merge closeout
+
+- PR [#4](https://github.com/Joshanihub/SAYT/pull/4) merged the Studio workspace foundation with normal merge commit `b7a485ee07b2b3de5ac7abaf179a3c42b32e67d1`.
+- Exact-head GitHub Actions [CI #91](https://github.com/Joshanihub/SAYT/actions/runs/49944662743), run ID `49944662743`, passed all Ubuntu, macOS, and Windows jobs for source head `2edf22cdb2c0eb4e67ca3e9b0f3d49e1dc45d283`.
+- `origin/main` was fetched and matched the merge SHA; the Studio source head is its ancestor. No physical audio, multitrack routing, or exact viewport claim is added by this merge.
 
 ## 2026-12-17 — Consolidated PR merge and exact-head CI closeout
 

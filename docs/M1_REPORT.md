@@ -2,12 +2,12 @@
 
 **Status:** IN PROGRESS<br>
 **Owner:** SAYT project owner<br>
-**Date:** 2026-11-26<br>
-**Version:** 0.5.1
+**Date:** 2026-12-17<br>
+**Version:** 0.5.2
 
-## Current status snapshot — 2026-11-26
+## Current status snapshot — 2026-12-17
 
-M1 remains in progress. The owner reports PASS for Windows fixture loading, independent deck controls, low-volume mixer/EQ, device refresh/retry, clean shutdown, and the F1, Alt+2, and Ctrl+Alt+2 shortcuts. The report did not include a named device, viewport, per-test observations, or error messages; these remain attributed owner evidence, not independent reproduction. Focused-deck transport/EQ shortcut behavior and remapping persistence remain open. The current device settings have automated loading, empty-list, and enumeration-error coverage. A Windows runtime check now confirms that the native picker rejects an unsupported floating-point WAV with a decoder-only error and preserves the previously loaded valid track. Physical no-device and failed-switch recovery, macOS/Linux hardware playback, and full Screen 01 fidelity remain open. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md), [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md), and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md).
+M1 remains in progress. Consolidated implementation PR #3 and Studio foundation PR #4 are merged; exact-head CI #88 and #91 passed the Windows/macOS/Ubuntu matrix. The Tauri source at `2edf22cdb2c0eb4e67ca3e9b0f3d49e1dc45d283` launched on Windows, and prior isolated synthetic-fixture runtime checks cover Preparation phrase Add/Remove, overlap/duration rejection, track isolation, and restart persistence. Exact native Preparation client captures at 1440×900, 1280×800, 800×700, and 480×700 remain NOT RUN; the latest attempt stopped when desktop input switched to the Mochy window. A new physical session is prepared with generated fixtures and a verified manifest; physical playback, mixer listening, device recovery, and shutdown remain NOT RUN until founder observation. The owner-reported Windows controls remain attributed owner evidence. The unsupported floating-point WAV picker path has prior runtime evidence, including preservation of the previously loaded track. No-device and failed-switch recovery, macOS/Linux hardware playback, and full Screen 01 fidelity remain open. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md), [`FEATURE_ACCEPTANCE_MATRIX.md`](FEATURE_ACCEPTANCE_MATRIX.md), and [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md).
 
 ## Historical implementation increment — PR #2 audio-validation consolidation
 
@@ -30,7 +30,7 @@ See [`VERIFICATION_EVIDENCE.md`](VERIFICATION_EVIDENCE.md) and [`FEATURE_ACCEPTA
 - The attached Stitch ZIP is preserved at `design/reference/exports/SAYT-Stitch-v1.zip` and extracted under `design/reference/SAYT-Stitch-v1/`.
 - Archive SHA-256: `E97F43E20EDE4BC3993CFB8E4177BB53C3AF6296C58AEE11E0E1DAA347A4B2F1`. ZIP CRC and extraction path checks passed. See `design/reference/README.md` and `docs/DESIGN_IMPLEMENTATION_MAP.md`.
 
-## Implemented in source
+## Implemented in source as of the 2026-11-26 baseline
 
 - Shared desktop shell with working DJ, Library, and Settings navigation. Bridge, Preparation, Studio, and FX & Sampler are disabled and marked as later work.
 - Stitch-informed desktop tokens, responsive CSS breakpoints, two independently controlled deck panels, actual peak waveforms and engine positions, a native-picker quick crate, and one actual master meter with master level and crossfader.
